@@ -53,7 +53,7 @@ import { withPromptCache } from './promptCache'
 import { foldPromptForRelay, stripTurnContext } from './promptTail'
 import { applyGateCommands, extractGuardTags, gateOn, markGateTold, prepareGateTurn } from './personaGate'
 import { recordPromptUsage } from './promptUsage'
-import { addAlbumPhotos, applyLockPhotoTags, parseAlbumCode, parseLockPhotoTags, addPrivateNotes, afterReplyBody, agencyPrompt, albumIndexLine, albumPeekResult, albumTurnLine, parseAlbumPeek, pickAlbumPeek, bodyTurnLine, parseAlbumTags, formatLeft, hasResumeTag, PAUSE_APPEAL_GAP_MS, parseBodyTag, parsePauseTag, parseRoomTags, parseShareTitles, pauseActive, pauseAppealTail } from './personaAgency'
+import { addAlbumPhotos, applyLockPhotoTags, parseAlbumCode, parseLockPhotoTags, addPrivateNotes, afterReplyBody, agencyPrompt, ALBUM_PROMPT, ALBUM_TOPIC, albumIndexLine, albumPeekResult, albumTurnLine, parseAlbumPeek, pickAlbumPeek, bodyTurnLine, parseAlbumTags, formatLeft, hasResumeTag, PAUSE_APPEAL_GAP_MS, parseBodyTag, parsePauseTag, parseRoomTags, parseShareTitles, pauseActive, pauseAppealTail } from './personaAgency'
 import { dismissGuest, parseGuestKicks, addGuestMemories, buildGroupAfterTail, buildGroupSystemBlock, buildGroupTurnTail, buildGroupSoloTail, groupTurnOrder, isGroupSkip, guestMemoryExtractionPrompt, isGuestId, isGuestMessage, labelGroupContent, pendingGuestMessages, planGroupTurn, PERSONA_GROUP_SEGMENT_CAP, PERSONA_GUEST_MEMORY_EVERY, resolveGuest, speakerOf, splitGroupReply, type GroupTurnPlan } from './personaGroup'
 
 /**
@@ -372,7 +372,7 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
     ['group', '群聊成员', group && buildGroupSystemBlock(group, names, new Set(guestPools.map((item) => item.guestId)), new Map(guestPools.filter((item) => item.bound).map((item) => [item.guestId, stripPersonaFormatInstructions(item.bound)])), persona.hostKickEnabled === true, options.turnSpeaker?.id)],
     // Keep the core boundary in the FIRST system too (some relays drop later system messages).
     // v261 TA 的小天地：固定文字，只随开关变。
-    ['agency', '暂停·隐私室·身体状态说明', agencyPrompt({ pause: persona.pauseEnabled === true, room: persona.privateRoomEnabled === true, body: persona.bodyStateEnabled === true, album: true })],
+    ['agency', '暂停·隐私室·身体状态说明', agencyPrompt({ pause: persona.pauseEnabled === true, room: persona.privateRoomEnabled === true, body: persona.bodyStateEnabled === true, album: false })],
     // v277 他自己的小日记：固定文字，常开。
     ['diary', '他的日记说明', DIARY_PROMPT],
     ['guard', '回复前确认', PERSONA_FINAL_GUARD],
@@ -382,6 +382,7 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
   const imageWire = planImageWire(recent, history, { noLiveImages: Boolean(options.event), names: [character.name, deps.user.name, ...(group?.guests.map((guest) => guest.name) || [])] })
   // 每轮会变的：按最新消息召回的记忆、触发的世界书、任务倒计时、正在听的歌——
   // v210：不再是第二条 system（中转站常把它丢掉），而是接在最新一条用户消息正文后面（只在请求里）。
+  const lastUserTextForAlbum = [...history].reverse().find((message) => message.role === 'user')?.text || ''
   const dynamicParts: PromptPart[] = [
     ['guest-past-life', '客人的前世记忆（按需）', guestPastText],
     ['fresh-feed', '新动态（群聊/剧本里没看过的新消息）', feed?.text && stripPersonaFormatInstructions(feed.text)],
@@ -395,7 +396,9 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
     ['now-playing', '正在听的歌', deps.nowPlaying?.().trim()],
     ['image-memo', '图记提示（本轮新图）', imageWire.wantsMemo && IMAGE_MEMO_PROMPT],
     ['body', '身体状态', persona.bodyStateEnabled === true && bodyTurnLine(persona.bodyState)],
-    ['album', '相册新照片', albumTurnLine(persona.album, persona.albumCode)],
+    // v340：相册规则不再常驻 system，只在本轮发图 / 提到相册 / 有她新放的照片时进尾巴。
+    ['album-rules', '相册说明（发图或聊到相册时）', (imageWire.wantsMemo || ALBUM_TOPIC.test(lastUserTextForAlbum) || (persona.album || []).some((item) => item.by === 'user' && !item.seen)) && ALBUM_PROMPT],
+    ['album', '相册新照片', albumTurnLine(persona.album, persona.albumCode, lastUserTextForAlbum)],
     ['album-index', '相册目录（她提到相册时）', albumIndexLine(persona.album, [...history].reverse().find((message) => message.role === 'user')?.text || '')],
     ['diary-turn', '日记（晚上没写/聊到日记）', diaryTurnLine(persona.diary, [...history].reverse().find((message) => message.role === 'user')?.text || '', Date.now(), history.filter((message) => message.role === 'user' && localDay(message.createdAt || 0) === localDay(Date.now())).length)],
     ['pause', '暂停中·申请继续', persona.pauseEnabled === true && pauseActive(thread.pause) && [...history].reverse().find((message) => message.role === 'user')?.pauseAppeal ? pauseAppealTail(thread.pause) : ''],

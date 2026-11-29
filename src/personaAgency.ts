@@ -206,10 +206,12 @@ export function addAlbumPhotos(album: readonly PersonaAlbumPhoto[] | undefined, 
 export const ALBUM_PROMPT = `【你的相册】你有一本自己的相册。{{user}}这轮在聊天里发来的照片，你看了觉得可爱、好看、想留着，就在回复末尾写 [存相册:一句话]（这句话是你给这张照片写的说明）；不想留就不写。她也会往你的相册里放照片，应用会告诉你。相册里有一格上锁的，密码由你定：想藏起来的写 [存相册:一句话|锁]，已有的用 [锁照片:说明里的词] / [解锁照片:说明里的词] 挪进挪出；用 [相册密码:4到12位] 设或改密码。想看哪张的原图，就只写 [翻相册:说明里的词]（不写词 = 最近几张），应用会当场把原图递给你，你看完再回应。密码只有你知道，她会来问、来哄，给不给、什么时候给，都由你。`
 
 /** 她新放、TA 还没看过的照片——一行说明进尾巴；有上锁的照片时带上他自己的密码（只有他看得到）。 */
-export function albumTurnLine(album: readonly PersonaAlbumPhoto[] | undefined, code?: string) {
+/** v340：相册说明和密码只在她这轮发图、或提到相册/照片/密码时才给他，平时不常驻（免得他无缘无故在思考或正文里提）。 */
+export const ALBUM_TOPIC = /相册|照片|相片|合照|那张图|密码|上锁|解锁|锁着|锁起|翻相册/
+export function albumTurnLine(album: readonly PersonaAlbumPhoto[] | undefined, code?: string, userText = '') {
   const all = album || []
   const lockedCount = all.filter((item) => item.locked).length
-  const lockLine = lockedCount ? (code ? `【相册上锁｜只有你知道】上锁那格有 ${lockedCount} 张，密码是「${code}」。别主动说出口，除非你决定给她。` : `【相册上锁｜应用】上锁那格有 ${lockedCount} 张，但你还没设密码，她打不开；想设就写 [相册密码:…]。`) : ''
+  const lockLine = lockedCount && ALBUM_TOPIC.test(userText) ? (code ? `【相册上锁｜只有你知道】上锁那格有 ${lockedCount} 张，密码是「${code}」。别主动说出口，除非你决定给她。` : `【相册上锁｜应用】上锁那格有 ${lockedCount} 张，但你还没设密码，她打不开；想设就写 [相册密码:…]。`) : ''
   const fresh = all.filter((item) => item.by === 'user' && !item.seen).slice(-5)
   if (!fresh.length) return lockLine
   return (lockLine ? `${lockLine}\n` : '') + `【相册｜应用事件】{{user}}往你隐私室的相册里放了 ${fresh.length} 张照片${fresh.some((item) => item.caption) ? `：${fresh.map((item) => item.caption ? `「${item.caption}」` : '一张没写说明的').join('、')}` : ''}。看你想不想提，不必每张都说。`
