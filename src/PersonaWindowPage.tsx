@@ -63,6 +63,7 @@ import { spriteAppearOf, spriteEnabled, spriteSetFor } from './personaSprite'
 import { setSpritePrefs, useSpriteState } from './personaSpriteStore'
 import MentionPicker from './MentionPicker'
 import { dismissGuest, groupMentionNames, insertMention, isMentionOnlyText, resolveGuest, stripGroupMentions, isGuestMessage, isImageAvatar, presentGuests, replyModeOf, speakerOf, typedMentionTrigger, updateGuest } from './personaGroup'
+import { resolvePersonaLatestScrollTop } from './personaScroll'
 
 type Props = {
   characters: Character[]
@@ -407,7 +408,19 @@ export default function PersonaWindowPage(props: Props) {
       list.scrollTop = prepend.top + (list.scrollHeight - prepend.height)
       return
     }
-    if (stickRef.current) list.scrollTop = list.scrollHeight
+    if (stickRef.current) {
+      // 独立窗口用真实 tail 元素承担 composer clearance；只写 scrollTop 在 iOS
+      // flex 滚动容器里可能仍把最后一段留在输入框下面，尤其是流式正文持续变高时。
+      const alignLatest = () => {
+        if (!stickRef.current || !list.isConnected) return
+        list.scrollTop = resolvePersonaLatestScrollTop(true, list.scrollHeight, list.clientHeight) ?? list.scrollTop
+        list.querySelector<HTMLElement>('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' })
+        list.scrollTop = resolvePersonaLatestScrollTop(true, list.scrollHeight, list.clientHeight) ?? list.scrollTop
+      }
+      alignLatest()
+      const frame = window.requestAnimationFrame(alignLatest)
+      return () => window.cancelAnimationFrame(frame)
+    }
   }, [messages, view, threadId, homeOpen])
 
   // v269：从 TA 的主页进聊天，消息列表是新挂上的——直接落到最新一条（图片晚加载再补一次）。
@@ -463,6 +476,7 @@ export default function PersonaWindowPage(props: Props) {
       if (page) page.style.setProperty('--persona-scroll-bottom', `${Math.max(0, Math.ceil(page.getBoundingClientRect().bottom - composer.getBoundingClientRect().top)) + 12}px`)
     }
     let focusPinLive = false
+    const focusTimers: number[] = []
     const arm = () => { pin.arm() }
     const repin = () => { sync(); if (pin.pin() && focusPinLive) listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
     // v305：点输入框 = 要回最新那条。直接钉到底，并在键盘动画期间多补几次（iOS 的 resize 常常来得晚）。
@@ -474,7 +488,7 @@ export default function PersonaWindowPage(props: Props) {
       const toTail = () => { if (!focusPinLive) return; stickRef.current = true; pin.armStuck(); pin.pin(); listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
       toTail()
       window.requestAnimationFrame(toTail)
-      for (const delay of [180, 420, 700, 1000]) window.setTimeout(toTail, delay)
+      for (const delay of [180, 420, 700, 1000]) focusTimers.push(window.setTimeout(toTail, delay))
     }
     const release = () => { focusPinLive = false; pin.release() }
     const composerObserver = composer && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
@@ -489,6 +503,8 @@ export default function PersonaWindowPage(props: Props) {
     composer?.addEventListener('focusin', focusLatest)
     list.addEventListener('touchstart', release, { passive: true })
     return () => {
+      focusPinLive = false
+      focusTimers.forEach((timer) => window.clearTimeout(timer))
       composerObserver?.disconnect()
       listObserver?.disconnect()
       window.removeEventListener(VIEWPORT_WILL_CHANGE_EVENT, arm)

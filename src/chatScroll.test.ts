@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveChatScrollTarget, resolveRelayoutScrollTop } from './chatScroll'
+import { resolvePersonaLatestScrollTop } from './personaScroll'
 
 describe('chat scroll restoration', () => {
   it('opens an unseen conversation at its newest message', () => {
@@ -25,5 +26,15 @@ describe('relayout nudge after returning to chat (v203)', () => {
   })
   it('stays on the newest message when she was at the bottom', () => {
     expect(resolveRelayoutScrollTop({ restorePending: false, snapshot: { top: 10, stickToBottom: true }, liveTop: 0, maxScrollTop: 6000 })).toBe(6000)
+  })
+})
+
+describe('independent persona window streaming tail', () => {
+  it('moves to the new extent when a streaming reply grows', () => {
+    expect(resolvePersonaLatestScrollTop(true, 1800, 700)).toBe(1100)
+  })
+
+  it('does not steal a deliberate history-reading position', () => {
+    expect(resolvePersonaLatestScrollTop(false, 1800, 700)).toBeNull()
   })
 })
