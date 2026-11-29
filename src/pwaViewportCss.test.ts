@@ -38,6 +38,13 @@ describe('message editor above the iOS keyboard', () => {
   })
 })
 
+describe('independent persona window keyboard tail', () => {
+  it('uses the measured page-to-composer gap instead of composer height alone', () => {
+    const css = readFileSync(new URL('./persona-window.css', import.meta.url), 'utf8')
+    expect(css).toContain('var(--persona-scroll-bottom, var(--composer-clearance, 122px))')
+  })
+})
+
 describe('full-page composer entry', () => {
   it('shows the expand button only after a draft needs the long editor', () => {
     expect(appSource).toContain('setComposerCanExpand(fitComposer(textarea))')
