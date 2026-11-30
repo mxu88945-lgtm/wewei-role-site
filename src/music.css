@@ -7,6 +7,8 @@
 
 .wj-music-float { transition: top .2s ease; position: fixed; z-index: 60; right: 10px; top: calc(env(safe-area-inset-top) + 64px); display: flex; align-items: center; gap: 8px; max-width: min(74vw, 300px); padding: 5px 10px 5px 5px; border-radius: 999px; background: rgba(255,252,248,.94); border: 1px solid rgba(120,90,70,.14); box-shadow: 0 6px 22px rgba(60,40,30,.14); color: #4d3d35; }
 .wj-music-float.collapsed { padding: 5px; }
+.wj-music-float .close { opacity: .55; margin-left: 2px; }
+.wj-music-float .close svg { width: 14px; height: 14px; }
 .wj-music-float button { border: 0; background: none; padding: 0; color: inherit; display: flex; align-items: center; justify-content: center; min-width: 0; }
 .wj-music-float button:disabled { opacity: .35; }
 .wj-music-float .text { flex: 1; min-width: 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; text-align: left; }

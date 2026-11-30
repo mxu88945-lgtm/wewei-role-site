@@ -25,6 +25,7 @@ function fmt(sec: number): string {
 const Prev = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5.5v13" /><path d="M18 5.8v12.4L8.5 12z" /></svg>
 const Next = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 5.5v13" /><path d="M6 5.8v12.4L15.5 12z" /></svg>
 const Play = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4L18 12z" /></svg>
+const Close = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
 const Pause = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13M15 5.5v13" /></svg>
 
 const offsetKey = (id: string) => `weijing-lyric-offset:${id}`
@@ -241,6 +242,15 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       return
     }
     await playTrack(active.id)
+  }
+
+  // v344：浮窗 ✕——停歌、清掉进度，唱片收起；下次点歌再出来。
+  function closePlayer() {
+    const a = audioRef.current
+    loadedRef.current = ''
+    if (a) { a.pause(); a.removeAttribute('src'); a.load() }
+    if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = '' }
+    setPos(0); setDur(0); setPlaying(false); setErr(''); setNow(null)
   }
 
   async function step(dir: 1 | -1, fromEnded = false) {
@@ -522,6 +532,7 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       <button type="button" aria-label="上一首" disabled={tracks.length < 2} onClick={() => void step(-1)}><Prev /></button>
       <button type="button" aria-label={playing ? '暂停' : '播放'} onClick={() => void toggle()}>{playing ? <Pause /> : <Play />}</button>
       <button type="button" aria-label="下一首" disabled={tracks.length < 2} onClick={() => void step(1)}><Next /></button>
+      <button type="button" className="close" aria-label="关闭播放器" onClick={closePlayer}><Close /></button>
     </>}
   </div>, document.body)
 }
