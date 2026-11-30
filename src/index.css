@@ -1305,3 +1305,13 @@ button { cursor: pointer; }
 }
 .phone-canvas.has-wallpaper .composer:not(.copilot-composer) textarea { color: #fff !important; caret-color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
 .phone-canvas.has-wallpaper .composer:not(.copilot-composer) textarea::placeholder { color: rgba(255, 255, 255, .72) !important; }
+
+/* v346：月光珍珠开图片壁纸时，平铺消息加半透明磨砂气泡打底（同壁纸预览里的样子），正文仍用主题字色。 */
+.phone-canvas.theme-pearl.has-wallpaper .message-row .message-flat-body {
+  box-sizing: border-box; width: fit-content; max-width: 100%;
+  padding: 12px 15px; border-radius: 18px;
+  background: rgba(255, 255, 255, .8);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+}
+.phone-canvas.theme-pearl.has-wallpaper .message-row.user .message-flat-body { max-width: 86%; background: rgba(245, 238, 250, .85); }
