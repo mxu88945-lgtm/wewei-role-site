@@ -171,7 +171,9 @@ html[data-standalone] .chat-canvas .chat-jump-controls {
    the home-indicator inset is under the keyboard, so drop it from the composer. */
 html[data-standalone][data-kb] .chat-canvas .composer { bottom: 8px; }
 html[data-standalone][data-kb] .chat-canvas .composer::before { bottom: -8px; }
-html[data-standalone][data-kb] .chat-canvas .message-list { padding-bottom: var(--composer-clearance, 122px); }
+/* The list now owns a real .message-list-tail child. Padding-bottom was
+   unreliable in iOS flex scrollers and would double the clearance. */
+html[data-standalone][data-kb] .chat-canvas .message-list { padding-bottom: env(safe-area-inset-bottom); }
 
 /* Full-page field editor (角色描述 etc.): index.html writes its inline height too, so with the
    keyboard open it ends at the keyboard and the textarea scrolls all the way to its last line. */

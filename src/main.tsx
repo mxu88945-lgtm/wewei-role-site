@@ -29,7 +29,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-11-29-persona-tail-v342'
+const SERVICE_WORKER_RELEASE = '2026-11-30-chat-tail-v343'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

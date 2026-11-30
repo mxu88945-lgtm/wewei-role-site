@@ -15,6 +15,7 @@ import { refreshPhoneWeatherIfEnabled } from './phoneWeather'
 import { CHAT_ATTACHMENT_ACCEPT, CHAT_ATTACHMENT_LIMIT, attachmentSizeLabel, isReadableAttachment, prepareChatAttachment, type ChatAttachment } from './chatAttachments'
 import { CHAT_RENDER_WINDOW, earlierChatMessageCount, earlierChatWindowAnchor, resolveChatWindowStart } from './chatWindow'
 import { createKeyboardScrollPin, VIEWPORT_CHANGE_EVENT, VIEWPORT_WILL_CHANGE_EVENT } from './keyboardScrollPin'
+import { composerTailHeight } from './chatViewport'
 import MessageContent, { isPendingAssistantText } from './MessageContent'
 import { personaReplyText } from './personaWindowPresentation'
 import PersonaSelfCardPanel from './PersonaSelfCardPanel'
@@ -464,6 +465,7 @@ export default function PersonaWindowPage(props: Props) {
     const list = listRef.current
     const composer = composerRef.current
     if (!list) return
+    const pageElement = list.closest<HTMLElement>('.chat-page')
     const pin = createKeyboardScrollPin(() => listRef.current, {
       now: () => (typeof performance !== 'undefined' ? performance.now() : Date.now()),
       requestAnimationFrame: (callback) => window.requestAnimationFrame(callback),
@@ -471,7 +473,10 @@ export default function PersonaWindowPage(props: Props) {
     })
     const sync = () => {
       if (!composer) return
-      list.style.setProperty('--composer-clearance', `${Math.max(122, Math.ceil(composer.getBoundingClientRect().height) + 42)}px`)
+      const composerRect = composer.getBoundingClientRect()
+      const pageRect = pageElement?.getBoundingClientRect()
+      const clearance = pageRect ? composerTailHeight(pageRect, composerRect) : Math.max(122, Math.ceil(composerRect.height) + 42)
+      list.style.setProperty('--composer-clearance', `${clearance}px`)
       const page = composer.closest<HTMLElement>('.persona-window-page')
       if (page) page.style.setProperty('--persona-scroll-bottom', `${Math.max(0, Math.ceil(page.getBoundingClientRect().bottom - composer.getBoundingClientRect().top)) + 12}px`)
     }
@@ -493,8 +498,10 @@ export default function PersonaWindowPage(props: Props) {
     const release = () => { focusPinLive = false; pin.release() }
     const composerObserver = composer && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
     const listObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(repin) : null
+    const pageObserver = pageElement && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(repin) : null
     if (composer) composerObserver?.observe(composer)
     listObserver?.observe(list)
+    if (pageElement) pageObserver?.observe(pageElement)
     sync()
     const applyAppHeight = (window as Window & { __weijingApplyAppHeight?: () => void }).__weijingApplyAppHeight
     applyAppHeight?.()
@@ -507,6 +514,7 @@ export default function PersonaWindowPage(props: Props) {
       focusTimers.forEach((timer) => window.clearTimeout(timer))
       composerObserver?.disconnect()
       listObserver?.disconnect()
+      pageObserver?.disconnect()
       window.removeEventListener(VIEWPORT_WILL_CHANGE_EVENT, arm)
       window.removeEventListener(VIEWPORT_CHANGE_EVENT, repin)
       composer?.removeEventListener('focusin', focusLatest)

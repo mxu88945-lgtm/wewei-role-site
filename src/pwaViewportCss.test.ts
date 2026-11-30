@@ -6,6 +6,7 @@ const dir = new URL('./', import.meta.url)
 const stylesheets = readdirSync(dir).filter((file) => file.endsWith('.css')).map((file) => readFileSync(new URL(file, dir), 'utf8'))
 const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const appSource = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
+const personaSource = readFileSync(new URL('./PersonaWindowPage.tsx', import.meta.url), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 describe('iOS standalone app height', () => {
@@ -42,6 +43,24 @@ describe('independent persona window keyboard tail', () => {
   it('uses the measured page-to-composer gap instead of composer height alone', () => {
     const css = readFileSync(new URL('./persona-window.css', import.meta.url), 'utf8')
     expect(css).toContain('var(--persona-scroll-bottom, var(--composer-clearance, 122px))')
+  })
+})
+
+describe('shared chat keyboard tail', () => {
+  it('uses a real tail for the main chat and phone chat instead of padding alone', () => {
+    const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
+    const pwaCss = readFileSync(new URL('./pwa-fix.css', import.meta.url), 'utf8')
+    expect(appSource).toContain('className="message-list-tail"')
+    expect(css).toContain('.message-list-tail {')
+    expect(pwaCss).toContain('The list now owns a real .message-list-tail child')
+    expect(pwaCss).not.toContain('padding-bottom: var(--composer-clearance, 122px)')
+  })
+
+  it('observes the outer chat page so late iOS height changes re-pin all scopes', () => {
+    expect(appSource).toMatch(/const pageObserver = pageElement && typeof ResizeObserver !== 'undefined'/)
+    expect(appSource).toContain('pageObserver?.disconnect()')
+    expect(personaSource).toMatch(/const pageObserver = pageElement && typeof ResizeObserver !== 'undefined'/)
+    expect(personaSource).toContain('pageObserver?.disconnect()')
   })
 })
 
