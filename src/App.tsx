@@ -4795,7 +4795,7 @@ function App() {
     '--liquid-wallpaper-image': currentWallpaperImage ? `url(${JSON.stringify(currentWallpaperImage)})` : 'none',
   } as React.CSSProperties
 
-  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}`} style={canvasStyle}>
+  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}${(page === 'chat' || page === 'persona-window') && currentWallpaperImage ? ' has-wallpaper' : ''}`} style={canvasStyle}>
     <svg className="liquid-filter-defs" aria-hidden="true" focusable="false">
       <defs>
         <filter id="weijing-liquid-filter" x="-14%" y="-18%" width="128%" height="136%" colorInterpolationFilters="sRGB">
