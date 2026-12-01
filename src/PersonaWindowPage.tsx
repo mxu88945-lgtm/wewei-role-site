@@ -478,7 +478,12 @@ export default function PersonaWindowPage(props: Props) {
       const clearance = pageRect ? composerTailHeight(pageRect, composerRect) : Math.max(122, Math.ceil(composerRect.height) + 42)
       list.style.setProperty('--composer-clearance', `${clearance}px`)
       const page = composer.closest<HTMLElement>('.persona-window-page')
-      if (page) page.style.setProperty('--persona-scroll-bottom', `${Math.max(0, Math.ceil(page.getBoundingClientRect().bottom - composer.getBoundingClientRect().top)) + 12}px`)
+      // v353：列表底可能比页面底更靠下（iOS 键盘升起时页面高度先缩、列表后缩），垫子高度按两者里更靠下的那条算，最后一行才不会躲在输入框后面。
+      if (page) {
+        const listBottom = list.getBoundingClientRect().bottom
+        const bottom = Math.max(page.getBoundingClientRect().bottom, listBottom)
+        page.style.setProperty('--persona-scroll-bottom', `${Math.max(0, Math.ceil(bottom - composer.getBoundingClientRect().top)) + 12}px`)
+      }
     }
     let focusPinLive = false
     const focusTimers: number[] = []
@@ -490,7 +495,7 @@ export default function PersonaWindowPage(props: Props) {
       stickRef.current = true
       focusPinLive = true
       // v307：同主聊天——iOS 的 flex 滚动容器 scrollHeight 会慢一帧，光算 scrollTop 会停在半路；让末尾垫子自己 scrollIntoView。
-      const toTail = () => { if (!focusPinLive) return; stickRef.current = true; pin.armStuck(); pin.pin(); listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
+      const toTail = () => { if (!focusPinLive) return; sync(); stickRef.current = true; pin.armStuck(); pin.pin(); listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
       toTail()
       window.requestAnimationFrame(toTail)
       // v351：带壁纸/磨砂气泡的主题（如月光珍珠）iOS 键盘动画后布局更晚才稳定——多补几次，并在键盘升起的 1.6 秒内跟着 visualViewport 一起钉。
