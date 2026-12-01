@@ -493,7 +493,15 @@ export default function PersonaWindowPage(props: Props) {
       const toTail = () => { if (!focusPinLive) return; stickRef.current = true; pin.armStuck(); pin.pin(); listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
       toTail()
       window.requestAnimationFrame(toTail)
-      for (const delay of [180, 420, 700, 1000]) focusTimers.push(window.setTimeout(toTail, delay))
+      // v351：带壁纸/磨砂气泡的主题（如月光珍珠）iOS 键盘动画后布局更晚才稳定——多补几次，并在键盘升起的 1.6 秒内跟着 visualViewport 一起钉。
+      for (const delay of [180, 420, 700, 1000, 1400, 1900]) focusTimers.push(window.setTimeout(toTail, delay))
+      const vv = window.visualViewport
+      if (vv) {
+        const follow = () => { toTail(); window.requestAnimationFrame(toTail) }
+        vv.addEventListener('resize', follow)
+        vv.addEventListener('scroll', follow)
+        focusTimers.push(window.setTimeout(() => { vv.removeEventListener('resize', follow); vv.removeEventListener('scroll', follow) }, 1600))
+      }
     }
     const release = () => { focusPinLive = false; pin.release() }
     const composerObserver = composer && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null
