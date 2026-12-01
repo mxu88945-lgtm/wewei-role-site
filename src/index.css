@@ -1323,6 +1323,6 @@ button { cursor: pointer; }
 .phone-canvas.has-wallpaper.wallpaper-dark .persona-home-hello small { opacity: .85; }
 .phone-canvas.has-wallpaper.wallpaper-dark .persona-home-hello p { opacity: .9; }
 
-/* v348：月光珍珠磨砂气泡里放了任务卡时，气泡撑满宽度，任务卡不再缩成一小块。 */
-.phone-canvas.theme-pearl.has-wallpaper .message-row .message-flat-body:has(.persona-task-cards) { width: 100%; }
-.phone-canvas .message-flat-body .persona-task-cards { width: 100%; }
+/* v349：任务卡在消息行里撑满宽度，不再缩成一小块（月光珍珠等平铺主题）。 */
+.message-row > .persona-task-cards { align-self: stretch; width: 100%; max-width: 100%; box-sizing: border-box; }
+.message-row > .persona-task-cards .persona-task-card { width: 100%; box-sizing: border-box; }
