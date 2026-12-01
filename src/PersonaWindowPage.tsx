@@ -459,6 +459,7 @@ export default function PersonaWindowPage(props: Props) {
     return () => { window.removeEventListener('keydown', onKeyDown); if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }) }
   }, [drawerOpen, sidebarOpen])
 
+  const chatMounted = Boolean(active && activeCharacter)
   // Composer clearance and iOS keyboard pinning (same rules as the main chat).
   useEffect(() => {
     if (view !== 'chat') return
@@ -534,7 +535,9 @@ export default function PersonaWindowPage(props: Props) {
       list.removeEventListener('touchstart', release)
       list.style.removeProperty('--composer-clearance')
     }
-  }, [view, threadId])
+    // v356：她先看到角色主页（homeOpen）或“正在读取”，那时列表/输入框还没挂上，这个 effect 会直接 return；
+    // 以前依赖里没有 homeOpen/hydrated，进聊天后不再重跑——输入框聚焦钉底、垫子高度全都没装上，就是“压字”的根因。
+  }, [view, threadId, homeOpen, drawerOpen, hydrated, chatMounted])
 
   const onScroll = () => {
     const list = listRef.current
