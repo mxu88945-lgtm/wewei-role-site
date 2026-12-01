@@ -1342,3 +1342,9 @@ button { cursor: pointer; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
 }
 .phone-canvas.theme-pearl.has-wallpaper .message-row.user .message-flat-body:has(> .persona-message-images) > :not(.persona-message-images) { background: rgba(245, 238, 250, .85); }
+
+/* v352：月光珍珠的输入框底是 60% 半透明，键盘弹起时后面的正文会透出来，看着像“压字”。
+   键盘开着时改成和其他主题一样的实底（94%），字用主题深色。 */
+html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) { background: rgba(250, 249, 247, .95); border-color: rgba(64, 61, 66, .1); box-shadow: 0 10px 28px rgba(72, 68, 76, .12); }
+html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textarea { color: #403d42 !important; caret-color: #403d42; text-shadow: none; }
+html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textarea::placeholder { color: rgba(64, 61, 66, .5) !important; }
