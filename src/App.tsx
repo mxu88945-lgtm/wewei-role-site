@@ -977,7 +977,9 @@ function App() {
     return target
   }
   const scrollChatToLatest = (list: HTMLDivElement) => {
-    const marker = messageListLayoutMarkerRef.current
+    // v355：对齐的是列表最末的垫子（.message-list-tail），不是它前面的 marker——
+    // 以前把 marker 的底对齐到列表底，最后几行正好落在输入框后面（“输入框压字”）。
+    const marker = list.querySelector<HTMLElement>('.message-list-tail') || messageListLayoutMarkerRef.current
     // Use the physical end marker as well as scrollTop. On mobile Safari a flex
     // scroller can report its old extent for a frame after rich content mounts.
     // scrollIntoView asks the browser to find the actual scroll parent instead.

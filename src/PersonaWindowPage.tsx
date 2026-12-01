@@ -498,20 +498,6 @@ export default function PersonaWindowPage(props: Props) {
       const toTail = () => { if (!focusPinLive) return; sync(); stickRef.current = true; pin.armStuck(); pin.pin(); listRef.current?.querySelector('.persona-list-tail')?.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'auto' }) }
       toTail()
       window.requestAnimationFrame(toTail)
-      // v354 临时诊断：点输入框后 2.5 秒，在顶部显示一行滚动数据，方便截图定位“压字”。
-      focusTimers.push(window.setTimeout(() => {
-        const l = listRef.current, c = composerRef.current
-        if (!l || !c) return
-        const tail = l.querySelector<HTMLElement>('.persona-list-tail')
-        const lr = l.getBoundingClientRect(), cr = c.getBoundingClientRect(), tr = tail?.getBoundingClientRect()
-        const pg = l.closest<HTMLElement>('.persona-window-page')?.getBoundingClientRect()
-        const vv = window.visualViewport
-        const text = `KB st${Math.round(l.scrollTop)} sh${Math.round(l.scrollHeight)} ch${Math.round(l.clientHeight)} gap${Math.round(l.scrollHeight - l.clientHeight - l.scrollTop)} | list ${Math.round(lr.top)}-${Math.round(lr.bottom)} page-${Math.round(pg?.bottom ?? -1)} comp ${Math.round(cr.top)}-${Math.round(cr.bottom)} tail ${Math.round(tr?.top ?? -1)}-${Math.round(tr?.bottom ?? -1)} h${Math.round(tr?.height ?? -1)} | vv ${Math.round(vv?.height ?? -1)}/${Math.round(vv?.offsetTop ?? -1)} win${window.innerHeight} sy${Math.round(window.scrollY)} kb${document.documentElement.hasAttribute('data-kb') ? 1 : 0}`
-        let box = document.getElementById('wj-kb-debug')
-        if (!box) { box = document.createElement('div'); box.id = 'wj-kb-debug'; box.setAttribute('style', 'position:fixed;left:6px;right:6px;top:calc(env(safe-area-inset-top) + 58px);z-index:99999;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.78);color:#7fffb0;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none;word-break:break-all'); document.body.appendChild(box) }
-        box.textContent = text
-        window.setTimeout(() => box?.remove(), 8000)
-      }, 2500))
       // v351：带壁纸/磨砂气泡的主题（如月光珍珠）iOS 键盘动画后布局更晚才稳定——多补几次，并在键盘升起的 1.6 秒内跟着 visualViewport 一起钉。
       for (const delay of [180, 420, 700, 1000, 1400, 1900]) focusTimers.push(window.setTimeout(toTail, delay))
       const vv = window.visualViewport
