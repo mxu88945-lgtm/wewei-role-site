@@ -526,6 +526,7 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
 
   // v198 剧情美化卡的唱片机：订阅外部指令，在点击的同一调用栈里执行（iOS 才肯出声）。
   const commandRef = useRef<(command: MusicCommand) => void>(() => {})
+  const bindSessionRef = useRef<() => void>(() => {})
   commandRef.current = (command) => {
     if (command.kind === 'play') void playTrack(command.id, Boolean(command.auto))
     else if (command.kind === 'toggle') void toggle()
@@ -550,8 +551,10 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       ms.metadata = sessionName && typeof MediaMetadata !== 'undefined' ? new MediaMetadata({ title: sessionName, artist: '一起听歌 · 惟境' }) : null
       ms.playbackState = !sessionName ? 'none' : playing ? 'playing' : 'paused'
     } catch { /* 老系统不支持就算了 */ }
+    // v358：iOS 换音源/换播放元素（音效切换）后会把锁屏上下首置灰，每次歌名或播放状态变化都重新登记一遍。
+    bindSessionRef.current()
   }, [sessionName, playing])
-  useEffect(() => {
+  bindSessionRef.current = () => {
     const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
     if (!ms) return
     const set = (action: MediaSessionAction, fn: (() => void) | null) => { try { ms.setActionHandler(action, fn) } catch { /* ignore */ } }
@@ -559,7 +562,11 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
     set('pause', () => audioRef.current?.pause())
     set('previoustrack', () => commandRef.current({ kind: 'step', dir: -1, nonce: 0 }))
     set('nexttrack', () => commandRef.current({ kind: 'step', dir: 1, nonce: 0 }))
-    return () => { for (const a of ['play', 'pause', 'previoustrack', 'nexttrack'] as MediaSessionAction[]) set(a, null) }
+  }
+  useEffect(() => {
+    bindSessionRef.current()
+    const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
+    return () => { if (ms) for (const a of ['play', 'pause', 'previoustrack', 'nexttrack'] as MediaSessionAction[]) { try { ms.setActionHandler(a, null) } catch { /* ignore */ } } }
   }, [])
 
   useEffect(() => { if (!sheetOpen) { setManaging(false); setPicked(new Set()); setLyricChoice(null); setPaste(null) } }, [sheetOpen])
