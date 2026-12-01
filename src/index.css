@@ -1326,3 +1326,19 @@ button { cursor: pointer; }
 /* v349：任务卡在消息行里撑满宽度，不再缩成一小块（月光珍珠等平铺主题）。 */
 .message-row > .persona-task-cards { align-self: stretch; width: 100%; max-width: 100%; box-sizing: border-box; }
 .message-row > .persona-task-cards .persona-task-card { width: 100%; box-sizing: border-box; }
+
+/* v350：月光珍珠+壁纸，消息带图时：图片单独显示（不包在气泡里），文字另起一个独立气泡。 */
+.phone-canvas.theme-pearl.has-wallpaper .message-row .message-flat-body:has(> .persona-message-images) {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+  padding: 0; background: none !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 0;
+}
+.phone-canvas.theme-pearl.has-wallpaper .message-row.user .message-flat-body:has(> .persona-message-images) { align-items: flex-end; margin-left: auto; }
+.phone-canvas.theme-pearl.has-wallpaper .message-row .message-flat-body:has(> .persona-message-images) > .persona-message-images { margin: 0; }
+.phone-canvas.theme-pearl.has-wallpaper .message-row .message-flat-body:has(> .persona-message-images) > :not(.persona-message-images) {
+  box-sizing: border-box; width: fit-content; max-width: 100%; margin: 0;
+  padding: 12px 15px; border-radius: 18px;
+  background: rgba(255, 255, 255, .8);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
+}
+.phone-canvas.theme-pearl.has-wallpaper .message-row.user .message-flat-body:has(> .persona-message-images) > :not(.persona-message-images) { background: rgba(245, 238, 250, .85); }
