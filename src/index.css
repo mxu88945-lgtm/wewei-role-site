@@ -1315,3 +1315,10 @@ button { cursor: pointer; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, .12);
 }
 .phone-canvas.theme-pearl.has-wallpaper .message-row.user .message-flat-body { max-width: 86%; background: rgba(245, 238, 250, .85); }
+
+/* v347：角色主页在图片壁纸上，问候区（HOME·时段 / 标题 / 小字）改白字带阴影。 */
+.phone-canvas.has-wallpaper .persona-home-hello small,
+.phone-canvas.has-wallpaper .persona-home-hello h1,
+.phone-canvas.has-wallpaper .persona-home-hello p { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 0 12px rgba(0,0,0,.35); }
+.phone-canvas.has-wallpaper .persona-home-hello small { opacity: .85; }
+.phone-canvas.has-wallpaper .persona-home-hello p { opacity: .9; }
