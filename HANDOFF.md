@@ -64,3 +64,10 @@
 - 设置：人格窗口 ••• 设置首页「手机通知」下面一节「他管着你」：开关 + 点开粘贴伯恩链接（取 k=）或裸钥匙，测试后显示 /report 状态。
 - 开着时每次人格窗口请求前拉 /report（4 秒超时，失败忽略），说明 + 锁状态（自己的锁/谁锁的）+ 宵禁 + 今日次数 + 3 小时内未告诉过的告状 进【本轮背景】（第一条 system 不变）；群聊只给窗口主人那份请求。回复成功后 toldUntil 前移到已告状的最晚时间。
 - 标记【锁屏 N分钟：理由】【解锁】【宵禁 HH:MM】由 personaReplyText 剥掉（含流式半截），推送收件也剥；只在主人格那段回复收尾时执行一次（客人只剥不执行）。没有 App 内锁屏盖层。测试：src/personaGate.test.ts。
+
+## v357（2026-12-01）听歌「音效」
+- 听歌面板（＋ → 听歌）播放键下面一排：原声 / 重低音 / 人声 / 明亮 / 柔和。存 localStorage `weijing.musicEq`（原声删键）。代码 src/musicEq.ts，测试 src/musicEq.test.ts。
+- 原声 = 不碰 Web Audio，和 v356 一样直出。非原声时（只在点击里）懒建 AudioContext + MediaElementSource：lowshelf 100Hz → peaking 1.5–3kHz → highshelf 8kHz → 负 dB 补偿增益。
+- 接过均衡器的 audio 元素拆不下来：切回原声 / 跨域回退时 rebuildAudio 换全新元素（带地址+进度），旧元素的事件用 live() 屏蔽。
+- 跨域：音乐服务 /music/url 返回的是网易云 CDN 直链（m*.music.126.net），CDN 回 `Access-Control-Allow-Origin: *`。开音效时远程歌先 probeCors，通了才带 crossOrigin='anonymous' 接图；不通或带了 crossOrigin 后 error → 原声重放 + 提示「这首歌的音源不支持音效，已用原声播放」。本机 blob 永远可以。
+- iOS：走 AudioContext 时锁屏/后台可能被挂起而没声；已做 play/visibilitychange/pageshow/statechange 时 resume、audioSession.type='playback'；后台自动下一首时 context 没醒就这首用原声。原声模式不受影响。没做真机验证。

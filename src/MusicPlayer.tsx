@@ -5,6 +5,8 @@
  * - 播完自动下一首，按歌单顺序循环。
  * - 正在放的歌、当前几句歌词、歌单同步进 musicStore，发请求时注入【一起听歌】。
  * - v241：「换词/+词」先选「粘贴歌词」或「从文件选」；网上找不到时直接把歌词贴进来。没时间轴的歌词静态列出来。
+ * - v357「音效」：原声（默认，不碰 Web Audio）/ 重低音 / 人声 / 明亮 / 柔和，见 musicEq.ts。
+ *   接过均衡器的 audio 元素拆不下来，所以切回原声、跨域回退时换一个全新的 audio 元素（rebuildAudio）。
  * 不用 backdrop-filter（压在消息区上会卡）。
  */
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +18,7 @@ import './music.css'
 import NeteasePanel from './NeteasePanel'
 import { isNeTrackId, neSongIdOf, neteaseLyric, neteaseReady, neteaseSearch, neteaseSongUrl, neTrackId, neTrackName, type NeteaseSong } from './neteaseMusic'
 import { isSafeMode } from './safeMode'
+import { createEqEngine, EQ_CORS_FALLBACK_TOAST, EQ_MODES, eqSupported, isBypass, isRemoteSrc, loadEqMode, probeCors, saveEqMode, type EqEngine, type EqMode } from './musicEq'
 import { useVisibleViewportBox } from './useVisibleViewportBox'
 
 function fmt(sec: number): string {
@@ -45,6 +48,13 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   // v324 网易云页
   const [neOpen, setNeOpen] = useState(false)
+  // v357 音效
+  const [eqMode, setEqMode] = useState<EqMode>(() => loadEqMode())
+  const eqModeRef = useRef<EqMode>(eqMode)
+  const eqRef = useRef<EqEngine | null>(null)
+  const corsBadRef = useRef(new Set<string>())
+  const [notice, setNotice] = useState('')
+  const noticeTimer = useRef(0)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const urlRef = useRef('')
   const loadedRef = useRef('')
@@ -73,22 +83,137 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       const t = stateRef.current.tracks.find((x) => x.id === loadedRef.current)
       setNow(t ? { name: t.name, playing: !el.paused, pos: el.currentTime, dur: isFinite(el.duration) ? el.duration : 0 } : null)
     }
+    const live = () => audioRef.current === el // 换掉的旧元素（音效切换）不再回报
     el.addEventListener('timeupdate', () => {
+      if (!live()) return
       setPos(el.currentTime)
       if (isFinite(el.duration)) setDur(el.duration)
       const n = Date.now()
       if (n - last > 1000) { last = n; publish() }
     })
-    el.addEventListener('play', () => { setPlaying(true); publish(); useMusicStore.getState().setAutoplayBlocked('') })
-    el.addEventListener('pause', () => { setPlaying(false); publish() })
-    el.addEventListener('ended', () => { void step(1, true) })
+    el.addEventListener('play', () => { if (!live()) return; if (eqRef.current?.isAttached(el)) eqRef.current.resume(); setPlaying(true); publish(); useMusicStore.getState().setAutoplayBlocked('') })
+    el.addEventListener('pause', () => { if (live()) { setPlaying(false); publish() } })
+    el.addEventListener('ended', () => { if (live()) void step(1, true) })
     el.addEventListener('error', () => {
-      if (!el.src) return
+      if (!live() || !el.src) return
+      // v357 开着音效、远程音源带了 crossOrigin 却读不出来（多半是不给跨域头）：换回原声元素重放，不让她听到一片静音
+      const id = loadedRef.current
+      if (id && el.crossOrigin && eqRef.current?.isAttached(el) && isRemoteSrc(el.getAttribute('src') || '') && !corsBadRef.current.has(id)) {
+        corsBadRef.current.add(id)
+        const r = rebuildAudio(true)
+        restartAudio(r.a, r.src, r.t, true)
+        setErr('')
+        showNotice(EQ_CORS_FALLBACK_TOAST)
+        return
+      }
+      setNotice('')
       // v324 网易云播放地址过期：清掉，下次点播放会重新取
       if (isNeTrackId(loadedRef.current)) { loadedRef.current = ''; setErr('网易云链接过期了，再点一下播放') } else setErr('这首歌读不出来，可能格式不支持')
     })
     audioRef.current = el
     return el
+  }
+
+  function showNotice(text: string) {
+    setNotice(text)
+    window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 6000)
+  }
+
+  /** v357：丢掉当前 audio 元素（接过均衡器的拆不下来），换一个全新的直出元素。carry=带上原来的地址和进度。 */
+  function rebuildAudio(carry: boolean): { a: HTMLAudioElement; src: string; t: number; wasPlaying: boolean } {
+    const old = audioRef.current
+    const src = carry && old ? old.getAttribute('src') || '' : ''
+    const t = old && isFinite(old.currentTime) ? old.currentTime : 0
+    const wasPlaying = Boolean(old && !old.paused)
+    audioRef.current = null
+    if (old) { old.pause(); old.removeAttribute('src'); try { old.load() } catch { /* ignore */ } }
+    setPlaying(false)
+    return { a: ensureAudio(), src, t, wasPlaying }
+  }
+  function restartAudio(a: HTMLAudioElement, src: string, t: number, play: boolean) {
+    if (!src) return
+    a.src = src
+    if (t > 0) {
+      const seek = () => { a.removeEventListener('loadedmetadata', seek); try { a.currentTime = t } catch { /* ignore */ } }
+      a.addEventListener('loadedmetadata', seek)
+    }
+    if (play) void a.play().catch(() => { if (audioRef.current === a) useMusicStore.getState().setAutoplayBlocked(loadedRef.current) })
+  }
+
+  /**
+   * v357：装新歌之前决定这首走不走均衡器。
+   * 原声：保证是没接过均衡器的元素、不带 crossOrigin（和 v356 一样）。
+   * 音效：blob 直接接；远程先探 CORS，探不通就用原声元素播并提示。
+   */
+  async function audioFor(src: string, id: string): Promise<HTMLAudioElement> {
+    let a = ensureAudio()
+    const eng = eqRef.current
+    const mode = eqModeRef.current
+    if (isBypass(mode) || !eng) {
+      if (eng?.isAttached(a)) a = rebuildAudio(false).a
+      a.removeAttribute('crossorigin')
+      return a
+    }
+    const remote = isRemoteSrc(src)
+    const corsOk = !remote || (!corsBadRef.current.has(id) && await probeCors(src))
+    if (!corsOk) {
+      corsBadRef.current.add(id)
+      if (eng.isAttached(a)) a = rebuildAudio(false).a
+      a.removeAttribute('crossorigin')
+      showNotice(EQ_CORS_FALLBACK_TOAST)
+      return a
+    }
+    // 回退过的直出元素：context 还醒着才接（后台没手势时接上去可能叫不醒 → 静音，宁可这首原声）
+    if (!eng.isAttached(a) && eng.running()) eng.attach(a)
+    if (eng.isAttached(a) && remote) a.crossOrigin = 'anonymous'
+    else a.removeAttribute('crossorigin')
+    return a
+  }
+
+  /** v357：存着非原声模式时，在她点播放的那一下（手势里）先把 AudioContext 建好叫醒。 */
+  function primeEq(): EqEngine | null {
+    if (isBypass(eqModeRef.current) || !eqSupported()) return null
+    const eng = eqRef.current ?? (eqRef.current = createEqEngine())
+    eng.setMode(eqModeRef.current)
+    eng.prime()
+    return eng
+  }
+
+  /** v357：在点击里切音效（iOS 要在手势里建 AudioContext / 播放）。 */
+  function selectEq(next: EqMode) {
+    if (next === eqModeRef.current) return
+    const eng0 = eqRef.current
+    if (isBypass(next)) {
+      eqModeRef.current = next; setEqMode(next); saveEqMode(next)
+      eng0?.setMode(next)
+      const a = audioRef.current
+      if (a && eng0?.isAttached(a)) {
+        const r = rebuildAudio(true)
+        r.a.removeAttribute('crossorigin')
+        restartAudio(r.a, r.src, r.t, r.wasPlaying)
+      }
+      eng0?.suspend()
+      return
+    }
+    if (!eqSupported()) { showNotice('这台设备不支持音效，继续用原声'); return }
+    const eng = eng0 ?? (eqRef.current = createEqEngine())
+    eqModeRef.current = next; setEqMode(next); saveEqMode(next)
+    eng.setMode(next)
+    const a = ensureAudio()
+    if (eng.isAttached(a)) { eng.resume(); return }
+    const src = a.getAttribute('src') || ''
+    const id = loadedRef.current
+    if (!src || !isRemoteSrc(src)) {
+      if (!eng.attach(a)) showNotice('这台设备不支持音效，继续用原声')
+      return
+    }
+    // 正在放的是远程歌（没带 crossOrigin）：换个带 crossOrigin 的新元素接上，同一位置接着放；读不出来 error 里会退回原声
+    if (corsBadRef.current.has(id)) { showNotice(EQ_CORS_FALLBACK_TOAST); return }
+    const r = rebuildAudio(true)
+    r.a.crossOrigin = 'anonymous'
+    if (!eng.attach(r.a)) r.a.removeAttribute('crossorigin')
+    restartAudio(r.a, r.src, r.t, r.wasPlaying)
   }
 
   function waitDuration(): Promise<number> {
@@ -166,13 +291,14 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
   }
 
   async function loadTrack(id: string): Promise<HTMLAudioElement | null> {
-    const a = ensureAudio()
-    if (loadedRef.current === id && a.src) return a
+    const cur = ensureAudio()
+    if (loadedRef.current === id && cur.src) return cur
     if (isNeTrackId(id)) {
       // v324 网易云：每次现取播放地址（大约 20 分钟失效）
       let url = ''
       try { url = await neteaseSongUrl(neSongIdOf(id)) } catch (e) { setErr((e as Error).message || '这首暂时放不了'); return null }
       if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = '' }
+      const a = await audioFor(url, id)
       a.src = url
       loadedRef.current = id
       setPos(0); setDur(0)
@@ -183,6 +309,7 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
     if (!blob) { setErr('这首歌的文件不见了，删掉重新导入一下～'); return null }
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
     urlRef.current = URL.createObjectURL(blob)
+    const a = await audioFor(urlRef.current, id)
     a.src = urlRef.current
     loadedRef.current = id
     setPos(0); setDur(0)
@@ -217,12 +344,14 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
     setErr('')
     // v204：自动切歌时 play()（或读文件）3 秒都没落地，也当被拦下，卡片显示「点播放」。
     let settled = false
+    if (!auto) primeEq()
     const guard = auto ? window.setTimeout(() => { if (!settled) useMusicStore.getState().setAutoplayBlocked(id) }, 3000) : 0
     try {
       const a = await loadTrack(id)
       if (!a) return
       if (stateRef.current.activeId !== id) setActive(id)
       try { await a.play(); useMusicStore.getState().setAutoplayBlocked('') } catch (e) {
+        if (a !== audioRef.current) return // v357 音效回退换了元素，新元素自己会放
         // v202：自动切歌被 iOS 拦下（没有手势）：不报错，剧情卡上显示「点播放」，她点一下就出声。
         if (auto) useMusicStore.getState().setAutoplayBlocked(id)
         else setErr(`播放失败：${(e as Error).message}`)
@@ -236,7 +365,10 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
   async function toggle() {
     if (!active) { importWantRef.current = null; fileRef.current?.click(); return }
     const a = ensureAudio()
+    const eng = primeEq()
     if (loadedRef.current === active.id && a.src) {
+      // 存着的音效、本机歌：就地接上（远程歌下一首再接，免得在这里重载）
+      if (eng && a.paused && !eng.isAttached(a) && !isRemoteSrc(a.getAttribute('src') || '')) eng.attach(a)
       if (a.paused) void a.play().catch((e) => setErr(`播放失败：${(e as Error).message}`))
       else a.pause()
       return
@@ -378,7 +510,19 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
     triedRef.current.delete(t.id)
   }
 
-  useEffect(() => () => { audioRef.current?.pause(); if (urlRef.current) URL.revokeObjectURL(urlRef.current) }, [])
+  useEffect(() => () => { audioRef.current?.pause(); if (urlRef.current) URL.revokeObjectURL(urlRef.current); window.clearTimeout(noticeTimer.current) }, [])
+
+  // v357：回到前台时叫醒音效的 AudioContext（iOS 切后台/锁屏会挂起它）。原声模式没有 context，什么都不做。
+  useEffect(() => {
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return
+      const a = audioRef.current
+      if (a && eqRef.current?.isAttached(a)) eqRef.current.resume()
+    }
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('pageshow', wake)
+    return () => { document.removeEventListener('visibilitychange', wake); window.removeEventListener('pageshow', wake) }
+  }, [])
 
   // v198 剧情美化卡的唱片机：订阅外部指令，在点击的同一调用栈里执行（iOS 才肯出声）。
   const commandRef = useRef<(command: MusicCommand) => void>(() => {})
@@ -411,7 +555,7 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
     const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined
     if (!ms) return
     const set = (action: MediaSessionAction, fn: (() => void) | null) => { try { ms.setActionHandler(action, fn) } catch { /* ignore */ } }
-    set('play', () => { const a = audioRef.current; if (a?.src) void a.play().catch(() => {}); else commandRef.current({ kind: 'toggle', nonce: 0 }) })
+    set('play', () => { const a = audioRef.current; if (a && eqRef.current?.isAttached(a)) eqRef.current.resume(); if (a?.src) void a.play().catch(() => {}); else commandRef.current({ kind: 'toggle', nonce: 0 }) })
     set('pause', () => audioRef.current?.pause())
     set('previoustrack', () => commandRef.current({ kind: 'step', dir: -1, nonce: 0 }))
     set('nexttrack', () => commandRef.current({ kind: 'step', dir: 1, nonce: 0 }))
@@ -461,6 +605,10 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
         <button type="button" className="main" aria-label={playing ? '暂停' : '播放'} onClick={() => void toggle()}>{playing ? <Pause /> : <Play />}</button>
         <button type="button" aria-label="下一首" disabled={tracks.length < 2} onClick={() => void step(1)}><Next /></button>
       </div>
+      {tracks.length > 0 && <div className="wj-music-eq" role="radiogroup" aria-label="音效">
+        <span>音效</span>
+        {EQ_MODES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={eqMode === m.id} className={eqMode === m.id ? 'on' : ''} onClick={() => selectEq(m.id)}>{m.label}</button>)}
+      </div>}
       {active && loaded && <div className="wj-music-lyric-tools">
         {timed && <><button type="button" onClick={() => nudge(active.id, -0.5)}>提前 0.5s</button><span>{offsetView > 0 ? '+' : ''}{offsetView.toFixed(1)}s</span><button type="button" onClick={() => nudge(active.id, 0.5)}>延后 0.5s</button></>}
         {isNoLyricsHint(hint) && <button type="button" className="push" onClick={() => void openPaste(active)}>粘贴歌词</button>}
@@ -468,6 +616,7 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       </div>}
       {staticLines.length > 0 && !hint && <div className="wj-music-static-lyrics" aria-label="歌词">{staticLines.map((line, i) => <p key={i}>{line}</p>)}</div>}
       {err && <p className="wj-music-error">{err}</p>}
+      {notice && !err && <p className="wj-music-notice" role="status">{notice}</p>}
       {neOpen && <NeteasePanel onAdd={(songs) => { addNeSongs(songs) }} onPlay={(song, rest) => { const [id] = addNeSongs([song]); void rest; void playTrack(id) }} />}
       {!neOpen && tracks.length > 0 && <div className="wj-music-list-head">
         {managing ? <>
