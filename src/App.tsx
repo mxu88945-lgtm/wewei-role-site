@@ -101,7 +101,7 @@ import { findLatestActorContinuityAnchor, findLatestSceneContinuityAnchor } from
 import ReplyHelperSettingsPage from './ReplyHelperSettingsPage'
 import StoryScriptsPage from './StoryScriptsPage'
 import WallpaperSettings, { WallpaperLayers } from './WallpaperSettings'
-import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
+import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, isLightWallpaper, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
 import { buildStoryVariablesPrompt, runStoryScript } from './storyScripts'
 import { addConversationParticipant, createFreshConversationFrom, removeConversationParticipant, removeConversationParticipants, restartConversationInPlace, type Conversation, type ConversationContextSnapshot, type Message } from './conversationLifecycle'
 import { createConversationTrashEntry, restoreConversationTrashEntry, type ConversationTrashEntry } from './conversationTrash'
@@ -1307,6 +1307,16 @@ function App() {
   useEffect(() => { if (!themeBoundRef.current) write('weijing.chatTheme', chatTheme) }, [chatTheme])
   useEffect(() => syncPwaThemeColor(displayAppearance.baseColor), [displayAppearance.baseColor])
   const currentWallpaperImage = wallpaperImage(displayWallpaper, displayAvatar)
+  // v348: sample the whole wallpaper (after base/veil compositing); light → keep dark text, dark → white text.
+  const [wallpaperLight, setWallpaperLight] = useState(false)
+  useEffect(() => {
+    if (!currentWallpaperImage) { setWallpaperLight(false); return }
+    let cancelled = false
+    const wallpaper = { enabled: displayWallpaper.enabled, source: displayWallpaper.source, image: '', imageOpacity: displayWallpaper.imageOpacity, color: displayWallpaper.color, colorOpacity: displayWallpaper.colorOpacity }
+    const aspect = (window.innerWidth || 390) / (window.innerHeight || 844)
+    void sampleImageTopColor(currentWallpaperImage, aspect, 1).then((avg) => { if (!cancelled) setWallpaperLight(avg ? isLightWallpaper(wallpaperTopColor(wallpaper, displayAppearance.baseColor, avg)) : false) })
+    return () => { cancelled = true }
+  }, [currentWallpaperImage, displayAppearance.baseColor, displayWallpaper.enabled, displayWallpaper.source, displayWallpaper.color, displayWallpaper.imageOpacity, displayWallpaper.colorOpacity])
   useEffect(() => {
     // Full-screen iOS PWA: the chat wallpaper runs under the notch, so the top fade
     // (--wall-top) and the root background take the wallpaper's own top-edge colour.
@@ -4795,7 +4805,7 @@ function App() {
     '--liquid-wallpaper-image': currentWallpaperImage ? `url(${JSON.stringify(currentWallpaperImage)})` : 'none',
   } as React.CSSProperties
 
-  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}${(page === 'chat' || page === 'persona-window') && currentWallpaperImage ? ' has-wallpaper' : ''}`} style={canvasStyle}>
+  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}${(page === 'chat' || page === 'persona-window') && currentWallpaperImage ? ` has-wallpaper ${wallpaperLight ? 'wallpaper-light' : 'wallpaper-dark'}` : ''}`} style={canvasStyle}>
     <svg className="liquid-filter-defs" aria-hidden="true" focusable="false">
       <defs>
         <filter id="weijing-liquid-filter" x="-14%" y="-18%" width="128%" height="136%" colorInterpolationFilters="sRGB">

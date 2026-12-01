@@ -167,3 +167,10 @@ export function sampleImageTopColor(src: string, aspect: number, strip = .06, fr
     image.src = src
   })
 }
+
+/** Relative luminance (0–1) of a hex colour; above ~0.55 the wallpaper reads as light and wants dark text. */
+export function hexLuminance(hex: string) {
+  const [r, g, b] = hexRgb(color(hex)).map((value) => { const c = value / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4 })
+  return .2126 * r + .7152 * g + .0722 * b
+}
+export const isLightWallpaper = (hex: string) => hexLuminance(hex) > .4
