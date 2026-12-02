@@ -128,7 +128,8 @@ export function createEqEngine(): EqEngine {
       const nav = navigator as Navigator & { audioSession?: { type: string } }
       if (nav.audioSession) nav.audioSession.type = 'playback'
     } catch { /* ignore */ }
-    try { ctx = new Ctor() } catch { return null }
+    // v360：用大缓冲（playback）换稳定，默认 interactive 缓冲太小，iOS 上会时不时卡一下
+    try { ctx = new Ctor({ latencyHint: 'playback' }) } catch { try { ctx = new Ctor() } catch { return null } }
     const c = ctx
     // iOS 来电/切后台会把 context 变成 interrupted/suspended；还想出声时就再叫醒一次
     c.onstatechange = () => { if (wantRunning && (c.state as string) !== 'running' && c.state !== 'closed') void c.resume().catch(() => {}) }
