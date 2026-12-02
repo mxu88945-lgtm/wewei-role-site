@@ -29,7 +29,7 @@ import { HISTORY_TOKEN_BUDGET } from './historyWindow'
 import { PersonaCompressionCard, PersonaMemoryInspection } from './PersonaMemoryInspection'
 import { phoneTimeLabel } from './phoneTime'
 import { canLockPersonaMemory, PERSONA_LOCKED_BUDGET } from './personaWindowMemory'
-import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
+import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, withdrawPersonaMessagesFrom, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
 import { hydratePersonaStore, setPersonaState, usePersonaHydrated, usePersonaState } from './personaWindowStore'
 import { buildPersonaRequest, dismissPeopleToast, extractGuestMemories, extractPersonaMemory, generatePersonaReply, getPersonaRuntime, maybeCompressPersonaContext, setPersonaError, stopPersonaReply, subscribePersonaRuntime, type PersonaRuntimeDeps } from './personaWindowRuntime'
 import { draftScopeKey, useScopedDraft } from './draftStore'
@@ -982,6 +982,7 @@ export default function PersonaWindowPage(props: Props) {
               {isUser && <><button disabled={generating || imageBusy || attachmentBusy} {...tap(() => resend(message))}>重新发送</button>{!message.gift && <button disabled={imageBusy || attachmentBusy} {...tap(() => editForResend(message))}>编辑后重发</button>}</>}
               {!isUser && <button disabled={generating} {...tap(() => { setMenuMessageId(null); setReplyEditor({ personaId: active.id, threadId, messageId: message.id, text: message.text }) })}>编辑</button>}
               {!isUser && message.id === lastMessage?.id && <button disabled={generating} {...tap(() => { setMenuMessageId(null); regenerate() })}>重新生成</button>}
+              <button className="danger" disabled={generating} {...tap(() => { if (window.confirm('从这条消息开始撤回？这条以及后面的全部消息都会移除。')) setPersonaState((current) => withdrawPersonaMessagesFrom(current, active.id, threadId, message.id)); setMenuMessageId(null) })}>撤回</button>
               <button className="danger" {...tap(() => { if (window.confirm('删除这条消息？')) setPersonaState((current) => deletePersonaMessage(current, active.id, threadId, message.id)); setMenuMessageId(null) })}>删除</button>
             </span>}
             {!isUser && message.id === lastMessage?.id && !generating && <button className="continue-turn-button" aria-label="让 TA 继续说" title="继续" {...tap(letThemSpeak)}>▶</button>}

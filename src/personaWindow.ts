@@ -484,6 +484,23 @@ export function deletePersonaMessage(state: PersonaWindowState, personaId: strin
   })
 }
 
+/** v359：从这条消息开始撤回——这条和之后的全部消息都移除（同主聊天「撤回到这里」）。 */
+export function withdrawPersonaMessagesFrom(state: PersonaWindowState, personaId: string, threadId: string, messageId: number) {
+  return updatePersonaThread(state, personaId, threadId, (thread) => {
+    const index = thread.messages.findIndex((message) => message.id === messageId)
+    if (index < 0) return thread
+    const removed = new Set(thread.messages.slice(index).map((message) => message.id))
+    const invalidates = thread.compressedThroughId !== undefined && messageId <= thread.compressedThroughId
+    return {
+      ...thread,
+      messageSequence: Math.max(thread.messageSequence || 0, nextPersonaMessageId(thread.messages) - 1),
+      messages: thread.messages.slice(0, index),
+      tasks: thread.tasks?.filter((task) => task.sourceMessageId === undefined || !removed.has(task.sourceMessageId)),
+      ...(invalidates ? { contextSummary: undefined, compressedThroughId: undefined, summaryFallback: undefined, summaryUpdatedAt: undefined } : {}),
+    }
+  })
+}
+
 /** v247：人格窗口里改写一条消息的正文（通常是 TA 的回复）。只换 text，礼物、图片、时间等其他字段原样保留；
  *  之后的请求、记忆整理都读改过的正文。若这条已被压缩进连续性档案，作废旧档案，下次按新原文重新整理。 */
 export function editPersonaMessage(state: PersonaWindowState, personaId: string, threadId: string, messageId: number, text: string): PersonaWindowState {
