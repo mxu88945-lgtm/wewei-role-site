@@ -662,3 +662,6 @@ html[data-standalone][data-kb] .persona-list-tail { height: var(--persona-scroll
 .chat-page.persona-window-page > .composer.persona-composer > .persona-plus-menu { left: -50px; right: auto; bottom: calc(100% + 10px); min-width: 210px; padding: 8px; border: 1px solid rgba(255,255,255,.9); border-radius: 26px; background: rgba(255,255,255,.94); box-shadow: 0 14px 40px rgba(40,32,44,.16); }
 .chat-page.persona-window-page > .composer.persona-composer > .persona-plus-menu button { gap: 14px; min-height: 50px; padding: 0 16px; border-radius: 18px; color: #2f2b31; font-size: 16px; }
 .chat-page.persona-window-page > .composer.persona-composer > .persona-plus-menu svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* v361：独立窗口气泡往屏幕两边拉宽——左右只留 8px（原来左 18px、右 42px 给跳转按钮；按钮是浮层，不占位）。 */
+.chat-page.persona-window-page .message-list.persona-message-list { padding-left: 8px; padding-right: 8px; }
