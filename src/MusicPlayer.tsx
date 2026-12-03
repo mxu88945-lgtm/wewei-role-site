@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fetchLyricCandidates, isTimed, lyricIndexAt, parseLyrics, shiftLyrics, type LyricLine } from './lyrics'
-import { isNoLyricsHint, LYRIC_PASTE_PLACEHOLDER, lyricPasteAction, staticLyricTexts } from './lyricPaste'
+import { LYRIC_PASTE_PLACEHOLDER, lyricPasteAction, staticLyricTexts } from './lyricPaste'
 import { findTrackByTitle, musicDel, musicGet, musicSet, musicTrackId, useMusicStore, type MusicCommand, type MusicTrack } from './musicStore'
 import './music.css'
 import NeteasePanel from './NeteasePanel'
@@ -618,8 +618,9 @@ export default function MusicPlayer({ hideFloat = false }: { hideFloat?: boolean
       </div>}
       {active && loaded && <div className="wj-music-lyric-tools">
         {timed && <><button type="button" onClick={() => nudge(active.id, -0.5)}>提前 0.5s</button><span>{offsetView > 0 ? '+' : ''}{offsetView.toFixed(1)}s</span><button type="button" onClick={() => nudge(active.id, 0.5)}>延后 0.5s</button></>}
-        {isNoLyricsHint(hint) && <button type="button" className="push" onClick={() => void openPaste(active)}>粘贴歌词</button>}
-        <button type="button" className={isNoLyricsHint(hint) ? '' : 'push'} onClick={() => void nextVersion(active.id)}>换一版歌词</button>
+        {/* v362：「粘贴歌词」常驻（以前只在没找到时出现；找到的是错词时也要能贴） */}
+        <button type="button" className="push" onClick={() => void openPaste(active)}>粘贴歌词</button>
+        <button type="button" onClick={() => void nextVersion(active.id)}>换一版歌词</button>
       </div>}
       {staticLines.length > 0 && !hint && <div className="wj-music-static-lyrics" aria-label="歌词">{staticLines.map((line, i) => <p key={i}>{line}</p>)}</div>}
       {err && <p className="wj-music-error">{err}</p>}
