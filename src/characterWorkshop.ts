@@ -724,3 +724,10 @@ export function enhancedCopyFromDraft(base: Character, draft: CharacterWorkshopD
     characterMemory: undefined,
   })
 }
+
+/** v363：从示例对话里取第一段 {{char}} 的话，当作“后续回复”的样子来预览。 */
+export function sampleReplyFromMesExample(mesExample: string) {
+  const text = mesExample.replace(/<START>/gi, '\n')
+  const match = text.match(/(?:^|\n)\s*\{\{char\}\}\s*[:：]\s*([\s\S]*?)(?=\n\s*\{\{(?:user|char)\}\}\s*[:：]|$)/i)
+  return match?.[1]?.trim() || ''
+}

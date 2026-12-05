@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChatApiError, completeChat, type ChatApiContentPart } from './chatApi'
 import type { ApiChannel } from './apiChannels'
 import { createCharacterCardPng, importCharacterCard, type Character, type RegexScript } from './characterCard'
@@ -11,6 +11,7 @@ import {
 import './character-workshop.css'
 import { ChannelOptions } from './ChannelOptions'
 import OpeningTemplateEditor from './OpeningTemplateEditor'
+import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
 
 // Long briefs: collapsed boxes stay a comfortable fixed height and scroll inside;
@@ -121,7 +122,11 @@ function TextArea({ label, value, rows = 5, onChange }: { label: string; value: 
   return <label><span>{label}</span><textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-export default function CharacterWorkshop({ channels, characters = [], defaultChannelId, onBack, onSave, onUpdate, onExport, onAvatar }: {
+export default function CharacterWorkshop({ channels, characters = [], defaultChannelId, onBack, onSave, onUpdate, onExport, onAvatar, loadCharacterId, onLoadedCharacter, userName }: {
+  /** v363：从角色详情页“在 AI 工坊里改”打开时，自动把这张卡读进草稿 */
+  loadCharacterId?: string
+  onLoadedCharacter?: () => void
+  userName?: string
   channels: ApiChannel[]
   characters?: Character[]
   defaultChannelId: string
@@ -230,6 +235,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     }
   }, [brief, result, avatar, copilotMessages, copilotMemory, pendingCopilotPatch, copilotUndoSnapshot, baseCharacter, enhanceNote])
 
+  const previewDraft = useMemo(() => pendingCopilotPatch ? applyWorkshopCopilotPatch(result || createEmptyCharacterWorkshopDraft(), pendingCopilotPatch) : result, [result, pendingCopilotPatch])
   useEffect(() => { resultRef.current = result }, [result])
   useEffect(() => { try { localStorage.setItem(COPILOT_AUTO_APPLY_KEY, copilotAutoApply ? '1' : '0') } catch { /* best effort */ } }, [copilotAutoApply])
   useEffect(() => {
@@ -477,6 +483,16 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     setEnhanceNote(''); setError(''); setExportNotice(''); setState('idle'); setEnhanceState('idle')
   }
 
+  useEffect(() => {
+    if (!loadCharacterId) return
+    const character = characters.find((item) => item.id === loadCharacterId)
+    onLoadedCharacter?.()
+    if (!character || baseCharacter?.id === character.id) return
+    if (result && !window.confirm(`工坊里还有没保存的草稿，要换成「${character.name}」吗？`)) return
+    loadExistingCharacter(character)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadCharacterId])
+
   const loadFromLibrary = () => {
     const character = characters.find((item) => item.id === pickCharacterId)
     if (!character) { setError('先在下拉里选一张角色卡。'); setState('error'); return }
@@ -591,6 +607,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         <div className="copilot-quick">
           {(result ? ['修改开场白与气泡', '状态栏按这个角色重新设计', '检查并修好现有正则', '把角色消息气泡换一种风格'] : ['我有个新人设，陪我从零做一张卡', '先问我几个问题再动手']).map((request) => <button key={request} disabled={copilotState !== 'idle'} onClick={() => askCopilot(request)}>{request}</button>)}
         </div>
+        {previewDraft && <WorkshopPreview draft={previewDraft} avatar={avatar} userName={userName} pending={Boolean(pendingCopilotPatch)} />}
         <div className="copilot-chat" aria-live="polite">
           {copilotMessages.length === 0 && <div className="copilot-welcome"><strong>你可以像聊天一样慢慢说。</strong><p>{result ? '比如“状态栏不要了”“状态栏改成三栏：心情、伤势、对你”“把开场白和气泡一起改成紫灰色”“只改开场，不动正文剧情”。' : '把人设、脑洞或一段原文直接丢给我。我会先问清关键的地方，再按人物档案 → 开场白 → 世界书 → 状态栏与美化，一步步把整张卡做出来；状态栏要不要、长什么样，跟你商量着定。'}</p></div>}
           {copilotMessages.map((message) => <div key={message.id} className={`copilot-message ${message.role}`}>

@@ -144,3 +144,15 @@
 .workshop-card textarea.workshop-big-text[data-expanded="1"] { resize: none; }
 .workshop-fold-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .workshop-card .workshop-fold-toggle { flex: none; width: auto; border: 0; border-radius: 999px; padding: 4px 11px; font-size: 12px; color: #6d5f72; background: rgba(255,255,255,.7); box-shadow: 0 1px 4px rgba(84,63,95,.08); }
+
+/* v363：工坊助手实时气泡预览 */
+.workshop-live-preview { margin: 10px 15px 0; border-radius: 16px; border: 1px solid color-mix(in srgb,var(--theme-accent) 16%,transparent); background: var(--chat-bg, rgba(255,255,255,.72)); overflow: hidden; }
+.workshop-live-preview > summary { display: flex; align-items: baseline; gap: 8px; padding: 10px 13px; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.workshop-live-preview > summary::-webkit-details-marker { display: none; }
+.workshop-live-preview > summary small { font-size: 11px; font-weight: 400; opacity: .62; }
+.workshop-preview-tabs { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
+.workshop-preview-tabs button { flex: 0 0 auto; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb,var(--theme-accent) 22%,transparent); background: transparent; font-size: 12px; color: inherit; }
+.workshop-preview-tabs button.active { background: var(--theme-accent); color: #fff; border-color: transparent; }
+.workshop-preview-stage { max-height: 52vh; overflow-y: auto; padding: 4px 8px 12px; -webkit-overflow-scrolling: touch; }
+.workshop-preview-empty { margin: 0; padding: 0 13px 12px; font-size: 12px; opacity: .62; }
+.workshop-copilot-toolbar-active, .copilot-toolbar button.active { background: var(--theme-accent); color: #fff; }
