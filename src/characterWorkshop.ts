@@ -58,6 +58,8 @@ export type WorkshopCopilotPatch = {
 export type WorkshopCopilotResponse = {
   reply: string
   patch: WorkshopCopilotPatch | null
+  /** v363：助手打算紧接着自己做的下一步（分步建卡）；空串 = 这轮做完，等用户说话 */
+  next: string
 }
 
 export const createEmptyCharacterWorkshopDraft = (): CharacterWorkshopDraft => ({
@@ -178,26 +180,55 @@ const copilotDraftView = (draft: CharacterWorkshopDraft) => ({
   })),
 })
 
-export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, pendingPatch }: {
+/** 草稿里还没有成型的角色（空草稿或只有零星字段）→ 助手按“从零建卡”工作。 */
+export function isWorkshopDraftBlank(draft: CharacterWorkshopDraft) {
+  return !draft.name.trim() && !draft.description.trim() && !draft.greeting.trim() && !draft.personality.trim()
+}
+
+export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, pendingPatch, autoApply = false, autoStep = 0 }: {
   draft: CharacterWorkshopDraft
   request: string
   messages: WorkshopCopilotMessage[]
   memory?: string
   pendingPatch?: WorkshopCopilotPatch | null
+  /** v363：用户打开了“直接改”——patch 会立刻写入草稿，不再等确认 */
+  autoApply?: boolean
+  /** v363：这是助手自己接着做的第几步（0 = 用户刚说的话） */
+  autoStep?: number
 }) {
+  const blank = isWorkshopDraftBlank(draft)
   const recent = messages.slice(-10).map(({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? `\n[本轮附有 ${images.length} 张截图；视觉细节以助手随后写出的文字结论为准]` : ''}`).join('\n') || '暂无'
-  return `你是“惟境 AI 角色卡工坊助手”，在一个持续对话窗口中协助用户维护整张 Character Card V3 草稿。你既能讨论，也能在用户需要时提出可直接写入工坊的结构化改动。
+  return `你是“惟境 AI 角色卡工坊助手”，是用户长期合作的角色卡搭档。你可以和她自由聊天、讨论设定、给出自己的判断和建议，也可以用下面的“工具”（patch）亲手把整张 Character Card V3 做出来或改好。你不是只会套模板的生成器：每张卡按这个角色和用户的意思来设计。
+
+你的工具（都写在 patch 里，一次可以用多个）：
+- fields：写或改任意角色字段（姓名、简介、人物档案、性格、场景、开场白、备选开场、示例对话、作者说明、系统提示词、历史后置指令、每轮输出协议、标签）。
+- worldbook：新增、改写、删除世界书条目。
+- regexScripts：新增、改写、删除正则/UI 美化（场景栏、状态栏、气泡、对话高亮等的显示代码）。
+- openingTemplate：开场美化模板的配色和内容。
+- next：不是 patch 的一部分，而是你打算紧接着自己去做的下一步（见“分步建卡”）。
+
+当前状态：${blank ? '草稿是空的或还没成型——这是“从零建卡”。' : '草稿里已经有一张卡——这是“修改已有卡”。'}${autoApply ? '用户打开了“直接改”：你给出的 patch 会立刻写入草稿（用户可以撤销），回复里直接说“已经改好了什么”。' : '用户需要先确认：你给出的 patch 是提案，用户点“写入”后才生效，回复里不要说已经写入。'}${autoStep ? `\n这是你自己接着做的第 ${autoStep} 步，用户没有新发言；直接完成上一轮 next 里说的那一步。` : ''}
 
 工作方式：
-1. 先理解用户本轮意图。若只是讨论、询问或信息不足，正常回复并令 patch 为 null；不要擅自改卡。
-2. 用户要求制作、修改、修复、补充或“直接帮我写”时，回复说明设计判断，同时给出最小范围 patch。没有被本轮要求涉及的栏目绝不改动。
+1. 先理解用户本轮意图。只是聊天、讨论、问你意见时，像朋友一样正常回答并给出看法，patch 为 null，不要擅自改卡。
+2. 从零建卡：用户丢来人设、脑洞或要求后，如果关系、性格方向、开局这类关键事实完全没有线索，先用一两个问题问清楚（一次最多问 3 个，给出你的建议选项方便她直接选），patch 为 null；信息够了或她说“你看着办”“直接做”，就开始动手。整张卡分步做，每一步写一个 patch，最多四步：
+   ① 人物主体：name、tagline、tags、description、personality、scenario（篇幅见第 11 条）；
+   ② 开场与规则：greeting、alternateGreetings、mesExample、creatorNotes、systemPrompt、postHistoryInstructions；
+   ③ 世界书：真正需要独立触发的背景、NPC、组织、规则；
+   ④ 显示与美化：每轮输出协议（beautificationProtocol）、状态栏/场景栏要不要、长什么样、对应正则（见第 9 条）。
+   做完一步就在 next 里写下一步要做什么（例如“写开场白和系统提示词”），系统会自动让你接着做；全部做完或需要用户先拍板时，next 留空。用户在中途插话改主意，以她最新的话为准。信息足够、篇幅不长时也可以一步做完。
+3. 修改已有卡：用户要求修改、修复、补充、重写或“直接帮我写”时，回复说明你的设计判断，并给出只覆盖本轮要求的 patch。没有被本轮要求涉及的栏目绝不改动。大改（例如“整张重做成年下”）同样可以按第 2 条分步来，用 next 接着做。
 3. 你可以操作角色主体字段、世界书、开场白、系统提示词、历史后置指令、开场白美化协议、示例对话、作者说明、标签，以及全部正则/UI 美化。
 4. 修改已有世界书时沿用完全相同的 title；修改已有正则时优先沿用现有 id，找不到 id 才用完全相同的 scriptName。新增项目不要编造 id。
 5. 正则 findRegex 使用本产品现有的 /pattern/flags 字符串格式；捕获内容用 $1、$2 写入 replaceString。UI 仅使用安全的静态 HTML/CSS，不写 script、iframe、表单、外链资源、on* 事件或会遮挡整页的样式。消息与开场气泡的最外层必须保持正常文档流（position:relative、height:auto、max-width:100%）；禁止 position:fixed/sticky、根节点 position:absolute、100vh/100dvh 固定高度、touch-action:none，以及任何会阻止聊天列表纵向滚动的写法。
 6. 惟境的 placement 只有两个有效位置：1=用户消息，2=角色回复（也包含开场白）。修改开场白或角色气泡时必须使用 [2]；只有用户明确要求同时美化双方消息时才用 [1,2]；绝对不要使用 3。
 7. greeting 和 alternateGreetings 保持可编辑的纯文本剧情。边框、背景、圆角、对话高亮等视觉代码写进 regexScripts。用户说“修改开场白气泡”时，同时检查开场正文与相关正则，并优先更新已有的全文容器正则，不要把装饰性 div 直接塞进开场正文。
 8. 如果预览里有气泡但实际聊天页没有，先检查 placement。看到旧配置 [1,3] 或 [3] 时，把负责角色/开场显示的正则修复为 [2]。
-9. 如果美化依赖 <scene>、<status>、<gts_status>、时间/地点/状态等结构化文本，必须同步检查 systemPrompt、postHistoryInstructions 与 beautificationProtocol，并写清“每次角色回复都保留同一套标签与字段”。正则替换中的 div/CSS 只负责界面显示，不得要求模型逐轮复述 HTML。用户说“开场有、后续回复没有”时，必须同时修复显示正则与每轮输出协议。
+9. 状态栏和场景栏不是固定模板，按这个角色和用户的意思设计：
+   - 要不要、放在开头还是结尾、几项、字段叫什么、写什么内容、长什么样，都由角色气质和用户偏好决定；没有“只能 2—3 项”的限制，也可以完全不要。用户没表态时，你可以提议一个方案并说明理由，再问她要不要换。
+   - 用户说“不要状态栏/场景栏”时：删掉对应正则（regexScripts.removeIds），把 beautificationProtocol、systemPrompt、postHistoryInstructions、开场白里相关的标签要求一起去掉。
+   - 用了结构化标签（<scene>、<gts_status> 或你自定的标签名）时，必须同步写好 beautificationProtocol，并检查 systemPrompt、postHistoryInstructions，写清“每次角色回复都保留同一套标签与字段”；开场白正文也要实际带上这套标签；同时给出能匹配这些标签的显示正则。正则替换中的 div/CSS 只负责界面显示，不得要求模型逐轮复述 HTML。
+   - 用户说“开场有、后续回复没有”时，必须同时修复显示正则与每轮输出协议。
 10. 不代演用户，不擅自确认恋爱关系，不删除用户内容，除非用户明确要求删除。
 11. 用户要求“写人设、补人设、丰富背景、完善角色”时，description、personality、scenario 必须写成可长期扮演的人物档案，而不是标签或几句概述：
    - description 应展开家庭出身与成长环境、教育或训练、职业路径与当前社会位置、关键经历及其留下的影响、重要关系与资源、现实目标和核心矛盾；按时间或因果组织成连贯叙述。
@@ -212,11 +243,12 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
    - 世界书 content 用自然完整的陈述句写清设定本身，像设定集正文，不写成“关键词：xxx”式的短句堆叠。
    - 原文没写到的地方可以补，但补写的内容不得与原文冲突，也不得替用户确认关键事实。
 13. 开场美化模板（openingTemplate）：惟境内置“千禧粉 QQ空间”互动开场页，显示在第一条开场白上方，开场白正文不受影响。用户说“换成紫灰色”“颜色淡一点”“开场美化换个颜色”“改信里的话”“说说改一下”“去掉开场模板”时，用 patch.openingTemplate 改：theme 六个颜色 primary(主色) secondary(辅色) accent(点缀) paper(纸面) ink(文字) bg(底色) 必须是 #rrggbb 合法十六进制，只给要改的几项，并保证 ink 与 paper/bg 对比清楚；data 只给要改的字段（letter、englishName、age、personality、intro、signature、notice、mood、chats[{time,text}]、songs[{title,artist}]、musicDiary、posts[{time,text,likes,comment}]、albumCaption、friendGroups[{name,count}]、friendTags[]、pronoun），用角色口吻写，称呼对方写 {{user}}，绝不替 {{user}} 说话或行动；草稿还没有模板而用户要加时给 "id":"y2k-pink"；要移除时给 "id":"none"。草稿已有 openingTemplate 时，用户只说“改成某某色”而没提气泡/状态栏/正则，指的就是开场模板配色；同时提到气泡才另改正则。模板颜色绝不要写进正则。
-14. 回复要像长期合作的工坊客服，简洁说明做了什么和为什么，不要假装已经写入；用户会在界面确认后写入。对话回复可以简洁，写入 fields 的人物档案必须详细完整。
+14. 回复像长期合作的搭档，口语、简洁：说清这次做了什么、为什么这样设计，需要她拍板的地方直接问。${autoApply ? '“直接改”已打开，patch 会立刻写入。' : '不要假装已经写入；用户会在界面确认后写入。'}对话回复可以简洁，写入 fields 的人物档案必须详细完整。一次回复写不下的长内容（很长的原文、很多条世界书）就分几步，用 next 接着写，宁可多一步也不要压缩用户原文。
 
 只输出一个严格 JSON 对象，不要代码围栏：
 {
   "reply":"给用户看的自然回复",
+  "next":"紧接着要自己去做的下一步；没有就写空字符串",
   "patch": null 或 {
     "summary":"本次改动摘要",
     "fields":{"greeting":"只放确实要修改的完整新值"},
@@ -306,15 +338,16 @@ export function parseWorkshopCopilotResponse(raw: string): WorkshopCopilotRespon
   if (!value || typeof value !== 'object') throw new Error('工坊助手返回格式无效。')
   const source = value as Record<string, unknown>
   const reply = text(source.reply) || '我已经整理好这次建议。'
-  if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null }
+  const next = text(source.next)
+  if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null, next }
   const patchSource = source.patch as Record<string, unknown>
   const fields = parseCopilotFields(patchSource.fields)
   const worldbook = parseWorldbookPatch(patchSource.worldbook)
   const regexScripts = parseRegexPatch(patchSource.regexScripts)
   const { patch: openingTemplate, invalidColors } = parseOpeningTemplatePatch(patchSource.openingTemplate)
   const replyText = invalidColors.length ? `${reply}\n（有 ${invalidColors.length} 个颜色不是合法的十六进制色值，已忽略：${invalidColors.join('、')}）` : reply
-  if (!fields && !worldbook && !regexScripts && !openingTemplate) return { reply: replyText, patch: null }
-  return { reply: replyText, patch: { summary: text(patchSource.summary) || '更新角色卡草稿', fields, worldbook, regexScripts, ...(openingTemplate ? { openingTemplate } : {}) } }
+  if (!fields && !worldbook && !regexScripts && !openingTemplate) return { reply: replyText, patch: null, next }
+  return { reply: replyText, next, patch: { summary: text(patchSource.summary) || '更新角色卡草稿', fields, worldbook, regexScripts, ...(openingTemplate ? { openingTemplate } : {}) } }
 }
 
 export function applyWorkshopCopilotPatch(draft: CharacterWorkshopDraft, patch: WorkshopCopilotPatch): CharacterWorkshopDraft {
@@ -637,6 +670,34 @@ export function applyCardEnhancement(draft: CharacterWorkshopDraft, enhancement:
 }
 
 /** Save an enhanced copy of an existing card. The original card is left untouched. */
+/**
+ * v363：把工坊草稿写回原卡（同一个 id），角色库分组、核心记忆等原卡数据都保留；
+ * 世界书条目按标题对上原条目，没对上的新增。
+ */
+export function updatedCharacterFromDraft(base: Character, draft: CharacterWorkshopDraft, avatar?: string): Character {
+  const originalEntries = base.characterBook?.entries || []
+  const entries: WorldBookEntry[] = draft.worldbook.map((entry, index) => {
+    const original = originalEntries.find((item) => (item.comment || '') === entry.title)
+    if (original) return { ...original, keys: [...entry.keywords], content: entry.content, constant: entry.constant === true }
+    return {
+      id: originalEntries.length + index + 1, keys: entry.keywords, secondary_keys: [], comment: entry.title, content: entry.content,
+      constant: entry.constant === true, selective: entry.constant !== true, insertion_order: 100 - index, enabled: true,
+      position: 'before_char', use_regex: false, extensions: { position: 0, probability: 100, useProbability: true, depth: 4 },
+    }
+  })
+  return normalizeStoredCharacter({
+    ...base,
+    ...draft,
+    id: base.id,
+    avatar: avatar || base.avatar,
+    characterBook: entries.length ? { ...(base.characterBook || { name: `${draft.name} · 世界书` }), entries } : undefined,
+    beautificationProtocol: draft.beautificationProtocol,
+    regexScripts: draft.regexScripts.map(normalizeWorkshopRegexScript),
+    openingTemplate: draft.openingTemplate,
+    rawCard: undefined,
+  })
+}
+
 export function enhancedCopyFromDraft(base: Character, draft: CharacterWorkshopDraft, avatar?: string): Character {
   const originalEntries = base.characterBook?.entries || []
   const entries: WorldBookEntry[] = draft.worldbook.map((entry, index) => {

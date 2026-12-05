@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyWorkshopCopilotPatch, buildCharacterWorkshopPrompt, buildWorkshopCopilotPrompt,
   characterFromWorkshopDraft, parseCharacterWorkshopDraft, parseWorkshopCopilotResponse,
+  createEmptyCharacterWorkshopDraft, isWorkshopDraftBlank, updatedCharacterFromDraft,
 } from './characterWorkshop'
 import { embedCharacterCardMetadata, readEmbeddedCharacterCard } from './characterCard'
 
@@ -225,5 +226,41 @@ describe('读取已有角色卡并补状态栏', () => {
     expect(copy.tagline.startsWith('【美化版】')).toBe(true)
     expect(copy.characterBook?.entries[0].secondary_keys).toEqual(['x'])
     expect(copy.characterBook?.entries[0].position).toBe('after_char')
+  })
+})
+
+describe('workshop copilot v363', () => {
+  it('reads the next step the copilot wants to take on its own', () => {
+    const response = parseWorkshopCopilotResponse(JSON.stringify({ reply: '人物档案写好了', next: '写开场白和系统提示词', patch: { summary: '人物主体', fields: { name: '沈砚', description: '调查员' } } }))
+    expect(response.next).toBe('写开场白和系统提示词')
+    expect(response.patch?.fields?.name).toBe('沈砚')
+    expect(parseWorkshopCopilotResponse('{"reply":"你想要什么关系？","patch":null}').next).toBe('')
+  })
+
+  it('builds from scratch step by step and lets the status bar be designed per character', () => {
+    const prompt = buildWorkshopCopilotPrompt({ draft: createEmptyCharacterWorkshopDraft(), request: '我有个新人设', messages: [], autoApply: true })
+    expect(prompt).toContain('从零建卡')
+    expect(prompt).toContain('分步做')
+    expect(prompt).toContain('"next"')
+    expect(prompt).toContain('没有“只能 2—3 项”的限制，也可以完全不要')
+    expect(prompt).toContain('“直接改”')
+    expect(prompt).not.toContain('最小范围 patch')
+  })
+
+  it('treats a loaded card as an edit, not a fresh build', () => {
+    const draft = parseCharacterWorkshopDraft('{"name":"沈砚","description":"调查员","greeting":"你来了。"}')
+    expect(isWorkshopDraftBlank(draft)).toBe(false)
+    expect(isWorkshopDraftBlank(createEmptyCharacterWorkshopDraft())).toBe(true)
+    expect(buildWorkshopCopilotPrompt({ draft, request: '改一下', messages: [] })).toContain('修改已有卡')
+  })
+
+  it('writes the draft back to the original card keeping its id', () => {
+    const base = characterFromWorkshopDraft(parseCharacterWorkshopDraft('{"name":"沈砚","description":"调查员","greeting":"你来了。","worldbook":[{"title":"旧案","keywords":["旧案"],"content":"三年前。"}]}'))
+    const draft = { ...workshopDraftFromCharacter(base), description: '改过的档案', regexScripts: [] }
+    const updated = updatedCharacterFromDraft(base, draft)
+    expect(updated.id).toBe(base.id)
+    expect(updated.description).toBe('改过的档案')
+    expect(updated.tagline.startsWith('【美化版】')).toBe(false)
+    expect(updated.regexScripts).toHaveLength(0)
   })
 })
