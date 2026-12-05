@@ -80,6 +80,26 @@ export function personaRecallQuery(history: PersonaMessage[]) {
   return clipPersonaText(followup ? `${turns.slice(-4, -1).map((message) => clipPersonaText(message.text, 360)).join('\n')}\n当前追问：${latest}` : latest, 1600)
 }
 
+/**
+ * v365：多问法召回（第 4 条，人格窗口侧）——主问法之外，再把她上一句单独当一路问法。
+ * 召回时取两路的 token 并集：只问最新一句时，“他后来怎么样了”这种追问容易丢掉上一句的关键词。
+ * 第二路只在短追问时开：最新一句自己有话题时，上一句的词只会把不相关的旧文也拉进来。
+ * 手动 [搜索:] 仍走单问法，不动。
+ */
+export function personaRecallQueries(history: PersonaMessage[]): string[] {
+  const base = personaRecallQuery(history)
+  if (!base) return []
+  const turns = history.filter((message) => message.role === 'user' && usable(message))
+  const latest = turns[turns.length - 1]?.text.trim() || ''
+  const prev = turns[turns.length - 2]?.text.trim() || ''
+  if (!prev || prev.length < 4 || base.includes(prev)) return [base]
+  // 和 personaRecallQuery 的追问判定同一套（开头 + 句尾语气词），只多放了他/她：
+  // “今天好累…”是陈述不是追问，上一句的词不该进来；“他后来去山间了吗”才是追问。
+  const shortFollowup = latest.length <= 28 && /^(?:那|那么|然后|还有|所以|这个|那个|它|他|她|今天|昨天|早上|中午|晚上|后来)/.test(latest) && /呢|吗|呀|啊|怎么|什么|多少|记得|后来|然后/.test(latest)
+  if (!shortFollowup) return [base]
+  return [base, clipPersonaText(prev, 800)]
+}
+
 const GENERIC = new Set(['今天', '昨天', '昨晚', '之前', '以前', '上次', '记得', '我们', '你们', '什么', '怎么', '那个', '这个', '老公', '老婆', '亲爱', '知道', '觉得', '还是', '可以', '一下', '一个', '搜索', '聊天', '帮我', '告诉', '记不', '不记', '得吗', '还记'])
 const BUILTIN_ALIASES = ['鹦鹉|小鸡|小鸟', '经期|月经|生理期', '早餐|早饭', '午餐|午饭', '晚餐|晚饭', '端口|客户端|聊天应用']
 export function personaRecallTokens(query: string, aliases = '') {
@@ -150,8 +170,8 @@ function scopedThreads(persona: PersonaWindow, active: PersonaThread) {
   return persona.recallScope === 'thread' ? [active] : persona.threads.map((thread) => thread.id === active.id ? active : thread)
 }
 
-function rankedHistory(persona: PersonaWindow, active: PersonaThread, query: string, excluded: Set<string>, now: number, semantic?: ReadonlyMap<string, number>, minScore = 0): Hit[] {
-  const tokens = personaRecallTokens(query, persona.memoryAliases)
+function rankedHistory(persona: PersonaWindow, active: PersonaThread, query: string, excluded: Set<string>, now: number, semantic?: ReadonlyMap<string, number>, minScore = 0, extraTokens?: ReadonlySet<string>): Hit[] {
+  const tokens = new Set([...personaRecallTokens(query, persona.memoryAliases), ...(extraTokens || [])])
   if (!tokens.size && !explicitPersonaRecall(query) && !semantic?.size) return []
   const explicit = explicitPersonaRecall(query)
   // v236：门槛随问题长短变——一两个词的短问题命中一个就算；长的闲聊要多个词对上才算（泛词不再拉旧话）。
@@ -246,7 +266,9 @@ export function buildPersonaMemoryContext(persona: PersonaWindow, active: Person
   const semantic = options.semantic || undefined
   const scan = cueScanText(history)
   const recentTexts = recent.map((message) => normalized(rawText(message))).filter((text) => text.length >= 4)
-  const query = personaRecallQuery(history), tokens = personaRecallTokens(query, persona.memoryAliases)
+  const query = personaRecallQuery(history)
+  const queries = personaRecallQueries(history)
+  const tokens = new Set(queries.flatMap((item) => [...personaRecallTokens(item, persona.memoryAliases)]))
   const turn = history.filter((message) => message.role === 'user' && usable(message)).length
   const seen = new Set<string>(), recentIds = new Set(recent.map((message) => keyOf(active.id, message.id)))
   const lanes: PersonaMemoryLane[] = [], parts: string[] = [], stableParts: string[] = [], dynamicParts: string[] = [], sources: PersonaRecallSource[] = [], keys: string[] = []
@@ -291,8 +313,12 @@ export function buildPersonaMemoryContext(persona: PersonaWindow, active: Person
     .filter((row) => row.text).sort((a, b) => b.message.createdAt - a.message.createdAt).slice(0, 8)
   const uniqueState = stateRows.filter((row, index, all) => all.findIndex((other) => normalized(other.text) === normalized(row.text)) === index)
   add('recent', '近期状态 · 36 小时', uniqueState.length ? `【最近36小时的用户原话｜计划不等于已经完成，过期不续用】\n${uniqueState.map((row) => `${new Date(row.message.createdAt).toLocaleString()} ${names.user}：${row.text}`).join('\n')}` : '', 1000, uniqueState.length, stateRows.length)
-  const excluded = options.evictedHandled ? new Set([...recentIds, ...gapKeys]) : recentIds
-  const candidates = persona.recallEnabled === false ? [] : rankedHistory(persona, active, query, excluded, now, semantic?.messages, PERSONA_KEYWORD_RECALL_MIN)
+  const excluded = new Set([...recentIds, ...(options.evictedHandled ? gapKeys : [])])
+  // 上一句自己永远不算“旧原文”：第二路问法就是从它身上取的词，不排除它会把自己召回来。
+  const userTurns = history.filter((message) => message.role === 'user' && usable(message))
+  const prevUserMessage = userTurns[userTurns.length - 2]
+  if (prevUserMessage) excluded.add(keyOf(active.id, prevUserMessage.id))
+  const candidates = persona.recallEnabled === false ? [] : rankedHistory(persona, active, query, excluded, now, semantic?.messages, PERSONA_KEYWORD_RECALL_MIN, tokens)
   const allowed = candidates.filter((hit) => explicitPersonaRecall(query) || !Number.isFinite(active.recallLedger?.[hit.key]) || turn - active.recallLedger![hit.key] >= PERSONA_RECALL_COOLDOWN)
   const recallBudget = Math.min(1800, PERSONA_MEMORY_BUDGET - used - (parts.length ? 2 : 0))
   const packed = packHistory(allowed, query, names, recallBudget, 3, persona.memoryAliases)

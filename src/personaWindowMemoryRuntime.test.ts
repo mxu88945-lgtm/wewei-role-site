@@ -4,7 +4,7 @@ import type { ApiConfig, ChatApiMessage } from './chatApi'
 import type { Character } from './characterCard'
 import { createPersonaWindow, deletePersonaMessage, emptyPersonaState, normalizePersonaState, type PersonaMessage, type PersonaWindow } from './personaWindow'
 import { getPersonaState, setPersonaState } from './personaWindowStore'
-import { generatePersonaReply, maybeCompressPersonaContext, stopPersonaReply, type PersonaRuntimeDeps } from './personaWindowRuntime'
+import { generatePersonaReply, maybeCompressPersonaContext, maybeExtractPersonaMemory, stopPersonaReply, type PersonaRuntimeDeps } from './personaWindowRuntime'
 import { personaHistoryWindow } from './personaWindowMemory'
 import { createPersonaTask } from './personaTasks'
 import { loadCompressionFailures } from './personaCompressionFailureStore'
@@ -73,6 +73,30 @@ describe('人格分层记忆的实际运行流程 (v139)', () => {
     fill(240)
     setPersonaState((state) => ({ ...state, personas: [{ ...current(), autoMemory: false }] }))
     await maybeCompressPersonaContext(persona.id, deps)
+    expect(mock.calls).toHaveLength(0)
+  })
+
+  it('auto-extracts persona long-term memory at 240 unprocessed messages (v365)', async () => {
+    fill(240)
+    mock.replies.push(JSON.stringify({ memories: [{ title: '口味', content: '他喜欢喝美式，不加糖', cues: ['美式'], importance: 3 }] }))
+    await maybeExtractPersonaMemory(persona.id, deps)
+    expect(mock.calls).toHaveLength(1)
+    expect(mock.calls[0].api.modelName).toBe('memory')
+    expect(current().memories).toHaveLength(1)
+    expect(current().memories[0].title).toBe('口味')
+    expect(current().threads[0].memoryThroughId).toBe(60)
+  })
+
+  it('does not auto-extract before 240 unprocessed messages', async () => {
+    fill(239)
+    await maybeExtractPersonaMemory(persona.id, deps)
+    expect(mock.calls).toHaveLength(0)
+  })
+
+  it('does not auto-extract when maintenance is off', async () => {
+    fill(240)
+    setPersonaState((state) => ({ ...state, personas: [{ ...current(), autoMemory: false }] }))
+    await maybeExtractPersonaMemory(persona.id, deps)
     expect(mock.calls).toHaveLength(0)
   })
 

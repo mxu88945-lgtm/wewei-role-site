@@ -73,6 +73,16 @@ describe('complete two-store backup and restore', () => {
     await restoreBackupData(file({ 'weijing.conversations': '[]', 'weijing.characters': '[]' }), storage)
     expect(await durableGet('weijing.conversations')).toEqual([])
   })
+  it('人物档案（weijing.people）随整包备份导出与恢复', async () => {
+    const people = JSON.stringify({ enabled: true, people: [{ id: 'p1', name: '满满', notes: '她的朋友' }] })
+    storage.setItem('weijing.people', people)
+    const data = await collectBackupData({}, storage)
+    expect(data['weijing.people']).toBe(people)
+    await restoreBackupData(file({ 'weijing.people': people }), storage)
+    expect(storage.getItem('weijing.people')).toBe(people)
+    const roundtrip = await collectBackupData({}, storage)
+    expect(JSON.parse(roundtrip['weijing.people']).people[0].name).toBe('满满')
+  })
   it('backs up and restores independent wallpapers together with their opacity and enabled state', async () => {
     const wallpapers = {
       'character:a': { enabled: true, source: 'image', image: 'data:image/jpeg;base64,a', imageOpacity: .6, color: '#ffffff', colorOpacity: 0 },

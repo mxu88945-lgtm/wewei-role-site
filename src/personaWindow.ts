@@ -1,4 +1,5 @@
 import { agoLabel, lastPlayedAt } from './phoneTime'
+import type { MemoryVersion } from './memoryVersions'
 /**
  * 人格窗口：每个被启用的角色都有一扇属于“他自己”的独立窗口。
  *
@@ -92,6 +93,8 @@ export type PersonaMemoryEntry = {
   locked?: boolean
   sourceThreadId?: string
   sourceMessageIds?: number[]
+  /** v365：编辑版本历史（第 6 条），最多 5 版，改前内容留一版。 */
+  history?: MemoryVersion[]
   /** v236 线索（海马体索引）：人名、地点、物件、关键词、情绪；本体在 content。旧数据没有 = 按标题/内容现估。 */
   cues?: string[]
   /** v236 重要度 1–5（承诺、纪念日、第一次、冲突与和好更高）；没有 = 按内容现估。 */
@@ -651,10 +654,10 @@ type PastLifeInput = {
   includeBackstage?: boolean
 }
 
-export type PastLifeSource = { conversationId: string; title: string; kind: string; chars: number; source: 'memory' | 'summary' | 'excerpt' | 'card' | 'backstage' }
+export type PastLifeSource = { conversationId: string; title: string; kind: string; chars: number; source: 'memory' | 'summary' | 'excerpt' | 'card' | 'backstage'; /** v365：这段记忆实际归属的角色卡 id（同名区分后可追溯）。 */ characterId?: string }
 /** v226：每段素材单独留一份（含来源标签），按需召回时切成小段打分。 */
-export type PastLifeBlock = { conversationId: string; title: string; kind: string; source: PastLifeSource['source']; bound: boolean; text: string; /** 这段故事里其他角色的名字（召回时用户点名就加分）。 */ names?: string[] }
-export type PastLifeResult = { text: string; sources: PastLifeSource[]; characterIds: string[]; relatedConversationCount: number; blocks?: PastLifeBlock[]; preamble?: string }
+export type PastLifeBlock = { conversationId: string; title: string; kind: string; source: PastLifeSource['source']; bound: boolean; text: string; /** 这段故事里其他角色的名字（召回时用户点名就加分）。 */ names?: string[]; /** v365：这段记忆实际归属的角色卡 id。 */ characterId?: string }
+export type PastLifeResult = { text: string; sources: PastLifeSource[]; characterIds: string[]; relatedConversationCount: number; blocks?: PastLifeBlock[]; preamble?: string; /** v365：同名、简介不同而被排除的角色卡 id。 */ excludedCharacterIds?: string[] }
 
 const clip = (value: string, max: number) => value.length > max ? `${value.slice(0, Math.max(0, max - 1))}…` : value
 const PAST_LIFE_EXCERPT_LINES = 30
@@ -663,6 +666,29 @@ const PAST_LIFE_EXCERPT_LINES = 30
 export function characterAliasIds(character: Pick<Character, 'id' | 'name'>, characters: readonly Pick<Character, 'id' | 'name'>[] = []) {
   const name = character.name.trim()
   return [...new Set([character.id, ...(name ? characters.filter((item) => item.name.trim() === name).map((item) => item.id) : [])])]
+}
+
+/**
+ * v365：同名角色的前世记忆加一道区分（第 10 条）。
+ * 同名卡可能是重复导入的同一张（简介相同或没写简介），也可能是完全不同的两个人
+ * （简介写明了不同身份）。只有“简介都写了、且写得不一样”时才敢判定为不同人，
+ * 把对方的 id 排除；简介缺失或相同就维持老行为（当成同一个人），不凭猜测丢数据。
+ * 返回仍包含的 id 与被排除的同名卡（带简介，供前世记忆的 preamble 注明）。
+ */
+export function disambiguatePastLifeIds(
+  character: Pick<Character, 'id' | 'name'> & Partial<Pick<Character, 'tagline'>>,
+  characters: readonly (Pick<Character, 'id' | 'name'> & Partial<Pick<Character, 'tagline'>>)[] = [],
+): { ids: string[]; excluded: { id: string; name: string; tagline: string }[] } {
+  const name = character.name.trim()
+  const ownTagline = (character.tagline || '').replace(/\s+/g, ' ').trim()
+  const sameName = characters.filter((item) => item.id !== character.id && name !== '' && item.name.trim() === name)
+  const excluded = sameName.filter((item) => {
+    const tagline = (item.tagline || '').replace(/\s+/g, ' ').trim()
+    return Boolean(ownTagline && tagline && tagline !== ownTagline)
+  }).map((item) => ({ id: item.id, name: item.name.trim(), tagline: (item.tagline || '').replace(/\s+/g, ' ').trim() }))
+  const excludedIds = new Set(excluded.map((item) => item.id))
+  const ids = [character.id, ...sameName.filter((item) => !excludedIds.has(item.id)).map((item) => item.id)]
+  return { ids: [...new Set(ids)], excluded }
 }
 
 /**
@@ -735,7 +761,9 @@ function castLine(conversation: Conversation, ids: readonly string[], characters
  * reads conversations this character is in, and inside a shared group only his own memories.
  */
 export function collectPastLifeMemory({ character, conversations, memoryEntries, characters = [], userName = '她', maxChars = PAST_LIFE_MAX_CHARS, boundGroupIds = [], boundConversationIds = [], includeBackstage = true }: PastLifeInput): PastLifeResult {
-  const ids = characterAliasIds(character, characters)
+  // v365：同名区分（第 10 条）——简介不同的同名卡是不同人，不算他的前世。
+  const { ids, excluded } = disambiguatePastLifeIds(character, characters)
+  const excludedCharacterIds = excluded.map((item) => item.id)
   const boundStorySet = new Set(boundConversationIds.filter((id) => conversations.some((conversation) => conversation.id === id && !conversation.phone)))
   const boundSet = new Set([...boundGroupIds, ...boundStorySet])
   const related = conversations
@@ -767,7 +795,7 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
     blocks.push(piece)
     used += piece.length + 2
     sources.push({ ...source, chars: piece.length })
-    pieces.push({ conversationId: source.conversationId, title: source.title, kind: source.kind, source: source.source, bound, text: piece, ...(names.length ? { names } : {}) })
+    pieces.push({ conversationId: source.conversationId, title: source.title, kind: source.kind, source: source.source, bound, text: piece, ...(names.length ? { names } : {}), ...(source.characterId ? { characterId: source.characterId } : {}) })
     return true
   }
   const memoryLine = (entry: CharacterMemoryEntry) => `· ${entry.title ? `${entry.title}：` : ''}${stripUiOnlyStatusBlocks(entry.content).trim()}`
@@ -778,14 +806,14 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
     const source = typeof entry.sourceMemoryId === 'string' ? entry.sourceMemoryId : ''
     return ![...relatedIds].some((id) => source.startsWith(`memory-scan-${id}-`))
   })
-  if (cardEntries.length) push(clip(`〔角色卡记忆〕\n${cardEntries.map(memoryLine).join('\n')}`, PAST_LIFE_PER_CONVERSATION), { conversationId: '', title: '角色卡记忆', kind: '角色卡', source: 'card' })
+  if (cardEntries.length) push(clip(`〔角色卡记忆〕\n${cardEntries.map(memoryLine).join('\n')}`, PAST_LIFE_PER_CONVERSATION), { conversationId: '', title: '角色卡记忆', kind: '角色卡', source: 'card', characterId: character.id })
 
   let backstagePushed = false
   const pushBackstage = () => {
     if (backstagePushed || !backstageBlock) return
     backstagePushed = true
     reserve = 0
-    push(backstageBlock, { conversationId: '', title: '幕后手记与戏外私聊', kind: '幕后手记', source: 'backstage' })
+    push(backstageBlock, { conversationId: '', title: '幕后手记与戏外私聊', kind: '幕后手记', source: 'backstage', characterId: character.id })
   }
 
   for (const conversation of related) {
@@ -824,10 +852,13 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
     const isBound = boundSet.has(conversation.id)
     const lastAt = agoLabel(lastPlayedAt(conversation))
     const block = clip(`〔${isBoundStory ? '绑定的剧本｜' : isBound ? '绑定的群｜' : ''}${kind}｜${conversation.title || '未命名'}${lastAt ? `｜最后一次：${lastAt}` : ''}〕\n${parts.join('\n')}`, isBoundStory ? PAST_LIFE_PER_BOUND_STORY : PAST_LIFE_PER_CONVERSATION)
-    push(block, { conversationId: conversation.id, title: conversation.title || '未命名', kind, source: remembered ? 'memory' : summary ? 'summary' : 'excerpt' }, isBound, castNames(conversation, ids, characters))
+    // v365：这段归属哪个角色卡（同名区分后可追溯；绑定的会话以用户的绑定为准）。
+    const matchedIds = ids.filter((id) => conversationInvolvesCharacter(conversation, [id]))
+    const ownerId = isBound ? character.id : matchedIds.includes(character.id) ? character.id : matchedIds[0] || character.id
+    push(block, { conversationId: conversation.id, title: conversation.title || '未命名', kind, source: remembered ? 'memory' : summary ? 'summary' : 'excerpt', characterId: ownerId }, isBound, castNames(conversation, ids, characters))
   }
   pushBackstage()
-  if (!blocks.length) return { text: '', sources, characterIds: ids, relatedConversationCount: related.length, blocks: [], preamble: '' }
+  if (!blocks.length) return { text: '', sources, characterIds: ids, relatedConversationCount: related.length, blocks: [], preamble: '', ...(excludedCharacterIds.length ? { excludedCharacterIds } : {}) }
   const preamble = `【${character.name}的前世记忆｜过往交流与故事参考，只读】
 下面是 ${character.name} 在小手机交流与长剧情故事里和{{user}}留下的记录，用来延续熟悉感和情感线索。小手机对话是过往线上交流；长剧情是双方曾经写过的虚构故事，不是现实中的亲身经历，也不是这扇窗口的当前场景。
 - 可以自然记得有记录的称呼、偏好与交流；谈起长剧情时理解为共同故事。旧卡里的职业、婚姻和人物关系不自动成为当前关系。
@@ -835,9 +866,9 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
 - 与这扇窗口自己的记忆或最新对话冲突时，以这扇窗口为准。
 - 每段标题里的「最后一次」是那段对话最后有人说话的时间，后面括号是离现在隔了多久：很久没继续的，故事就停在那时候、之后没有新进展；别把旧的当成刚发生，也别把几段的先后弄反。
 - 记录里出现的其他人，身份、职业只以记录里写明的为准；没写明就别自己补（比如凭空叫谁“律师”“X总”），不同故事里同名的人也不要混成一个身份。
-${backstagePushed && sources.some((item) => item.source === 'backstage') ? '- 〔幕后手记与戏外私聊〕是他戏外本人和{{user}}私下说过的话，可以自然记得、接着聊；那不是戏里的剧情。\n' : ''}${boundStorySet.size ? '- 标有〔绑定的剧本〕的长剧情是{{user}}特意让你记着的，优先参考它的记忆、经过和最后写到的地方。\n' : ''}${boundGroupIds.length ? '- 上面标有〔绑定的群〕的小手机群聊，其"最后聊到的"是最新的实时消息，你确实知道群里刚才发生了什么。' + '{{user}}问起时可以直接说记得、自然接话，不用装作不知道，也不用说什么"后台没有同步"。' : ''}`
+${excluded.length ? `- 同名角色卡${excluded.map((item) => `「${item.name}（${item.tagline}）」`).join('、')}的经历不在这里，那不是你的过去，不要认成自己的事。\n` : ''}${backstagePushed && sources.some((item) => item.source === 'backstage') ? '- 〔幕后手记与戏外私聊〕是他戏外本人和{{user}}私下说过的话，可以自然记得、接着聊；那不是戏里的剧情。\n' : ''}${boundStorySet.size ? '- 标有〔绑定的剧本〕的长剧情是{{user}}特意让你记着的，优先参考它的记忆、经过和最后写到的地方。\n' : ''}${boundGroupIds.length ? '- 上面标有〔绑定的群〕的小手机群聊，其"最后聊到的"是最新的实时消息，你确实知道群里刚才发生了什么。' + '{{user}}问起时可以直接说记得、自然接话，不用装作不知道，也不用说什么"后台没有同步"。' : ''}`
   const text = `${preamble}\n\n${blocks.join('\n\n')}`
-  return { text, sources, characterIds: ids, relatedConversationCount: related.length, blocks: pieces, preamble }
+  return { text, sources, characterIds: ids, relatedConversationCount: related.length, blocks: pieces, preamble, ...(excludedCharacterIds.length ? { excludedCharacterIds } : {}) }
 }
 
 export function buildPastLifeMemory(input: PastLifeInput) {

@@ -11,7 +11,7 @@ import { FIXTURE_NOW } from './personaPromptFixture'
 import { storyCharacter } from './storyPromptBench.fixture'
 import { blockBreakdown, storyRequest } from './storyPromptRequest.fixture'
 import { dedupeContextSummary, dedupeCoreMemory, dedupeMemories, NEAR_MISSES, SEEDED_FACTS } from './storyMemoryDedupe.fixture'
-import { CoverageIndex, dedupeAgainst } from './memoryDedupe'
+import { CoverageIndex, dedupeAgainst, stripSummaryCovered } from './memoryDedupe'
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env || {}
 const log = (...args: unknown[]) => { if (env.MEASURE) console.log(...args) }
@@ -75,5 +75,19 @@ describe('v253 长剧情三层记忆去重', () => {
     expect(text).toBe('【冬至】\n- 冬月二十九：她很高兴。\n- 冬月三十：琴谱最后一次出现在西厢第三格…')
     const known = new CoverageIndex('冬月三十：琴谱最后一次出现在西厢第三格书架。')
     expect(dedupeAgainst('- 冬月三十：琴谱最后一次出现在西厢第三格书架。', known).text).toBe('')
+  })
+
+  it('v365: stripSummaryCovered 存前去掉摘要里已有的句子，新句子留着', () => {
+    const summary = '他答应冬至那天带她下山看灯，已经和老周说好替他守藏书楼。'
+    const kept = stripSummaryCovered('他答应冬至那天带她下山看灯，已经和老周说好替他守藏书楼。她很高兴，还买了新的灯笼。', summary)
+    expect(kept.text).toContain('她很高兴')
+    expect(kept.text).toContain('灯笼')
+    expect(kept.text).not.toContain('老周说好替他守藏书楼')
+    expect(kept.droppedChars).toBeGreaterThan(0)
+    // 整段都被盖住：返回空文本，调用方按“无新增”处理
+    expect(stripSummaryCovered('他答应冬至那天带她下山看灯，已经和老周说好替他守藏书楼。', summary).text).toBe('')
+    // 没有摘要：原样返回
+    expect(stripSummaryCovered('新内容。', '').text).toBe('新内容。')
+    expect(stripSummaryCovered('新内容。').text).toBe('新内容。')
   })
 })

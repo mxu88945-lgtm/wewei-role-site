@@ -155,6 +155,16 @@ describe('幕后手记独立私聊 (v201)', () => {
     expect(textOf(turns[0].content)).toBe('在吗\n理理我')
   })
 
+  it('v365: channel digest from phone joins the backstage reply prompt', () => {
+    let book = seed()
+    const id = book.notes[1].id
+    book = replyToBackstageNote(book, id, '在吗', 3)
+    const without = buildBackstageChatMessages({ book, noteId: id, speakerName: '顾祁砚', userName: '周惟惟' })
+    expect(textOf(without[0].content)).not.toContain('小手机上周末去爬山')
+    const withDigest = buildBackstageChatMessages({ book, noteId: id, speakerName: '顾祁砚', userName: '周惟惟', channelDigest: '【跨处私下记忆】小手机上周末去爬山' })
+    expect(textOf(withDigest[0].content)).toContain('小手机上周末去爬山')
+  })
+
   it('keeps the request within the length caps', () => {
     let book = seed()
     const id = book.notes[1].id

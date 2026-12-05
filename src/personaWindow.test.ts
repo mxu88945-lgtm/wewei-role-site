@@ -401,6 +401,35 @@ describe('人格窗口 v135：人设与前世记忆真正落地', () => {
     expect(result.text).toContain('他怕她冷')
   })
 
+  it('v365: same-name card with a different tagline is a different person, excluded from past life', () => {
+    const tagged = { ...yu, tagline: '江南虞家的少主，剑庄传人' }
+    const other = { ...yu, id: 'yu-other', tagline: '现代霸总，陆氏集团总裁' }
+    const conversations: Conversation[] = [
+      { id: 'c1', characterId: 'yu', title: '剑庄', createdAt: 1, updatedAt: 2, messages: [{ id: 1, role: 'assistant', characterId: 'yu', text: '剑庄的旧事' }] },
+      { id: 'c2', characterId: 'yu-other', title: '总裁线', createdAt: 1, updatedAt: 1, messages: [{ id: 1, role: 'assistant', characterId: 'yu-other', text: '总裁的旧事' }] },
+    ]
+    const result = collectPastLifeMemory({ character: tagged, characters: [tagged, other], conversations, memoryEntries: {} })
+    expect(result.text).toContain('剑庄的旧事')
+    expect(result.text).not.toContain('总裁的旧事')
+    expect(result.excludedCharacterIds).toEqual(['yu-other'])
+    expect(result.blocks?.every((block) => block.characterId === 'yu')).toBe(true)
+    expect(result.text).toContain('不是你的过去')
+    // 简介相同（重复导入）仍当成同一个人；简介都没写也不凭猜测排除
+    const copy = { ...yu, id: 'yu-copy', tagline: '江南虞家的少主，剑庄传人' }
+    const sameTagline = collectPastLifeMemory({ character: tagged, characters: [tagged, copy], conversations, memoryEntries: {} })
+    expect(sameTagline.excludedCharacterIds).toBeUndefined()
+    const noTagline = collectPastLifeMemory({ character: yu, characters: [yu, other], conversations, memoryEntries: {} })
+    expect(noTagline.excludedCharacterIds).toBeUndefined()
+    expect(noTagline.text).toContain('总裁的旧事')
+  })
+
+  it('v365: channel digest from phone/backstage joins the stable prefix', () => {
+    const request = buildPersonaRequest(createPersonaWindow('yu'), [{ id: 1, role: 'user', text: '嗨', createdAt: 1 }], deps({ channelDigest: () => '【跨处私下记忆】小手机：他周末去爬山' }))
+    expect(sys(request)).toContain('小手机：他周末去爬山')
+    const without = buildPersonaRequest(createPersonaWindow('yu'), [{ id: 1, role: 'user', text: '嗨', createdAt: 1 }], deps())
+    expect(sys(without)).not.toContain('跨处私下记忆')
+  })
+
   it('story-project world and story cast background become 人设补充', () => {
     const setting = buildPersonaSetting({
       character: yu,

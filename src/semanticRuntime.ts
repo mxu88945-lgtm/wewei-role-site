@@ -25,7 +25,10 @@ import {
   SemanticTimeoutError,
   renderSemanticRecall,
   selectTurnHits,
-  semanticQueryText,
+  semanticQueryTexts,
+  mergeSemanticHits,
+  mergeScoreMaps,
+  mergeChunkScoreMaps,
 } from './semanticRecall'
 
 export const SEMANTIC_CONFIG_KEY = 'weijing.semanticRecall'
@@ -185,9 +188,24 @@ async function embedQuery(channel: ApiChannel, model: string, text: string): Pro
   }
 }
 
+/** v365：多问法查询一次批量嵌完（一次请求，几种问法并行出向量）；某个问法失败只丢那一路。 */
+async function embedQueries(channel: ApiChannel, model: string, texts: string[]): Promise<Float32Array[]> {
+  try {
+    const vectors = await withTimeout(async (signal) => embedTexts(channel, model, texts, signal), SEMANTIC_QUERY_TIMEOUT_MS)
+    return texts.map((_, index) => {
+      const vector = vectors[index]
+      return vector?.length ? normalize(vector) : null
+    }).filter((vector): vector is Float32Array => Boolean(vector))
+  } catch (error) {
+    if (error instanceof SemanticTimeoutError) querySkipUntil = Date.now() + SEMANTIC_TIMEOUT_SKIP_MS
+    return []
+  }
+}
+
 /**
  * 当前对话的语义召回。关着时立刻返回空、不发请求；失败或 3 秒超时也返回空（超时后 2 分钟内直接跳过）。
- * v252：一轮只嵌一次她最新一句；旧原文块只放滑出窗口那段之外（更深处）的命中，不和滑出窗口的召回重复。
+ * v365：一轮按多问法批量嵌（最新一句、上一句+最新一句、短追问再加前几句），命中与分数取并集；
+ * 旧原文块只放滑出窗口那段之外（更深处）的命中，不和滑出窗口的召回重复。
  */
 async function semanticRecallForConversationInner(input: ConversationRecallInput): Promise<ConversationSemantic> {
   try {
@@ -197,16 +215,16 @@ async function semanticRecallForConversationInner(input: ConversationRecallInput
     const config = state.config
     const channel = semanticChannel(config)!
     const model = config.model.trim()
-    const userTexts = input.conversation.messages.filter((message) => message.role === 'user' && !message.phoneNotice).slice(-1).map((message) => message.text || '')
-    const query = semanticQueryText(userTexts)
-    if (!query) return EMPTY_CONVERSATION_SEMANTIC
-    const [q, records] = await Promise.all([embedQuery(channel, model, query), loadRecords(model, input.conversation.id)])
-    if (!q) return EMPTY_CONVERSATION_SEMANTIC
+    const userTexts = input.conversation.messages.filter((message) => message.role === 'user' && !message.phoneNotice).slice(-4).map((message) => message.text || '')
+    const queries = semanticQueryTexts(userTexts)
+    if (!queries.length) return EMPTY_CONVERSATION_SEMANTIC
+    const [vectors, records] = await Promise.all([embedQueries(channel, model, queries), loadRecords(model, input.conversation.id)])
+    if (!vectors.length) return EMPTY_CONVERSATION_SEMANTIC
     const list = [...records]
-    const hits = topSemantic(q, list, { conversationId: input.conversation.id, topK: SEMANTIC_CANDIDATES })
+    const hits = mergeSemanticHits(vectors.map((q) => topSemantic(q, list, { conversationId: input.conversation.id, topK: SEMANTIC_CANDIDATES })), SEMANTIC_CANDIDATES)
     const selected = selectTurnHits(hits, input.conversation, input.inContextIds, SEMANTIC_TOP_K)
-    const chunkScores = input.chunks ? await scoreChunks(channel, model, input.chunks.namespace, input.chunks.items, q) : new Map<string, number>()
-    return { text: renderSemanticRecall(selected, input.conversation, input.inContextIds, input.speakerName), messageScores: messageScores(q, list, input.conversation), chunkScores }
+    const chunkScores = input.chunks ? mergeChunkScoreMaps(await Promise.all(vectors.map((q) => scoreChunks(channel, model, input.chunks!.namespace, input.chunks!.items, q)))) : new Map<string, number>()
+    return { text: renderSemanticRecall(selected, input.conversation, input.inContextIds, input.speakerName), messageScores: mergeScoreMaps(vectors.map((q) => messageScores(q, list, input.conversation))), chunkScores }
   } catch {
     return EMPTY_CONVERSATION_SEMANTIC
   }
@@ -363,8 +381,9 @@ export async function semanticRecallForPersona(input: PersonaSemanticInput): Pro
  * 人格数据还没从本地读出来时返回 null：这一轮先不建也不清理，免得把人格的向量当成过期删掉。
  */
 function gatherSegments(model: string): { segments: Segment[]; complete: boolean } {
-  // 只索引剧情对话（单聊 / 群聊）；小手机不进向量库。
-  const conversations = (sources?.conversations() ?? []).filter((conversation) => !conversation.phone)
+  // v365：小手机也进向量库（第 7 条）——小手机对话按自己的 conversationId 隔离，
+  // 召回只在当前对话里找，不会串到长剧情；以前整段被排除在外。
+  const conversations = sources?.conversations() ?? []
   const complete = isPersonaStoreHydrated()
   return { segments: [...buildAllSegments(conversations, model), ...(complete ? personaSegments(getPersonaState().personas, model) : [])], complete }
 }

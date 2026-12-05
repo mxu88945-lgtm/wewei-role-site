@@ -272,6 +272,8 @@ export type BackstageChatInput = {
    * memories 是长期记忆（每条一句），recent 是最近一扇窗口的最后几轮，每行「她：…」/「你：…」。
    */
   personaWindow?: { memories?: string[]; recent?: string[] }
+  /** v365：人格级通道摘要（打通三处）——小手机戏外日常里属于这个人格的记忆（独立窗口已在上面，幕后手记是当前上下文）。 */
+  channelDigest?: string
 }
 
 export const BACKSTAGE_CHAT_LIMITS = { card: 2400, summary: 1600, memories: 1600, characterMemories: 900, storyLine: 220, storyLines: 14, story: 2400, otherNotes: 3, otherNote: 160, threadTurns: 24, turn: 700, personaMemories: 900, personaRecent: 1200, personaTurns: 8, system: 11000 }
@@ -334,6 +336,7 @@ export function buildBackstageChatMessages(input: BackstageChatInput): ChatApiMe
     memories.length && `— 这本剧本的长期记忆 —\n${memories.map((item) => `- ${item}`).join('\n')}`,
     charMemories.length && `— 你在这本剧本里的核心记忆 —\n${charMemories.map((item) => `- ${item}`).join('\n')}`,
     personaSection,
+    input.channelDigest?.trim() && clip(input.channelDigest.trim(), 900),
     tail.length && `— 主线正文最近几段（戏演到这里了，仅供你知道现在的场面） —\n${tail.join('\n')}`,
     others.length && `— 你最近写过的其他手记（背景，不用回） —\n${others.map((item) => `- ${clip(item.text.replace(/\s+/g, ' '), L.otherNote)}`).join('\n')}`,
     `— 这一篇手记（你写的） —\n${clip(note.text.trim(), 1200)}`,

@@ -1,15 +1,30 @@
 import { useEffect, useState, type PointerEvent } from 'react'
 import { formatPersonaStatusTime, personaCompressionStatus } from './personaCompressionStatus'
+import { formatReceiptTime, readPersonaMemoryReceipt, savePersonaMemoryReceipt, type PersonaMemoryReceipt } from './personaMemoryReceipt'
 import type { PersonaWindow } from './personaWindow'
 import type { PersonaMemoryAudit, PersonaRecallSource } from './personaWindowMemory'
 import { personaReplyText } from './personaWindowPresentation'
 
 const sumChars = (parts: NonNullable<PersonaMemoryAudit['parts']>, where: 'stable' | 'context' | 'turn') => parts.filter((part) => part.where === where).reduce((sum, part) => sum + part.chars, 0)
 
-export function PersonaMemoryInspection({ audit }: { audit?: PersonaMemoryAudit }) {
+function ReceiptSummary({ receipt }: { receipt: PersonaMemoryReceipt }) {
+  return <>
+    <small>自动记忆层 {receipt.used.toLocaleString()} / {receipt.budget.toLocaleString()} 字 · 旧原文 {receipt.sources} 个来源{receipt.pastLifeChars ? ` · 前世记忆 · ${receipt.pastLifeChars.toLocaleString()} 字` : ''}</small>
+    {receipt.recallMode && <small>召回方式：{receipt.recallMode === 'semantic' ? '语义召回（按意思找）+ 线索' : '线索 + 关键词（语义召回没开或这轮没连上）'}</small>}
+    {receipt.query && <small>检索依据：{receipt.query}</small>}
+    {receipt.lanes.map((lane) => <details key={lane.label}><summary>{lane.label} · {lane.chars ? `${lane.chars} 字` : '未带入'} · 命中 {lane.selected} / 候选 {lane.candidates}{lane.suppressed ? ` · 冷却 ${lane.suppressed}` : ''}</summary><small>上一次记录只留各层字数与命中数，不存原文。</small></details>)}
+  </>
+}
+
+export function PersonaMemoryInspection({ audit, personaName }: { audit?: PersonaMemoryAudit; personaName?: string }) {
+  const [receipt, setReceipt] = useState<PersonaMemoryReceipt | null>(() => readPersonaMemoryReceipt())
+  useEffect(() => { if (audit && personaName) setReceipt(savePersonaMemoryReceipt(audit, personaName)) }, [audit, personaName])
   return <section className="persona-source-card persona-memory-inspection">
     <strong>本轮记忆使用记录</strong>
-    {!audit ? <small>发送一条消息后，这里会显示实际带入的记忆。查看请求预览不会消耗召回冷却。</small> : <>
+    {!audit ? (receipt ? <>
+      <small>上一次检查 · {receipt.personaName} · {formatReceiptTime(receipt.at)}</small>
+      <ReceiptSummary receipt={receipt} />
+    </> : <small>发送一条消息后，这里会显示实际带入的记忆。查看请求预览不会消耗召回冷却。</small>) : <>
       <small>自动记忆层 {audit.used.toLocaleString()} / {audit.budget.toLocaleString()} 字 · 旧原文 {audit.sources.length} 个来源{audit.pastLife ? ` · 前世记忆 · 按需召回 · ${audit.pastLife.chars ? `${audit.pastLife.chars.toLocaleString()} 字` : '未带入'}` : ''}</small>
       {audit.recallMode && <small>召回方式：{audit.recallMode === 'semantic' ? '语义召回（按意思找）+ 线索' : '线索 + 关键词（语义召回没开或这轮没连上）'}</small>}
       {audit.cueScan && <small>本轮线索来自：她最新一句 + TA 上一条回复</small>}

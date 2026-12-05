@@ -111,3 +111,16 @@ export function dedupeAgainst(text: string, index: CoverageIndex): DedupeResult 
 }
 
 const clip = (value: string, max: number) => { const chars = Array.from(value); return chars.length <= max ? value : `${chars.slice(0, max).join('')}…` }
+
+/**
+ * v365：存长期记忆之前，先去掉压缩摘要里已经写过的句子（第 8 条）。
+ * 长期记忆总结和压缩摘要都是从同一批旧消息提炼的，同一件事常被写两遍；
+ * 请求时去重（v253）只管“这一轮发什么”，存的时候不去重，库里还是两份。
+ * 判定沿用 CoverageIndex 的保守规则（4 字片段 85% 覆盖且每个字都被盖住才算已有），
+ * 宁可多存不丢；整段都被盖住时返回空文本，由调用方按“无新增”处理。
+ */
+export function stripSummaryCovered(text: string, summary?: string): { text: string; droppedChars: number } {
+  if (!summary?.trim()) return { text, droppedChars: 0 }
+  const result = dedupeAgainst(text, new CoverageIndex(summary))
+  return { text: result.text.trim(), droppedChars: result.droppedChars }
+}

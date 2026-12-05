@@ -1,3 +1,5 @@
+import type { MemoryVersion } from './memoryVersions'
+
 export type LongMemoryEntry = {
   id?: string
   createdAt?: number
@@ -8,6 +10,8 @@ export type LongMemoryEntry = {
   consolidated?: boolean
   historyRevision?: number
   restoredFromId?: string
+  /** v365：编辑版本历史（第 6 条），最多 5 版，改前内容留一版。 */
+  history?: MemoryVersion[]
 }
 
 export type LongMemoryMap = Record<string, LongMemoryEntry[]>

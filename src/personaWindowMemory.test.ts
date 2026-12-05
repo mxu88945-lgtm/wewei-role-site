@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPersonaWindow, mergePersonaMemories, normalizePersonaState, type PersonaMessage, type PersonaThread } from './personaWindow'
-import { buildPersonaMemoryContext, canLockPersonaMemory, commitPersonaRecallLedger, personaContinuitySourceUnchanged, personaContinuityTranscript, personaMemoryNearDuplicate, personaMemorySaves, personaRecallQuery, personaRecallTimeScore, personaRecentHistory, readPersonaOriginal, searchPersonaHistory } from './personaWindowMemory'
+import { buildPersonaMemoryContext, canLockPersonaMemory, commitPersonaRecallLedger, personaContinuitySourceUnchanged, personaContinuityTranscript, personaMemoryNearDuplicate, personaMemorySaves, personaRecallQueries, personaRecallQuery, personaRecallTimeScore, personaRecentHistory, readPersonaOriginal, searchPersonaHistory } from './personaWindowMemory'
 import { personaReplyText } from './personaWindowPresentation'
 
 const names = { char: '虞山行', user: '惟惟' }
@@ -60,6 +60,18 @@ describe('顾祁砚式原文召回，适配独立人格 (v139)', () => {
     const query = personaRecallQuery([say(1, 'user', '茉莉花茶的约定'), say(2, 'assistant', '完全无关的孔雀'), say(3, 'user', '那后来呢')])
     expect(query).toContain('茉莉花茶')
     expect(query).not.toContain('孔雀')
+  })
+
+  it('v365: multi-query recall also asks her previous message', () => {
+    const queries = personaRecallQueries([say(1, 'user', '茉莉花茶的约定'), say(2, 'assistant', '好'), say(3, 'user', '他后来去山间了吗')])
+    expect(queries).toEqual(['他后来去山间了吗', '茉莉花茶的约定'])
+    // 只有一句时只有一路；纯应答时没有问法
+    expect(personaRecallQueries([say(1, 'user', '茉莉花茶')])).toHaveLength(1)
+    expect(personaRecallQueries([say(1, 'user', '嗯嗯')])).toEqual([])
+    // 追问时主问法已含上一句，不重复
+    const followup = personaRecallQueries([say(1, 'user', '茉莉花茶的约定'), say(2, 'assistant', '完全无关的孔雀'), say(3, 'user', '那后来呢')])
+    expect(followup).toHaveLength(1)
+    expect(followup[0]).toContain('茉莉花茶')
   })
 
   it('planning and previews never consume cooldown; committed recall cools four turns, explicit questions bypass it', () => {

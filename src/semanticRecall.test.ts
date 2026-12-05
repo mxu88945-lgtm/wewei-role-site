@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAllSegments, segmentConversation, segmentKey, segmentTextOf, SEG_MAX_CHARS, type SegmentConversation, type SegmentMessage } from './semanticSegments'
 import { idbVectorStore, normalize, type VectorRecord, type VectorStore } from './semanticVectorDb'
 import { backoffFor, INDEX_BACKOFF_MS, INDEX_BATCH_SIZE, isTransientError, runIndexPass, TRANSIENT_BACKOFF_MS } from './semanticIndex'
-import { renderSemanticRecall, selectTurnHits, semanticQueryText, semanticSearch, SemanticTimeoutError, topSemantic, type SemanticHit } from './semanticRecall'
+import { mergeChunkScoreMaps, mergeScoreMaps, mergeSemanticHits, renderSemanticRecall, selectTurnHits, semanticQueryText, semanticQueryTexts, semanticSearch, SemanticTimeoutError, topSemantic, type SemanticHit } from './semanticRecall'
 import { embedTexts, SILICONFLOW_BASE_URL } from './semanticEmbeddings'
 import {
   getSemanticState,
@@ -164,6 +164,28 @@ describe('topSemantic / semanticSearch', () => {
 
   it('v252: semanticQueryText uses only her latest message', () => {
     expect(semanticQueryText(['一', '二', '三'])).toBe('三')
+  })
+
+  it('v365: semanticQueryTexts asks the same turn several ways', () => {
+    expect(semanticQueryTexts(['一', '二', '三'])).toEqual(['三', '二\n三'])
+    // 短追问再加一路“前几句拼成的完整问法”
+    const followup = semanticQueryTexts(['我们上周去爬山', '他后来怎么样了', '那后来呢'])
+    expect(followup).toHaveLength(3)
+    expect(followup[0]).toBe('那后来呢')
+    expect(followup[2]).toContain('我们上周去爬山')
+    expect(semanticQueryTexts([])).toEqual([])
+    expect(semanticQueryTexts(['  '])).toEqual([])
+  })
+
+  it('v365: mergeSemanticHits keeps the best score per record', () => {
+    const a = { record: rec('a', [1, 0], 'c1', [1]), score: 0.6 }
+    const b = { record: rec('b', [0.8, 0.6], 'c1', [2]), score: 0.7 }
+    const merged = mergeSemanticHits([[{ record: a.record, score: 0.6 }], [{ record: a.record, score: 0.9 }, { record: b.record, score: 0.7 }]], 8)
+    expect(merged.map((h) => [h.record.key, h.score])).toEqual([['a', 0.9], ['b', 0.7]])
+  })
+
+  it('v365: mergeScoreMaps keeps the best score per message', () => {
+    expect([...mergeScoreMaps([new Map([[1, 0.5], [2, 0.8]]), new Map([[1, 0.9]])])]).toEqual([[1, 0.9], [2, 0.8]])
   })
 
   it('returns [] after the 4s timeout and reports a SemanticTimeoutError', async () => {

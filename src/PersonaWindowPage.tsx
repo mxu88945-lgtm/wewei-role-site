@@ -32,6 +32,12 @@ import { canLockPersonaMemory, PERSONA_LOCKED_BUDGET } from './personaWindowMemo
 import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, withdrawPersonaMessagesFrom, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
 import { hydratePersonaStore, setPersonaState, usePersonaHydrated, usePersonaState } from './personaWindowStore'
 import { buildPersonaRequest, dismissPeopleToast, extractGuestMemories, extractPersonaMemory, generatePersonaReply, getPersonaRuntime, maybeCompressPersonaContext, setPersonaError, stopPersonaReply, subscribePersonaRuntime, type PersonaRuntimeDeps } from './personaWindowRuntime'
+import { applyChannelCorrection, buildPersonaChannelDigest, collectPersonaChannelEntries, pendingChannelStale } from './personaChannel'
+import { buildMemoryHealthInput } from './memoryHealth'
+import { beginMemoryEdit, restoreMemoryVersion } from './memoryVersions'
+import { MemoryHealthCard } from './MemoryHealthCard'
+import { PersonaChannelStaleCard } from './PersonaChannelStaleCard'
+import { readPhoneDiary } from './phoneDiary'
 import { draftScopeKey, useScopedDraft } from './draftStore'
 
 import { findTrackByTitle, useMusicStore } from './musicStore'
@@ -351,6 +357,12 @@ export default function PersonaWindowPage(props: Props) {
       historyTokenBudget: props.historyTokenBudget ?? HISTORY_TOKEN_BUDGET,
       // Read-only snapshot of this character's phone/story life, built per request.
       pastLife: () => collectPastLifeMemory({ character, characters, conversations, memoryEntries, userName: identity.name, boundGroupIds: persona?.boundGroupIds, boundConversationIds: persona?.boundConversationIds }),
+      // v365：人格级通道摘要（打通三处）——小手机戏外日常 + 长剧情幕后手记里属于这个人格的记忆；
+      // 独立窗口自己的长期记忆不重复带（它已在锁定/核心层）。
+      channelDigest: (options) => buildPersonaChannelDigest(characterId, {
+        personas: state.personas.map((item) => ({ id: item.characterId, name: characters.find((entry) => entry.id === item.characterId)?.name || '', memories: item.memories })),
+        conversations, memoryEntries, phoneDiary: readPhoneDiary(),
+      }, ['persona-window', ...(options?.excludeSources || [])]),
       guestPastLife: (characterId, boundStoryIds) => { const guest = characters.find((item) => item.id === characterId); return guest ? collectPastLifeMemory({ character: guest, characters, conversations, memoryEntries, userName: identity.name, boundConversationIds: boundStoryIds ? [...boundStoryIds] : [] }) : '' },
       freshFeed: (cursor) => collectFreshFeed({ character, characters, conversations, userName: identity.name, boundGroupIds: persona?.boundGroupIds, boundConversationIds: persona?.boundConversationIds, cursor }),
       globalWorldbook: props.globalWorldbook || '',
@@ -739,6 +751,13 @@ export default function PersonaWindowPage(props: Props) {
     setMemoryUiNotice('')
     setPersonaState((current) => updatePersona(current, active.id, (item) => ({ ...item, memories })))
   }
+  // v365：第 3 条纠正连锁——这里改/删一条独立窗口记忆，小手机和幕后手记里对不上的旧版只记待确认，不自动改、不自动删。
+  const cascadePersonaChange = (entry: PersonaMemoryEntry, changedText: string, deleted = false) => {
+    applyChannelCorrection(active.characterId, { text: changedText, deleted, source: 'persona-window', sourceRef: entry.id }, collectPersonaChannelEntries(active.characterId, {
+      personas: state.personas.map((item) => ({ id: item.characterId, name: characters.find((entry) => entry.id === item.characterId)?.name || '', memories: item.memories })),
+      conversations, memoryEntries, phoneDiary: readPhoneDiary(),
+    }))
+  }
 
   const scrollFieldIntoView = (event: React.FocusEvent<HTMLElement>) => {
     const target = event.currentTarget
@@ -844,7 +863,9 @@ export default function PersonaWindowPage(props: Props) {
       <div className="persona-toggle-row"><div><strong>自动原文召回</strong><small>相关话题自动找原话，重复片段冷却 4 轮；明确询问往事时可再次找回。</small></div><button className={`switch ${active.recallEnabled !== false ? 'on' : ''}`} aria-label="自动原文召回" aria-pressed={active.recallEnabled !== false} {...tap(() => setPersonaState((current) => updatePersona(current, active.id, (item) => ({ ...item, recallEnabled: item.recallEnabled === false }))))}><span /></button></div>
       <label className="persona-memory-field"><strong>旧文检索范围</strong><select aria-label="旧文检索范围" value={active.recallScope || 'persona'} onChange={(event) => { const recallScope = event.target.value === 'thread' ? 'thread' as const : 'persona' as const; setPersonaState((current) => updatePersona(current, active.id, (item) => ({ ...item, recallScope }))) }}><option value="persona">这个人格的全部窗口</option><option value="thread">仅当前窗口</option></select><small>自动召回与主动查阅使用同一范围，始终不会读取其他人格。</small></label>
       <label className="persona-memory-field"><strong>关键词与别名</strong><textarea rows={2} maxLength={4000} value={active.memoryAliases || ''} onFocus={scrollFieldIntoView} placeholder="每行一组，例如：小米|米米|小鹦鹉" onChange={(event) => { const memoryAliases = event.target.value; setPersonaState((current) => updatePersona(current, active.id, (item) => ({ ...item, memoryAliases }))) }} /><small>用 | 分隔同一事物的不同叫法，自动保存。</small></label>
-      <PersonaMemoryInspection audit={runtime.memoryAudits[threadId]} />
+      <PersonaMemoryInspection audit={runtime.memoryAudits[threadId]} personaName={activeCharacter.name} />
+      <PersonaChannelStaleCard personaId={active.characterId} personaName={activeCharacter.name} canDelete={(item) => item.source === 'persona-window'} onDelete={(item) => updateActiveMemories((entries) => entries.filter((entry) => entry.id !== item.sourceRef))} />
+      <MemoryHealthCard input={buildMemoryHealthInput({ conversations, memoryEntries, personas: state.personas.map((item) => ({ characterId: item.characterId, name: characters.find((entry) => entry.id === item.characterId)?.name || '', memories: item.memories, threads: item.threads })), channelStalePending: pendingChannelStale().length })} />
       {thread && (() => {
         const deps = depsFor(active.characterId)
         return <PersonaCompressionCard tap={tap} input={{
@@ -917,15 +938,16 @@ export default function PersonaWindowPage(props: Props) {
       <div className="persona-memory-scroll" role="region" aria-label="长期记忆列表，可在框内滚动" tabIndex={0}>
       {active.memories.length === 0 && <div className="empty-memory"><span>✦</span><strong>还没有长期记忆</strong><p>多聊几句，或点上面的按钮整理。</p></div>}
       {active.memories.slice().reverse().slice(0, memoryLimit).map((entry) => <article key={entry.id} className={`memory-entry ${entry.pinned ? 'pinned' : ''}`}>
-        <input className="persona-memory-title" value={entry.title} onFocus={scrollFieldIntoView} onChange={(event) => { const value = event.target.value; updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, title: value, autoGenerated: false, updatedAt: Date.now() } : item)) }} />
+        <input className="persona-memory-title" value={entry.title} onFocus={(event) => { scrollFieldIntoView(event); updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? beginMemoryEdit(item) : item)) }} onChange={(event) => { const value = event.target.value; updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, title: value, autoGenerated: false, updatedAt: Date.now() } : item)) }} />
         <small>{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : ''}{entry.autoGenerated ? ' · TA 提炼，待确认' : ' · 你确认'}{entry.locked ? ' · 🔒 高权重锁定' : ''}{` · 重要度 ${memoryImportance(entry)}${entry.recallCount ? ` · 想起 ${entry.recallCount} 次` : ''}`}{memoryCues(entry).length ? ` · 线索：${memoryCues(entry).join('、')}` : ''}{entry.sourceThreadId ? ` · 来源：${active.threads.find((item) => item.id === entry.sourceThreadId)?.title || '已删除的窗口'}` : ''}</small>
-        <textarea rows={4} value={entry.content} onFocus={scrollFieldIntoView} placeholder="写下要他长期记住的事" onChange={(event) => { const value = event.target.value; updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, content: value, autoGenerated: false, updatedAt: Date.now() } : item)) }} />
+        <textarea rows={4} value={entry.content} onFocus={(event) => { scrollFieldIntoView(event); updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? beginMemoryEdit(item) : item)) }} onBlur={(event) => { const value = event.currentTarget.value; const last = entry.history?.[entry.history.length - 1]; if (last && last.content !== value) cascadePersonaChange(entry, value) }} placeholder="写下要他长期记住的事" onChange={(event) => { const value = event.target.value; updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, content: value, autoGenerated: false, updatedAt: Date.now() } : item)) }} />
         <div className="memory-entry-actions">
           <button className="soft-button" {...tap(() => updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, pinned: !item.pinned } : item)))}>{entry.pinned ? '取消核心' : '设为核心记忆'}</button>
           <button className="soft-button" {...tap(() => updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, locked: !item.locked } : item)))}>{entry.locked ? '取消锁定' : '🔒 高权重锁定'}</button>
           {entry.autoGenerated && <button className="soft-button" {...tap(() => updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? { ...item, autoGenerated: false, updatedAt: Date.now() } : item)))}>确认为长期事实</button>}
-          <button className="danger-link" {...tap(() => updateActiveMemories((entries) => entries.filter((item) => item.id !== entry.id)))}>删除</button>
+          <button className="danger-link" {...tap(() => { cascadePersonaChange(entry, entry.content, true); updateActiveMemories((entries) => entries.filter((item) => item.id !== entry.id)) })}>删除</button>
         </div>
+        {entry.history?.length ? <details className="memory-history"><summary>改过 {entry.history.length} 次 · 看旧版</summary>{entry.history.map((version, index) => <div key={`${version.at}-${index}`}><small>{new Date(version.at).toLocaleString()}</small><p>{version.content}</p><button className="soft-button" {...tap(() => { const restored = restoreMemoryVersion(entry, index); updateActiveMemories((entries) => entries.map((item) => item.id === entry.id ? restored : item)); cascadePersonaChange(entry, restored.content) })}>恢复这一版</button></div>)}</details> : null}
       </article>)}
       {active.memories.length > memoryLimit && <button className="secondary-button" {...tap(() => setMemoryLimit((count) => count + 30))}>加载更多记忆（还剩 {active.memories.length - memoryLimit} 条）</button>}
       </div>

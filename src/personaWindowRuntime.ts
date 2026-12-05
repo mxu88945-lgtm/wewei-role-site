@@ -19,6 +19,7 @@ import { EVICTED_RECALL_BUDGET, EVICTED_RECALL_MAX_CHUNKS, evictedPool, evictedS
 import { isPersonaCompressible, type PersonaCompressionFailure } from './personaCompressionStatus'
 import { loadCompressionFailures, saveCompressionFailures } from './personaCompressionFailureStore'
 import { PERSONA_TURN_RECALL_MAX_CHARS, PERSONA_TURN_RECALL_MAX_ITEMS, buildPersonaMemoryContext, clipPersonaText, personaHistoryWindow, personaRecentHistory, commitPersonaRecallLedger, parsePersonaMemoryTool, personaContinuityFallback, personaContinuitySourceUnchanged, personaContinuityTranscript, personaMemorySaves, PERSONA_MEMORY_TOOLS, readPersonaOriginal, searchPersonaHistory, type PersonaMemoryAudit, type PersonaRecallSource } from './personaWindowMemory'
+import { savePersonaMemoryReceipt } from './personaMemoryReceipt'
 import {
   nextPersonaMessageId,
   parsePersonaMemoryCandidates,
@@ -26,6 +27,7 @@ import {
   personaCharacter,
   personaCompressedUntil,
   personaMemoryExtractionPrompt,
+  shouldExtractPersonaMemory,
   mergePersonaMemories,
   updatePersona,
   updatePersonaThread,
@@ -75,6 +77,10 @@ export type PersonaRuntimeDeps = {
   /** Built lazily, read-only, only when the persona's 前世记忆 switch is on.
    * v226：不再整段进稳定前缀，切小段后按最新消息按需召回；给 PastLifeResult 时用它的分段与来源标签。 */
   pastLife: () => string | PastLifeResult
+  /** v365：人格级通道摘要（第 3 条打通三处的读侧）——独立窗口之外的另外两处
+   * （小手机戏外日常、长剧情幕后手记）里属于这个人格的记忆，拼成一小块背景。
+   * 惰性计算；有客人在场时调用方传 excludeSources 排除幕后手记。 */
+  channelDigest?: (options?: { excludeSources?: Array<'persona-window' | 'phone' | 'backstage'> }) => string
   /** The same global worldbook the main story chat uses. */
   globalWorldbook?: string
   /** Story-project world / story cast background for this character (人设补充). */
@@ -347,6 +353,9 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
   const guestPastKeys = guestRecalls.flatMap((recall) => recall.keys)
   const guestHistory = !group && recent.some(isGuestMessage)
   const names = { char: character.name, user: deps.user.name }
+  // v365：人格级通道摘要（打通三处）——另外两处属于这个人格的私下记忆，放稳定前缀，
+  // 和锁定/核心记忆同一层；有客人在场时幕后手记不进（客人共用一条提示词）。
+  const channelDigest = deps.channelDigest?.({ excludeSources: group ? ['backstage'] : [] }).trim() || ''
   // v209 稳定前缀：只放两轮之间不变的内容（人设、规则、长期/锁定记忆、本窗连续性档案、歌单），
   // 这样 Gemini 的隐式缓存和 Claude 的 cache_control 都能命中。
   const systemParts: PromptPart[] = [
@@ -357,6 +366,7 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
     ['self-card', '自我卡', buildSelfCardPrompt(persona.selfCard, persona.selfCardEnabled !== false)],
     ['user', '用户资料', `【用户资料参考｜不自动认作故事女主】${deps.user.name}\n${deps.user.description}`],
     ['memory-stable', '锁定/核心记忆与本窗连续性档案', memory.stableText],
+    ['channel', '跨处私下记忆（独立窗口/小手机/幕后手记）', channelDigest],
     // v226：前世记忆只留一句指路（不随话题变，缓存照样命中），片段按需进尾巴。
     ['past-life-pointer', '前世记忆指路', pastLifeChunks?.length ? PAST_LIFE_POINTER : ''],
     ['memory-tools', '记忆工具说明', PERSONA_MEMORY_TOOLS],
@@ -569,7 +579,7 @@ export async function generatePersonaReply(personaId: string, deps: PersonaRunti
     const sources = new Map<string, PersonaRecallSource>()
     let plan = planPersonaRequest(persona, history, deps, planThread, { event, semantic, pools, gate })
     plan.memory.audit.sources.forEach((source) => sources.set(`${source.threadId}|${source.messageId}`, source))
-    const rememberAudit = () => patchRuntime((current) => ({ ...current, memoryAudits: { ...current.memoryAudits, [threadId]: { ...plan.memory.audit, sources: [...sources.values()] } } }))
+    const rememberAudit = () => { patchRuntime((current) => ({ ...current, memoryAudits: { ...current.memoryAudits, [threadId]: { ...plan.memory.audit, sources: [...sources.values()] } } })); savePersonaMemoryReceipt(plan.memory.audit, deps.character.name) }
     rememberAudit()
     let result: Awaited<ReturnType<typeof completeChat>> | undefined
     // v286：群聊每人单独请求、各用各的渠道；一对一只有一个人，和以前一样。
@@ -744,6 +754,12 @@ export async function generatePersonaReply(personaId: string, deps: PersonaRunti
     setTimeout(() => {
       void maybeCompressPersonaContext(personaId, deps, threadId)
     }, 1200)
+    // v365：主人格长期记忆自动提炼——攒够 240 条未整理对话就后台整理一次（以前只
+    // 调度了上下文压缩，提炼函数全仓库没有任何调用者，长期记忆只能靠手动整理）。
+    // 比压缩晚 3 秒，免得两路模型调用撞在一起。
+    setTimeout(() => {
+      void maybeExtractPersonaMemory(personaId, deps, threadId)
+    }, 4200)
   } catch (error) {
     if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null }
     const partial = personaReplyText(output)
@@ -951,4 +967,18 @@ export async function maybeCompressPersonaContext(personaId: string, deps: Perso
   } finally {
     setFlag('compressing', key, false)
   }
+}
+
+/**
+ * v365：回复后自动提炼主人格长期记忆（第 1 条）。
+ * 守卫与压缩同一套：autoMemory 关着不跑、正在生成/正在整理时不跑、记忆 API
+ * 不完整不跑；未攒够 240 条直接返回，零成本。提炼本身复用 extractPersonaMemory，
+ * 每扇窗口各记各的 cursor，不会重复计数。
+ */
+export async function maybeExtractPersonaMemory(personaId: string, deps: PersonaRuntimeDeps, threadId?: string) {
+  const persona = findPersona(personaId)
+  const thread = persona ? activeThread(persona, threadId) : undefined
+  if (!persona || !thread || runtime.generating[thread.id] || runtime.memoryBusy[personaId]) return
+  if (!shouldExtractPersonaMemory(persona, thread)) return
+  await extractPersonaMemory(personaId, deps, false, threadId)
 }

@@ -29,10 +29,53 @@ export class SemanticTimeoutError extends Error {
 
 /** v252：只用她最新一条消息做查询（以前是最近 1–2 条），截到 500 字。 */
 export function semanticQueryText(userTexts: string[]): string {
-  const parts = userTexts.map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-1)
-  const joined = parts.join('\n')
-  const list = Array.from(joined)
-  return list.length > 500 ? list.slice(-500).join('') : joined
+  return semanticQueryTexts(userTexts)[0] || ''
+}
+
+/**
+ * v365：多问法查询（第 4 条）——同一轮换几个问法各嵌一次，命中取并集。
+ * 只嵌她最新一句时，追问（“那后来呢”）、代词（“他怎么样了”）常常嵌不到点子上。
+ * 问法：①最新一句；②上一句 + 最新一句（给追问补上下文）；③短追问时再加前几句拼成的完整问法。
+ * 每种问法都截到 500 字，最多 3 种；去重后返回。
+ */
+export function semanticQueryTexts(userTexts: string[]): string[] {
+  const cleaned = userTexts.map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  if (!cleaned.length) return []
+  const clipQuery = (text: string) => {
+    const list = Array.from(text)
+    return list.length > 500 ? list.slice(-500).join('') : text
+  }
+  const latest = cleaned[cleaned.length - 1]
+  const variants = [clipQuery(latest)]
+  const prev = cleaned[cleaned.length - 2]
+  if (prev && prev !== latest) variants.push(clipQuery(`${prev}\n${latest}`))
+  const shortFollowup = latest.length <= 28 && /^(?:那|那么|然后|还有|所以|这个|那个|它|他|她|今天|昨天|早上|中午|晚上|后来)/.test(latest)
+  if (shortFollowup && cleaned.length > 2) variants.push(clipQuery([...cleaned.slice(-4, -1), latest].join('\n')))
+  return [...new Set(variants)].slice(0, 3)
+}
+
+/** 多路查询的命中取并集：同一条记录留最高分，再按分排、截到 topK。 */
+export function mergeSemanticHits(hitLists: SemanticHit[][], topK = SEMANTIC_CANDIDATES): SemanticHit[] {
+  const best = new Map<string, SemanticHit>()
+  for (const hits of hitLists) for (const hit of hits) {
+    const key = hit.record.key
+    const prev = best.get(key)
+    if (!prev || hit.score > prev.score) best.set(key, hit)
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score).slice(0, topK)
+}
+
+/** 多路查询的分数取并集：每条消息 / 每个小段留最高分。 */
+export function mergeScoreMaps(maps: Map<number, number>[]): Map<number, number> {
+  const out = new Map<number, number>()
+  for (const map of maps) for (const [key, value] of map) out.set(key, Math.max(out.get(key) ?? -1, value))
+  return out
+}
+
+export function mergeChunkScoreMaps(maps: Map<string, number>[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const map of maps) for (const [key, value] of map) out.set(key, Math.max(out.get(key) ?? -1, value))
+  return out
 }
 
 /** 余弦 top K（阈值以下全丢；不是这段对话的记录一律跳过）。 */
