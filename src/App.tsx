@@ -137,6 +137,7 @@ import { ChannelOptions } from './ChannelOptions'
 import RuntimeDiagnosticsCard from './RuntimeDiagnosticsCard'
 import { draftScopeKey, useScopedDraft } from './draftStore'
 import { APP_VERSION, SERVICE_WORKER_VERSION } from './runtimeDiagnostics'
+import { useFrostBackdrop, type FrostSource } from './frostBackdrop'
 import { buildPlotImagePrompt, generatePlotImage, readPlotImageGenerationConfig, readTodayGeneratedPlotImageCount, savePlotImageGenerationConfig, type PlotImageGenerationConfig } from './plotImageGeneration'
 import { readRelayConfig, recoverRelayPending, startRelay, writeRelayConfig, type RelayConfig } from './relayService'
 
@@ -4833,7 +4834,13 @@ function App() {
     </div>
   }
 
+  const frostSource = useMemo<FrostSource | null>(() => displayAppearance.theme.mode === 'frostnote' && (page === 'chat' || page === 'persona-window') && currentWallpaperImage
+    ? { image: currentWallpaperImage, imageOpacity: displayWallpaper.imageOpacity, baseColor: displayWallpaper.enabled ? displayWallpaper.color : displayAppearance.baseColor, veilColor: displayWallpaper.color, veilOpacity: displayWallpaper.colorOpacity }
+    : null, [displayAppearance.theme.mode, page, currentWallpaperImage, displayWallpaper.imageOpacity, displayWallpaper.enabled, displayWallpaper.color, displayWallpaper.colorOpacity, displayAppearance.baseColor])
+  // v369：磨砂信笺的信纸 / 输入框用壁纸的预模糊副本当自己的背景，不靠 iPhone 上没生效的 backdrop-filter。
+  const frostImage = useFrostBackdrop(frostSource, phoneCanvasRef)
   const canvasStyle = {
+    ...(frostImage ? { '--frost-img': `url(${JSON.stringify(frostImage)})` } : {}),
     '--ui-font-scale': displayAppearance.uiScale / 100,
     '--ui-font-weight': displayAppearance.uiWeight,
     '--ui-heading-font-weight': Math.min(800, displayAppearance.uiWeight + 100),
@@ -4845,7 +4852,7 @@ function App() {
     '--liquid-wallpaper-image': currentWallpaperImage ? `url(${JSON.stringify(currentWallpaperImage)})` : 'none',
   } as React.CSSProperties
 
-  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}${(page === 'chat' || page === 'persona-window') && currentWallpaperImage ? ` has-wallpaper ${wallpaperLight ? 'wallpaper-light' : 'wallpaper-dark'}` : ''}`} style={canvasStyle}>
+  return <div className="app-shell"><main ref={phoneCanvasRef} className={`phone-canvas theme-${displayAppearance.theme.mode} ${page === 'chat' || page === 'persona-window' ? 'chat-canvas' : ''}${(page === 'chat' || page === 'persona-window') && currentWallpaperImage ? ` has-wallpaper ${wallpaperLight ? 'wallpaper-light' : 'wallpaper-dark'}` : ''}${frostImage && frostSource ? ' frost-canvas' : ''}`} style={canvasStyle}>
     <svg className="liquid-filter-defs" aria-hidden="true" focusable="false">
       <defs>
         <filter id="weijing-liquid-filter" x="-14%" y="-18%" width="128%" height="136%" colorInterpolationFilters="sRGB">
@@ -5338,7 +5345,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v368 · 2026.12.06 新主题「磨砂信笺」：主聊天信纸和输入框改磨砂玻璃，背景照片透出来，对白浅灰蓝小泡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v369 · 2026.12.06 磨砂信笺：壁纸照片保持清楚，只有信纸和输入框背后磨砂（不再依赖 iPhone 上没生效的 backdrop-filter）</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

@@ -108,8 +108,20 @@ describe('v367 磨砂信笺 borrows the 浅灰信笺 wallpaper read-only until i
 })
 
 describe('v368 磨砂信笺 really frosts on iPhone', () => {
-  it('the wallpaper itself is softened (like 顾祁砚 chatBgBlur 6px), so a missed backdrop blur never shows a sharp photo', () => {
-    expect(frost).toContain('.phone-canvas.theme-frostnote.has-wallpaper > .wallpaper-layers > .wallpaper-image { filter: blur(6px); transform: scale(1.06); }')
+  it('v369: the wallpaper itself is NOT force-blurred any more (only her own settings blur it)', () => {
+    const rules = frost.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(rules).not.toMatch(/wallpaper-image[^{]*\{[^}]*filter/)
+    expect(rules).not.toMatch(/wallpaper-layers[^{]*\{[^}]*filter/)
+    expect(rules).not.toContain('scale(1.06)')
+  })
+  it('v369: with the canvas copy ready, cards and composer paint the pre-blurred wallpaper themselves, no backdrop-filter', () => {
+    for (const selector of ['.phone-canvas.theme-frostnote.frost-canvas .archive-frostnote.user .archive-body {', '.phone-canvas.theme-frostnote.frost-canvas .chat-page:not(.phone-chat) .composer {']) {
+      const line = frost.split('\n').find((item) => item.startsWith(selector) && item.includes('var(--frost-img)'))
+      expect(line, selector).toBeTruthy()
+      expect(line!).toMatch(/var\(--frost-img\) var\(--frost-x,0px\) var\(--frost-y,0px\) \/ var\(--frost-w,100vw\) var\(--frost-h,100vh\) no-repeat border-box/)
+      expect(line!).toMatch(/linear-gradient\(rgba\(2\d\d,2\d\d,2\d\d,\.(6[2-9]|70?)\)/)
+    }
+    expect(frost).toMatch(/\.frost-canvas \.chat-page:not\(\.phone-chat\) \.composer \{ -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient\(rgba\(255,255,255,\.66\)/)
   })
   it('every frosted background has a near-opaque (≥ .9) fallback outside @supports, and no thin translucent fallback', () => {
     const outside = frost.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@supports[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '').replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')

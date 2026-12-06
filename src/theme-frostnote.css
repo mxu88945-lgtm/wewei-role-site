@@ -10,7 +10,10 @@
      backdrop 一没生效就是"清晰照片 + 一层薄白"。所以：①壁纸本身也模糊（和顾祁砚一样 6px，静态一层，不卡）；
      ②信纸 .70 / 她的 .68 + blur(24px) saturate(1.25)，白细边 + 更实的阴影，一封一封分得开；输入框 .78；
      ③每个 @supports 块里写 autoprefixer: off——默认 browserslist（iOS 18.5+）会把 -webkit- 那半条件删掉，
-       iOS 17 及以下就进不了磨砂分支；构建后的 CSS 由 themeFrostnoteBuild.test.ts 校验仍带 -webkit-backdrop-filter。 */
+       iOS 17 及以下就进不了磨砂分支；构建后的 CSS 由 themeFrostnoteBuild.test.ts 校验仍带 -webkit-backdrop-filter。
+   v369：她说信纸磨砂了，但壁纸整张都糊了（缝里一张模糊的脸）。壁纸要清楚，只有信纸 / 输入框背后磨砂。v368 之前信纸后面的
+     照片是清楚的 → 她手机上 backdrop-filter 根本没画出来（推测：信纸在 iOS 合成的滚动层 .message-list 里，壁纸在它外面）。
+     所以去掉壁纸的强制 blur，改成 canvas 预模糊副本当信纸自己的背景（见文件末尾 .frost-canvas 和 src/frostBackdrop.ts）。 */
 .phone-canvas.theme-frostnote {
   --theme-accent: #8c8a88;
   --theme-accent-strong: #6f6c6a;
@@ -84,13 +87,20 @@
 .phone-canvas.theme-frostnote.has-wallpaper.wallpaper-dark .chat-page:not(.phone-chat) .composer:not(.copilot-composer) textarea { color: #33312f !important; caret-color: #33312f; text-shadow: none; }
 .phone-canvas.theme-frostnote.has-wallpaper.wallpaper-dark .chat-page:not(.phone-chat) .composer:not(.copilot-composer) textarea::placeholder { color: #7a7774 !important; }
 
-/* 壁纸本身也模糊（同顾祁砚默认 6px），照片只剩印象；就算信纸的 backdrop-filter 在某台机器上没生效，也不会透出清晰的脸。
-   放大一点，免得模糊把四边晕成底色。只是一层静态图，不跟着滚动重算。 */
-.phone-canvas.theme-frostnote.has-wallpaper > .wallpaper-layers > .wallpaper-image { filter: blur(6px); transform: scale(1.06); }
+/* v369：壁纸本身不再强制模糊（v368 那条 filter: blur(6px) 删了，缝隙里的照片要清楚）；壁纸模不模糊只看她自己的设置。
+   磨砂只在信纸 / 输入框背后：.frost-canvas 时（frostBackdrop.ts 算好了壁纸的预模糊副本 --frost-img），每个元素的背景
+   = 白纱 + 那张模糊图，按 --frost-x/--frost-y 对齐到壁纸框，不用 backdrop-filter（她 iPhone 上它没生效，而且省掉每条消息一层合成）。
+   还没算好 / 没有图片壁纸时，仍走上面的 @supports backdrop-filter 或 .92 兜底。 */
+.phone-canvas.theme-frostnote.frost-canvas .archive-frostnote .archive-body,
+.phone-canvas.theme-frostnote.frost-canvas .chat-page:not(.phone-chat) .composer { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(rgba(255,255,255,.66),rgba(255,255,255,.66)) border-box, var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat border-box, #eeefef; }
+.phone-canvas.theme-frostnote.frost-canvas .archive-frostnote.user .archive-body { background: linear-gradient(rgba(244,246,250,.64),rgba(244,246,250,.64)) border-box, var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat border-box, #eeefef; }
+.phone-canvas.theme-frostnote.frost-canvas .chat-page:not(.phone-chat) .composer { background: linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,.7)) border-box, var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat border-box, #eeefef; }
 /* 系统「降低透明度」：信纸和输入框直接用近乎不透明的底。 */
 @media (prefers-reduced-transparency: reduce) {
   .theme-frostnote .archive-frostnote .archive-body, .theme-frostnote .chat-page:not(.phone-chat) .composer { background: rgba(255,255,255,.92); }
   .theme-frostnote .archive-frostnote.user .archive-body { background: rgba(246,247,250,.92); }
+  .phone-canvas.theme-frostnote.frost-canvas .archive-frostnote .archive-body, .phone-canvas.theme-frostnote.frost-canvas .chat-page:not(.phone-chat) .composer { background: rgba(255,255,255,.92); }
+  .phone-canvas.theme-frostnote.frost-canvas .archive-frostnote.user .archive-body { background: rgba(246,247,250,.92); }
 }
 
 @media (max-width: 430px) { .theme-frostnote .archive-frostnote.user { width: 94%; } .theme-frostnote .archive-frostnote .archive-body { padding: 16px 17px; } }

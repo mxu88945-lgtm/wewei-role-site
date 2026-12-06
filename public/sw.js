@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weijing-shell-v368'
+const CACHE_NAME = 'weijing-shell-v369'
 const APP_ROOT = '/wewei-role-site/'
 // v218：布丁来信的两张布丁狗图，安装时先放进缓存，离线也能显示。
 // v239：谢聿衡 Q 版立绘 9 张表情也先缓存，换表情离线也不白。
@@ -69,7 +69,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
-  if (request.mode === 'navigate') {
+  // v369：frost-test.html 这类独立诊断页不是 App 外壳——不能被存成 APP_ROOT，否则下次打开惟境就成了测试页。
+  const standalonePage = /\.html$/i.test(url.pathname) && !url.pathname.endsWith('/index.html')
+  if (request.mode === 'navigate' && !standalonePage) {
     const network = fetch(request, { cache: 'no-store' }).then(async (response) => {
       await rememberResponse(APP_ROOT, response)
       return response

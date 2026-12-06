@@ -60,7 +60,11 @@ describe('v368 built 磨砂信笺 CSS keeps the iPhone blur', () => {
     const fallback = all.find((item) => !item.at && item.selector === '.theme-frostnote .archive-frostnote .archive-body')
     expect(fallback?.body).toMatch(/background:(#ffffffeb|rgba\(255,\s?255,\s?255,\s?\.92\))/)
     expect(fallback?.body).not.toMatch(/backdrop-filter/)
-    // 壁纸本身的 6px 模糊也在产物里。
-    expect(css).toContain('.phone-canvas.theme-frostnote.has-wallpaper>.wallpaper-layers>.wallpaper-image{filter:blur(6px)')
+    // v369：壁纸本身不再被强制模糊。
+    expect(css).not.toMatch(/wallpaper-image\{[^}]*filter/)
+    // v369：canvas 副本磨砂的规则在产物里保留：关掉 backdrop-filter、背景是 --frost-img 按 --frost-x/y 对齐。
+    const canvasCard = all.find((item) => !item.at && item.selector.includes('.phone-canvas.theme-frostnote.frost-canvas .archive-frostnote .archive-body'))
+    expect(canvasCard?.body).toMatch(/backdrop-filter:none/)
+    expect(canvasCard?.body).toMatch(/var\(--frost-img\) var\(--frost-x,0px\) var\(--frost-y,0px\)\s?\/\s?var\(--frost-w,100vw\) var\(--frost-h,100vh\) no-repeat border-box/)
   }, 60000)
 })
