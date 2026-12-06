@@ -89,3 +89,9 @@
 - 壁纸：磨砂信笺自己没有壁纸时只读借浅灰信笺的（chatWallpaper.themeWallpaperWithFallback，人格窗口的 personaWallpaper 也走它）；在磨砂信笺里改壁纸就存成它自己的一份。「恢复默认」删掉自己那份后会重新借浅灰信笺的。
 - 注意：autoprefixer 按 browserslist（iOS 18+）会把 `-webkit-backdrop-filter` 和 @supports 里的 -webkit 分支删掉——全 App 都这样。iOS 17 及以下就是不透明兜底。
 - 测试：src/themeFrostnoteCss.test.ts（node-fs-shim.d.ts 加了 node:crypto 的最小类型）。没做真机验证。
+
+## v368（2026-12-06）磨砂信笺真磨砂
+- 她 iPhone 截图（长剧情/群聊）：信纸后面的照片清清楚楚（脸、领带），几乎没模糊，信纸太透，一整列像一层薄白。
+- 查到的：①顾祁砚的同款主题看着"奶白磨砂"，很大一部分来自它的聊天壁纸本身 `filter: blur(6px)`（chatBgBlur 默认 6）+ 35% 白纱（chatBgDim），信纸 CSS 两边几乎一字不差；惟境壁纸是原图，磨砂 100% 靠 backdrop-filter，backdrop 一不生效就是"清晰照片 + 薄白"。②构建：autoprefixer（默认 browserslist = iOS 18.5+）把 `@supports` 条件里的 -webkit- 一半删掉了（iOS 17 及以下进不了磨砂分支）；声明里的 -webkit-backdrop-filter 是 esbuild（cssTarget safari14）补回来的，之前没人钉住。③祖先链（phone-canvas → chat-page → message-list → message-row）按 WebKit 的 backdrop root 规则（opacity<1 / filter / mask / clip-path / blend / backdrop-filter / will-change）查过，没有会切断 backdrop 的；她手机上 backdrop 为什么没生效没能在真机上确认（沙箱里没有能跑的 WebKit）。
+- 改动（src/theme-frostnote.css）：磨砂信笺有壁纸时壁纸图本身 blur(6px) + scale(1.06)；信纸 .70 / 她的 .68 + blur(24px) saturate(1.25)，白细边 .7 + 更实的阴影；输入框 .78 + 同款 blur；兜底全是 .92；三个 @supports 块里写 `/* autoprefixer: off */`；prefers-reduced-transparency 时直接 .92。vite.config.ts 显式写 cssTarget（含 safari14/ios14）。
+- 测试：src/themeFrostnoteBuild.test.ts 真跑一次 Vite 生产构建（只构建这个 CSS），校验产物里信纸/输入框有 -webkit-backdrop-filter、@supports 条件带 -webkit-、兜底 .92、壁纸 6px；themeFrostnoteCss.test.ts 跟着新数值改。没做真机验证。

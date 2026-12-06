@@ -51,9 +51,9 @@ describe('v367 磨砂信笺 is a selectable archive theme in the main chat', () 
 })
 
 describe('v367 磨砂信笺 look', () => {
-  it('letter card: opaque fallback first, then translucent white + 18px blur under @supports', () => {
-    expect(frost).toMatch(/\.theme-frostnote \.archive-frostnote \.archive-body \{[^}]*border: 1px solid rgba\(255,255,255,\.6\);[^}]*background: rgba\(255,255,255,\.92\);[^}]*box-shadow: 0 8px 24px rgba\(40,44,52,\.10\), inset 0 1px 0 rgba\(255,255,255,\.55\)/)
-    expect(frost).toMatch(/@supports \(\(-webkit-backdrop-filter: blur\(1px\)\) or \(backdrop-filter: blur\(1px\)\)\) \{\s*\.theme-frostnote \.archive-frostnote \.archive-body \{ background: rgba\(255,255,255,\.6\); -webkit-backdrop-filter: blur\(18px\) saturate\(1\.2\); backdrop-filter: blur\(18px\) saturate\(1\.2\); \}/)
+  it('letter card: near-opaque .92 fallback first, then .70 white + 24px blur under @supports (v368)', () => {
+    expect(frost).toMatch(/\.theme-frostnote \.archive-frostnote \.archive-body \{[^}]*border: 1px solid rgba\(255,255,255,\.7\);[^}]*background: rgba\(255,255,255,\.92\);[^}]*box-shadow: 0 10px 28px rgba\(30,34,42,\.16\)/)
+    expect(frost).toMatch(/@supports \(\(-webkit-backdrop-filter: blur\(1px\)\) or \(backdrop-filter: blur\(1px\)\)\) \{\s*\/\* autoprefixer: off \*\/\s*\.theme-frostnote \.archive-frostnote \.archive-body \{ background: rgba\(255,255,255,\.7\); -webkit-backdrop-filter: blur\(24px\) saturate\(1\.25\); backdrop-filter: blur\(24px\) saturate\(1\.25\); \}/)
     expect(frost).toContain("content: 'Mon Chéri'")
     expect(frost).toContain(".archive-frostnote.user .archive-body::before { content: 'Réponse'; }")
     expect(frost).toContain('.theme-frostnote .archive-frostnote .archive-body :is(.message-narration,.chat-narration,em) { color: var(--chat-narration-color,#6f6c69)')
@@ -73,7 +73,7 @@ describe('v367 磨砂信笺 look', () => {
   })
 
   it('user letter is cooler frost, on the right, and shrinks to its text', () => {
-    expect(frost).toContain('.theme-frostnote .archive-frostnote.user .archive-body { background: rgba(244,246,250,.55); }')
+    expect(frost).toContain('.theme-frostnote .archive-frostnote.user .archive-body { background: rgba(244,246,250,.68); }')
     expect(frost).toContain('.archive-frostnote.user .archive-heading { flex-direction: row-reverse; }')
     expect(frost).toMatch(/\.archive-frostnote\.user \.archive-body \{ width: fit-content; min-width: 190px;/)
   })
@@ -82,7 +82,7 @@ describe('v367 磨砂信笺 look', () => {
     const blurred = rules.filter((rule) => /backdrop-filter:/.test(rule))
     expect(blurred.length).toBeGreaterThan(0)
     for (const rule of blurred) expect(rule).toMatch(/\.archive-frostnote \.archive-body \{|\.chat-page:not\(\.phone-chat\) \.composer \{/)
-    expect(frost).toMatch(/\.theme-frostnote \.chat-page:not\(\.phone-chat\) \.composer \{ background: rgba\(255,255,255,\.58\); -webkit-backdrop-filter: blur\(18px\)/)
+    expect(frost).toMatch(/\.theme-frostnote \.chat-page:not\(\.phone-chat\) \.composer \{ background: rgba\(255,255,255,\.78\); -webkit-backdrop-filter: blur\(24px\) saturate\(1\.25\); backdrop-filter: blur\(24px\) saturate\(1\.25\); \}/)
     expect(frost.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/copilot-composer \{|workshop/)
     // 深色壁纸会把输入框字改白；磨砂输入框是浅色，要改回深字。
     expect(frost).toContain('.phone-canvas.theme-frostnote.has-wallpaper.wallpaper-dark .chat-page:not(.phone-chat) .composer:not(.copilot-composer) textarea { color: #33312f !important;')
@@ -104,5 +104,28 @@ describe('v367 磨砂信笺 borrows the 浅灰信笺 wallpaper read-only until i
     const wallpapers = { [themeWallpaperKey('greynote')]: photo }
     expect(personaWallpaper(wallpapers, 'p1', 'frostnote', '#eeefef').image).toBe(photo.image)
     expect(personaWallpaper(wallpapers, 'p1', 'mist', '#eeefef').image).not.toBe(photo.image)
+  })
+})
+
+describe('v368 磨砂信笺 really frosts on iPhone', () => {
+  it('the wallpaper itself is softened (like 顾祁砚 chatBgBlur 6px), so a missed backdrop blur never shows a sharp photo', () => {
+    expect(frost).toContain('.phone-canvas.theme-frostnote.has-wallpaper > .wallpaper-layers > .wallpaper-image { filter: blur(6px); transform: scale(1.06); }')
+  })
+  it('every frosted background has a near-opaque (≥ .9) fallback outside @supports, and no thin translucent fallback', () => {
+    const outside = frost.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@supports[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '').replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
+    for (const selector of ['.theme-frostnote .archive-frostnote .archive-body {', '.theme-frostnote .archive-frostnote.user .archive-body {', '.theme-frostnote .chat-page:not(.phone-chat) .composer {']) {
+      const rule = outside.split('\n').find((line) => line.startsWith(selector) && /background:/.test(line))
+      expect(rule, selector).toBeTruthy()
+      expect(rule!).toMatch(/background: rgba\(2\d\d,2\d\d,2\d\d,\.9\d?\)/)
+      expect(rule!).not.toMatch(/backdrop-filter/)
+    }
+  })
+  it('each @supports block opts out of autoprefixer so the -webkit- half of the condition survives the build', () => {
+    const blocks = frost.match(/^@supports[^{]*\{[\s\S]*?\n\}/gm) || []
+    expect(blocks.length).toBe(3)
+    for (const block of blocks) expect(block).toContain('/* autoprefixer: off */')
+  })
+  it('system "reduce transparency" gets near-opaque cards and composer', () => {
+    expect(frost).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{[\s\S]*?\.archive-body, \.theme-frostnote \.chat-page:not\(\.phone-chat\) \.composer \{ background: rgba\(255,255,255,\.92\); \}/)
   })
 })
