@@ -71,3 +71,12 @@
 - 接过均衡器的 audio 元素拆不下来：切回原声 / 跨域回退时 rebuildAudio 换全新元素（带地址+进度），旧元素的事件用 live() 屏蔽。
 - 跨域：音乐服务 /music/url 返回的是网易云 CDN 直链（m*.music.126.net），CDN 回 `Access-Control-Allow-Origin: *`。开音效时远程歌先 probeCors，通了才带 crossOrigin='anonymous' 接图；不通或带了 crossOrigin 后 error → 原声重放 + 提示「这首歌的音源不支持音效，已用原声播放」。本机 blob 永远可以。
 - iOS：走 AudioContext 时锁屏/后台可能被挂起而没声；已做 play/visibilitychange/pageshow/statechange 时 resume、audioSession.type='playback'；后台自动下一首时 context 没醒就这首用原声。原声模式不受影响。没做真机验证。
+
+## v366（2026-12-06）工坊助手全屏聊天 / 打字不卡 / 回车换行 / 拉取模型
+- 大窗口：AI 工坊助手标题行右边「⤢ 放大」，或窄屏（<700px）点输入框，助手变成 fixed 全屏层（.workshop-copilot.copilot-full）；「收起」回到卡片并恢复页面滚动位置。同一个 DOM 切 class，不换节点，所以 iOS 键盘不掉。
+- 键盘：src/useCopilotFullViewport.ts 按 visualViewport 的 offsetTop/height 写内联 top/height（键盘 + ∧∨✓ 辅助栏都扣掉），输入区 flex:none 钉底，消息列表 flex:1 收缩；键盘开着时隐藏快捷按钮/预览/记忆（.kb-open）。纯逻辑 src/workshopCopilotLayout.ts。
+- 卡顿原因（代码里看到的）：①输入框文字在 CharacterWorkshop 的 state 里，每个字整页重绘（草稿编辑区、世界书、正则、预览）→ 拆成 memo 的 WorkshopCopilotComposer（ref 读写）；②新消息用 scrollIntoView({behavior:'smooth'})，会连整页一起滚 → 只滚消息列表；③WorkshopPreview 改 memo；④大窗口开着时页面其它块 display:none、关掉被盖住的吸顶标题 22px 毛玻璃。
+- 回车：触屏（pointer: coarse）回车 = 换行（enterkeyhint=enter），只有「发送」发；电脑 Enter 发、Shift+Enter 换行；isComposing / keyCode 229 永不发送。
+- 渠道/模型：助手一直和「生成所用渠道」共用一个 channel。新组件 src/WorkshopApiPicker.tsx（渠道 + 模型下拉 +「拉取模型」，复用 fetchApiModels + modelListCache），表单原位置和助手模型徽章（点开弹出）是同一个组件同一份状态。渠道只有在工坊里换过才记住（weijing.workshop.channelId），模型按渠道记在 weijing.personaModelPicks 的 'workshop' 作用域；空 = 渠道自带模型，不改渠道本身。src/workshopApiChoice.ts。
+- 顺手：semanticRecall.test.ts 删了一个没用的 import（v365 留下的 lint error）。
+- 测试：src/workshopCopilotMobile.test.tsx。没做真机验证。

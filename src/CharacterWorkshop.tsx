@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChatApiError, completeChat, type ChatApiContentPart } from './chatApi'
 import type { ApiChannel } from './apiChannels'
 import { createCharacterCardPng, importCharacterCard, type Character, type RegexScript } from './characterCard'
@@ -9,7 +9,11 @@ import {
   type CharacterWorkshopBrief, type CharacterWorkshopDraft, type WorkshopCopilotMessage, type WorkshopCopilotPatch,
 } from './characterWorkshop'
 import './character-workshop.css'
-import { ChannelOptions } from './ChannelOptions'
+import WorkshopApiPicker from './WorkshopApiPicker'
+import WorkshopCopilotComposer, { type WorkshopCopilotComposerHandle } from './WorkshopCopilotComposer'
+import { useCopilotFullViewport } from './useCopilotFullViewport'
+import { shouldAutoExpandCopilot } from './workshopCopilotLayout'
+import { initialWorkshopChannelId, readWorkshopModel, saveWorkshopChannelId, saveWorkshopModel, workshopEffectiveChannel } from './workshopApiChoice'
 import OpeningTemplateEditor from './OpeningTemplateEditor'
 import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
@@ -153,7 +157,11 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const enhanceControllerRef = useRef<AbortController | null>(null)
   const [foldOpen, setFoldOpen] = useState({ concept: false, greeting: false })
   const [cardImage, setCardImage] = useState('')
-  const [channelId, setChannelId] = useState(defaultChannelId || channels[0]?.id || '')
+  // v366：渠道 + 工坊单独选的模型（表单「生成所用渠道」和顶部助手共用这一份）
+  const [channelId, setChannelIdState] = useState(() => initialWorkshopChannelId(channels, defaultChannelId))
+  const [pickedModel, setPickedModelState] = useState(() => readWorkshopModel(initialWorkshopChannelId(channels, defaultChannelId)))
+  const setChannelId = useCallback((id: string) => { setChannelIdState(id); saveWorkshopChannelId(id); setPickedModelState(readWorkshopModel(id)) }, [])
+  const [apiPickerOpen, setApiPickerOpen] = useState(false)
   const [state, setState] = useState<'idle' | 'generating' | 'error'>('idle')
   const [error, setError] = useState('')
   const [pngExporting, setPngExporting] = useState(false)
@@ -170,7 +178,14 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const [copilotContinue, setCopilotContinue] = useState('')
   const copilotAutoStepRef = useRef(0)
   const resultRef = useRef<CharacterWorkshopDraft | null>(null)
-  const [copilotInput, setCopilotInput] = useState('')
+  // v366：输入框文字住在 WorkshopCopilotComposer 里（打字不再重绘整个工坊），这里只通过 ref 读写。
+  const composerRef = useRef<WorkshopCopilotComposerHandle | null>(null)
+  const setCopilotInput = (text: string) => composerRef.current?.setText(text)
+  const [copilotFull, setCopilotFull] = useState(false)
+  const copilotFullBox = useCopilotFullViewport(copilotFull)
+  const copilotChatRef = useRef<HTMLDivElement | null>(null)
+  const copilotCardRef = useRef<HTMLDivElement | null>(null)
+  const pageScrollRef = useRef(0)
   const [copilotImages, setCopilotImages] = useState<PendingCopilotImage[]>([])
   const [copilotImageBusy, setCopilotImageBusy] = useState(false)
   const [copilotState, setCopilotState] = useState<'idle' | 'thinking' | 'compressing'>('idle')
@@ -181,7 +196,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const generationRevisionRef = useRef(0)
   const copilotEndRef = useRef<HTMLDivElement | null>(null)
   const copilotImageInputRef = useRef<HTMLInputElement | null>(null)
-  const channel = channels.find((item) => item.id === channelId) || channels[0]
+  const baseChannel = channels.find((item) => item.id === channelId) || channels[0]
+  const setPickedModel = useCallback((model: string) => { setPickedModelState(model); saveWorkshopModel(baseChannel?.id, model) }, [baseChannel?.id])
+  const channel = useMemo(() => workshopEffectiveChannel(baseChannel, pickedModel), [baseChannel, pickedModel])
   const [openingFillState, setOpeningFillState] = useState<'idle' | 'filling'>('idle')
   const [openingFillError, setOpeningFillError] = useState('')
   const openingFillControllerRef = useRef<AbortController | null>(null)
@@ -247,7 +264,38 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copilotContinue, copilotState])
 
-  useEffect(() => { copilotEndRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [copilotMessages, copilotState])
+  // v366：只滚消息列表自己，不再 scrollIntoView（那会连整页一起平滑滚动，键盘开着时尤其卡、还会把输入框挤走）。
+  useLayoutEffect(() => {
+    const list = copilotChatRef.current
+    if (!list) return
+    const frame = window.requestAnimationFrame(() => { list.scrollTop = list.scrollHeight })
+    return () => window.cancelAnimationFrame(frame)
+  }, [copilotMessages, copilotState, copilotFull, copilotFullBox?.height])
+
+  const openCopilotFull = useCallback(() => {
+    if (copilotFull) return
+    const canvas = copilotCardRef.current?.closest<HTMLElement>('.phone-canvas')
+    pageScrollRef.current = canvas?.scrollTop || 0
+    setCopilotFull(true)
+  }, [copilotFull])
+  const closeCopilotFull = useCallback(() => {
+    const active = document.activeElement as HTMLElement | null
+    if (active && copilotCardRef.current?.contains(active)) active.blur()
+    setCopilotFull(false)
+    setApiPickerOpen(false)
+    window.requestAnimationFrame(() => {
+      const canvas = copilotCardRef.current?.closest<HTMLElement>('.phone-canvas')
+      if (canvas) canvas.scrollTop = pageScrollRef.current
+      ;(window as Window & { __weijingSyncViewport?: () => void }).__weijingSyncViewport?.()
+    })
+  }, [])
+  const onComposerFocus = useCallback(() => { if (shouldAutoExpandCopilot()) openCopilotFull() }, [openCopilotFull])
+  // 键盘开着时点按钮，iOS 第一下常被收键盘吃掉：触屏用 pointerup 直接执行（同 App 里 taskToastTap 的做法）。
+  const tapGuardRef = useRef(0)
+  const tap = (action: () => void) => ({
+    onPointerUp: (event: ReactPointerEvent) => { if (event.pointerType !== 'touch') return; event.preventDefault(); tapGuardRef.current = Date.now() + 500; action() },
+    onClick: () => { if (Date.now() >= tapGuardRef.current) action() },
+  })
 
   const patchBrief = (patch: Partial<CharacterWorkshopBrief>) => setBrief((current) => ({ ...current, ...patch }))
   const patchResult = (patch: Partial<CharacterWorkshopDraft>) => setResult((current) => current ? { ...current, ...patch } : current)
@@ -322,7 +370,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
 
   const askCopilot = async (quickRequest?: string, options: { autoStep?: number } = {}) => {
     const autoStep = options.autoStep || 0
-    const typedRequest = (quickRequest ?? copilotInput).trim()
+    const typedRequest = (quickRequest ?? composerRef.current?.getText() ?? '').trim()
     const request = typedRequest || (copilotImages.length ? '请查看我附上的截图，结合当前工坊草稿和已有正则，指出画面里不对的地方，并给出可以写入工坊的修正方案。' : '')
     if (!request || copilotState !== 'idle' || copilotImageBusy) return
     if (!channel?.apiKey.trim() || !channel.modelName.trim()) { setCopilotError('当前 API 渠道还没有可用的密钥或模型，请先去 API 设置。'); return }
@@ -588,16 +636,25 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     localStorage.removeItem(WORKSHOP_STORAGE_KEY)
   }
 
-  return <div className="workshop-page">
+  const askCopilotRef = useRef(askCopilot)
+  askCopilotRef.current = askCopilot
+  const sendFromComposer = useCallback((text: string) => { void askCopilotRef.current(text) }, [])
+  const stopCopilot = useCallback(() => { setCopilotContinue(''); copilotControllerRef.current?.abort() }, [])
+  const pickCopilotImage = useCallback(() => copilotImageInputRef.current?.click(), [])
+  const fullStyle = copilotFull && copilotFullBox ? { top: `${copilotFullBox.top}px`, height: `${copilotFullBox.height}px` } : undefined
+
+  return <div className={`workshop-page${copilotFull ? ' copilot-full-open' : ''}`}>
     <header className="page-header"><button className="icon-button" onClick={onBack}>‹</button><h1>AI 角色卡工坊</h1><div className="header-action"><button className="text-button" onClick={clear}>清空</button></div></header>
     <section className="workshop-stack">
       <div className="workshop-intro"><span>✦</span><div><strong>把脑洞交给我</strong><p>两种做法：跟下面的工坊助手聊着做（它会问、会建议、会自己一步步把整张卡写出来）；或者往下翻填表一键生成。结果都先进草稿，不会覆盖角色库里的任何卡。</p></div></div>
-      <div className="workshop-card workshop-copilot">
+      <div ref={copilotCardRef} className={`workshop-card workshop-copilot${copilotFull ? ' copilot-full' : ''}${copilotFull && copilotFullBox?.keyboard ? ' kb-open' : ''}`} style={fullStyle}>
         <div className="copilot-heading">
           <div className="copilot-avatar">✦</div>
           <div><strong>AI 工坊助手</strong><small>自由聊 · 从零建卡 · 改人设和美化</small></div>
-          <div className="copilot-live"><i />{channel?.modelName || '未选择模型'}</div>
+          <button type="button" className="copilot-live" aria-expanded={apiPickerOpen} title="点开换渠道 / 模型" {...tap(() => setApiPickerOpen((open) => !open))}><i />{channel?.modelName || '未选择模型'} ▾</button>
+          <button type="button" className="copilot-full-toggle" aria-label={copilotFull ? '收起大窗口' : '放大成全屏聊天'} {...tap(() => copilotFull ? closeCopilotFull() : openCopilotFull())}>{copilotFull ? '收起' : '⤢ 放大'}</button>
         </div>
+        {apiPickerOpen && <div className="copilot-api-popover"><WorkshopApiPicker compact channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} /><small>和页面下方「生成所用渠道」是同一个设置。</small></div>}
         <div className="copilot-toolbar">
           <button className={copilotAutoApply ? 'active' : ''} aria-pressed={copilotAutoApply} onClick={() => setCopilotAutoApply((value) => !value)}>{copilotAutoApply ? '直接改：开' : '直接改：关（先确认）'}</button>
           <button disabled={copilotState !== 'idle' || copilotMessages.length < 6} onClick={compressCopilotContext}>{copilotState === 'compressing' ? '压缩中…' : '压缩上下文'}</button>
@@ -608,7 +665,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
           {(result ? ['修改开场白与气泡', '状态栏按这个角色重新设计', '检查并修好现有正则', '把角色消息气泡换一种风格'] : ['我有个新人设，陪我从零做一张卡', '先问我几个问题再动手']).map((request) => <button key={request} disabled={copilotState !== 'idle'} onClick={() => askCopilot(request)}>{request}</button>)}
         </div>
         {previewDraft && <WorkshopPreview draft={previewDraft} avatar={avatar} userName={userName} pending={Boolean(pendingCopilotPatch)} />}
-        <div className="copilot-chat" aria-live="polite">
+        <div ref={copilotChatRef} className="copilot-chat" aria-live="polite">
           {copilotMessages.length === 0 && <div className="copilot-welcome"><strong>你可以像聊天一样慢慢说。</strong><p>{result ? '比如“状态栏不要了”“状态栏改成三栏：心情、伤势、对你”“把开场白和气泡一起改成紫灰色”“只改开场，不动正文剧情”。' : '把人设、脑洞或一段原文直接丢给我。我会先问清关键的地方，再按人物档案 → 开场白 → 世界书 → 状态栏与美化，一步步把整张卡做出来；状态栏要不要、长什么样，跟你商量着定。'}</p></div>}
           {copilotMessages.map((message) => <div key={message.id} className={`copilot-message ${message.role}`}>
             <span>{message.role === 'user' ? '你' : '工坊助手'}</span>
@@ -630,16 +687,8 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         {!!copilotImages.length && <div className="copilot-image-preview">
           {copilotImages.map((image) => <div key={image.id}><img src={image.thumbnailUrl} alt={image.name} /><button type="button" aria-label={`移除 ${image.name}`} onClick={() => setCopilotImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}
         </div>}
-        <div className="copilot-composer">
-          <div className="copilot-input-wrap">
-            <textarea rows={3} value={copilotInput} disabled={copilotState !== 'idle'} onChange={(event) => setCopilotInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void askCopilot() } }} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} />
-            <input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} />
-          </div>
-          <div className="copilot-actions">
-            <button type="button" className="copilot-image-button" disabled={copilotState !== 'idle' || copilotImageBusy || copilotImages.length >= 3} onClick={() => copilotImageInputRef.current?.click()}>{copilotImageBusy ? '处理中' : '＋ 图片'}</button>
-            {copilotState === 'thinking' ? <button className="copilot-send stop" onClick={() => { setCopilotContinue(''); copilotControllerRef.current?.abort() }}>停止</button> : <button className="copilot-send" disabled={copilotImageBusy || (!copilotInput.trim() && !copilotImages.length)} onClick={() => askCopilot()}>发送</button>}
-          </div>
-        </div>
+        <input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} />
+        <WorkshopCopilotComposer ref={composerRef} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} disabled={copilotState !== 'idle'} thinking={copilotState === 'thinking'} imageBusy={copilotImageBusy} imageCount={copilotImages.length} onSend={sendFromComposer} onStop={stopCopilot} onPickImage={pickCopilotImage} onFocus={onComposerFocus} />
         <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后在页面最下面加入角色库{baseCharacter ? '或更新原卡' : ''}。压缩上下文后仅保留截图结论，不保留旧图片。</div>
       </div>
 
@@ -667,7 +716,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         <div className="workshop-fold-field"><span className="workshop-fold-head">一句话讲讲这个角色 *<button type="button" className="workshop-fold-toggle" onClick={(event) => { event.preventDefault(); setFoldOpen((prev) => ({ ...prev, concept: !prev.concept })) }}>{foldOpen.concept ? '收起 ▴' : '展开全文 ▾'}</button></span><textarea className="workshop-big-text" data-expanded={foldOpen.concept ? '1' : '0'} key={foldOpen.concept ? 'concept-open' : 'concept-fold'} ref={autoGrowRef} rows={10} value={brief.concept} onChange={(event) => { patchBrief({ concept: event.target.value }); autoGrow(event.currentTarget) }} placeholder="例如：国外认识的年下珠宝设计师，表面小奶狗，实际很会以退为进；有自己的品牌和人生目标……" /></div>
         <div className="workshop-two"><label><span>指定姓名</span><input value={brief.name} onChange={(event) => patchBrief({ name: event.target.value })} placeholder="留空让 AI 取名" /></label><label><span>与用户的关系</span><input value={brief.relationship} onChange={(event) => patchBrief({ relationship: event.target.value })} placeholder="旧识、宿敌、契约婚姻…" /></label></div><div className="workshop-fold-field"><span className="workshop-fold-head">想要的开场白（选填）<button type="button" className="workshop-fold-toggle" onClick={(event) => { event.preventDefault(); setFoldOpen((prev) => ({ ...prev, greeting: !prev.greeting })) }}>{foldOpen.greeting ? '收起 ▴' : '展开全文 ▾'}</button></span><textarea className="workshop-big-text" data-expanded={foldOpen.greeting ? '1' : '0'} key={foldOpen.greeting ? 'greeting-open' : 'greeting-fold'} ref={autoGrowRef} rows={8} value={brief.greetingIdea || ''} onChange={(event) => { patchBrief({ greetingIdea: event.target.value }); autoGrow(event.currentTarget) }} placeholder="直接贴一段写好的开场白，会原样保留，只补场景栏和状态栏；也可以只写构想，例如：雨夜医院走廊重逢，他刚做完手术……" /></div>
         <details><summary>细化风格、边界与开场美化</summary><TextArea label="文风与气质" rows={3} value={brief.tone} onChange={(tone) => patchBrief({ tone })} /><TextArea label="感情节奏" rows={3} value={brief.pace} onChange={(pace) => patchBrief({ pace })} /><TextArea label="绝对边界" rows={3} value={brief.boundaries} onChange={(boundaries) => patchBrief({ boundaries })} /><TextArea label="开场白美化偏好" rows={4} value={brief.beautificationHint || ''} onChange={(beautificationHint) => patchBrief({ beautificationHint })} /><div className="workshop-beautification-preview" aria-label="开场白美化结构预览"><div className="workshop-preview-heading"><div><strong>开场白结构预览</strong><small>只展示排版逻辑，不消耗模型额度</small></div><span>✦</span></div><div className="workshop-preview-block scene"><code>&lt;scene&gt;</code><p>时间、地点和环境：先把这一轮的场景交代清楚。</p></div><div className="workshop-preview-block body"><code>剧情正文</code><p>角色的动作、语气和外部事件自然展开，但不替用户决定台词、动作或心理。</p></div><div className="workshop-preview-block status"><code>&lt;gts_status&gt;</code><p>关系：{brief.relationship.trim() || '按当前设定推进'} · 状态：等待用户回应</p></div><div className="workshop-field-hint">生成后，模型会用角色自己的内容替换这三段；关闭正则时，原始标签仍然可读。</div></div></details>
-        <label><span>生成所用渠道</span><select value={channelId} onChange={(event) => setChannelId(event.target.value)}><ChannelOptions channels={channels} renderLabel={(item) => `${item.name} · ${item.modelName || '未选模型'}`} /></select></label>
+        <WorkshopApiPicker channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} />
         {error && <div className="workshop-error">{error}</div>}
         <button className="workshop-generate" disabled={state === 'generating'} onClick={generate}>{state === 'generating' ? (generateActivity === 'retrying' ? '接口不稳，正在重新连接…' : '正在认真捏人…（长设定约 1–3 分钟）') : result ? '重新生成整张卡' : '✦ 生成角色卡'}</button>
         {state === 'generating' && <button className="workshop-stop" onClick={() => controllerRef.current?.abort()}>停止生成</button>}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAllSegments, segmentConversation, segmentKey, segmentTextOf, SEG_MAX_CHARS, type SegmentConversation, type SegmentMessage } from './semanticSegments'
 import { idbVectorStore, normalize, type VectorRecord, type VectorStore } from './semanticVectorDb'
 import { backoffFor, INDEX_BACKOFF_MS, INDEX_BATCH_SIZE, isTransientError, runIndexPass, TRANSIENT_BACKOFF_MS } from './semanticIndex'
-import { mergeChunkScoreMaps, mergeScoreMaps, mergeSemanticHits, renderSemanticRecall, selectTurnHits, semanticQueryText, semanticQueryTexts, semanticSearch, SemanticTimeoutError, topSemantic, type SemanticHit } from './semanticRecall'
+import { mergeScoreMaps, mergeSemanticHits, renderSemanticRecall, selectTurnHits, semanticQueryText, semanticQueryTexts, semanticSearch, SemanticTimeoutError, topSemantic, type SemanticHit } from './semanticRecall'
 import { embedTexts, SILICONFLOW_BASE_URL } from './semanticEmbeddings'
 import {
   getSemanticState,

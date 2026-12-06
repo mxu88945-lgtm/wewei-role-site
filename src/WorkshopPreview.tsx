@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import MessageContent from './MessageContent'
 import { characterFromWorkshopDraft, sampleReplyFromMesExample, type CharacterWorkshopDraft } from './characterWorkshop'
 import ErrorBoundary from './ErrorBoundary'
@@ -6,7 +6,7 @@ import ErrorBoundary from './ErrorBoundary'
 type PreviewSource = { key: string; label: string; text: string; opening: boolean }
 
 /** 工坊草稿实时气泡预览：和聊天页同一个渲染器（开场模板 + 正则 + 状态栏），草稿一改就跟着变。 */
-export default function WorkshopPreview({ draft, avatar, userName = '你', pending = false }: { draft: CharacterWorkshopDraft; avatar?: string; userName?: string; pending?: boolean }) {
+function WorkshopPreview({ draft, avatar, userName = '你', pending = false }: { draft: CharacterWorkshopDraft; avatar?: string; userName?: string; pending?: boolean }) {
   const character = useMemo(() => characterFromWorkshopDraft(draft, avatar), [draft, avatar])
   const sources = useMemo<PreviewSource[]>(() => {
     const list: PreviewSource[] = []
@@ -37,3 +37,6 @@ export default function WorkshopPreview({ draft, avatar, userName = '你', pendi
     </div> : <p className="workshop-preview-empty">还没有开场白。让助手先写开场，或者在下面草稿里填一段。</p>}
   </details>
 }
+
+/** v366：memo——父组件（整个工坊）因为别的状态重绘时，预览不跟着重算正则/渲染。 */
+export default memo(WorkshopPreview)

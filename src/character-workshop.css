@@ -156,3 +156,44 @@
 .workshop-preview-stage { max-height: 52vh; overflow-y: auto; padding: 4px 8px 12px; -webkit-overflow-scrolling: touch; }
 .workshop-preview-empty { margin: 0; padding: 0 13px 12px; font-size: 12px; opacity: .62; }
 .workshop-copilot-toolbar-active, .copilot-toolbar button.active { background: var(--theme-accent); color: #fff; }
+
+/* ── v366：工坊助手大窗口 + 渠道/模型选择 ───────────────────────────── */
+.copilot-heading { grid-template-columns: 42px minmax(0,1fr) auto auto; }
+button.copilot-live { border: 0; border-radius: 999px; padding: 6px 9px; background: rgba(255,255,255,.62); font: inherit; font-size: 9px; color: #817786; cursor: pointer; }
+.copilot-full-toggle { border: 0; border-radius: 11px; padding: 7px 10px; color: var(--theme-accent-text); background: var(--theme-accent-soft); font-size: 10px; font-weight: 850; white-space: nowrap; }
+.copilot-api-popover { margin: 0 15px 12px; padding: 12px; display: grid; gap: 8px; border-radius: 16px; background: rgba(255,255,255,.82); border: 1px solid color-mix(in srgb,var(--theme-accent) 18%,transparent); }
+.copilot-api-popover > small { color: #978e9b; font-size: 9px; }
+.workshop-api-picker { display: grid; gap: 10px; }
+.workshop-model-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: end; }
+.workshop-model-row select { min-width: 0; width: 100%; }
+.workshop-model-fetch { min-height: 42px; border: 0; border-radius: 13px; padding: 0 13px; color: var(--theme-accent-text); background: var(--theme-accent-soft); font-size: 11px; font-weight: 850; white-space: nowrap; }
+.workshop-model-fetch:disabled { opacity: .5; }
+.workshop-model-message { color: #8e8491; font-size: 10px; line-height: 1.5; }
+.workshop-api-picker.compact label > span { font-size: 10px; }
+
+/* 大窗口：fixed 贴 visualViewport。top/height 由 useCopilotFullViewport 写成内联样式
+   （键盘 + ∧∨✓ 辅助栏都在可见高度之外），这里的 100dvh 只是没有 visualViewport 时的兜底。
+   输入区 flex: none 钉在底部，被压缩的是 flex: 1 的消息列表。 */
+.workshop-copilot.copilot-full { position: fixed; z-index: 118; top: 0; left: 0; right: 0; height: 100dvh; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: #f4f1f6; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; }
+.workshop-copilot.copilot-full.kb-open { padding-top: 0; padding-bottom: 0; }
+.workshop-copilot.copilot-full > * { flex: 0 0 auto; }
+.workshop-copilot.copilot-full > .copilot-heading { padding: 10px 14px 8px; }
+.workshop-copilot.copilot-full > .copilot-chat { flex: 1 1 auto; min-height: 0; max-height: none; scroll-behavior: auto; }
+.workshop-copilot.copilot-full > .workshop-live-preview { max-height: 30%; overflow-y: auto; }
+.workshop-copilot.copilot-full > .copilot-proposal { max-height: 34%; overflow-y: auto; }
+.workshop-copilot.copilot-full > .copilot-hint { display: none; }
+.workshop-copilot.copilot-full .copilot-composer { padding: 8px 12px; }
+.workshop-copilot.copilot-full .copilot-composer textarea { min-height: 44px; max-height: 120px; }
+/* 键盘开着：只留标题、直接改开关、消息、待确认/撤销和输入框，把高度让给消息列表 */
+.workshop-copilot.copilot-full.kb-open > .copilot-quick,
+.workshop-copilot.copilot-full.kb-open > .copilot-memory,
+.workshop-copilot.copilot-full.kb-open > .workshop-live-preview { display: none; }
+.workshop-copilot.copilot-full.kb-open > .copilot-heading .copilot-avatar,
+.workshop-copilot.copilot-full.kb-open > .copilot-heading small { display: none; }
+.workshop-copilot.copilot-full.kb-open > .copilot-heading { grid-template-columns: minmax(0,1fr) auto auto; padding: 6px 12px; }
+.workshop-copilot.copilot-full.kb-open > .copilot-toolbar { padding-bottom: 6px; }
+.workshop-copilot.copilot-full .copilot-chat { padding: 12px; }
+/* 大窗口开着时：页面其余部分不参与排版（键盘开合每帧重排整页长草稿是卡顿来源之一），
+   也关掉被盖住的吸顶标题栏的 22px 毛玻璃 */
+.workshop-page.copilot-full-open .workshop-stack > :not(.workshop-copilot) { display: none; }
+.workshop-page.copilot-full-open > .page-header { -webkit-backdrop-filter: none; backdrop-filter: none; }
