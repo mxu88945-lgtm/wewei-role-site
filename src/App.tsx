@@ -102,7 +102,7 @@ import { findLatestActorContinuityAnchor, findLatestSceneContinuityAnchor } from
 import ReplyHelperSettingsPage from './ReplyHelperSettingsPage'
 import StoryScriptsPage from './StoryScriptsPage'
 import WallpaperSettings, { WallpaperLayers } from './WallpaperSettings'
-import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, isLightWallpaper, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
+import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, themeWallpaperWithFallback, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, isLightWallpaper, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
 import { buildStoryVariablesPrompt, runStoryScript } from './storyScripts'
 import { addConversationParticipant, createFreshConversationFrom, removeConversationParticipant, removeConversationParticipants, restartConversationInPlace, type Conversation, type ConversationContextSnapshot, type Message } from './conversationLifecycle'
 import { createConversationTrashEntry, restoreConversationTrashEntry, type ConversationTrashEntry } from './conversationTrash'
@@ -164,7 +164,7 @@ type MemoryConfig = {
 type MemoryConfigMap = Record<string, MemoryConfig>
 type MemoryEntryMap = Record<string, MemoryEntry[]>
 type UserIdentity = { id: string; name: string; description: string; avatar?: string }
-type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote'
+type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote' | 'frostnote'
 type ChatThemePreset = { id: string; name: string; mode: ChatThemeMode; baseColor: string; textColor: string; narrationColor: string; quoteColor: string; frost: number; custom?: boolean }
 
 const demoCharacter: Character = {
@@ -291,6 +291,7 @@ const builtInThemes: ChatThemePreset[] = [
   { id: 'nightglow', name: '暗夜流光', mode: 'nightglow', baseColor: '#f6f1ee', textColor: '#2b2522', narrationColor: '#7a6e68', quoteColor: '#a8383c', frost: .5 },
   { id: 'vinyl', name: '青橙唱片', mode: 'vinyl', baseColor: '#ffffff', textColor: '#315868', narrationColor: '#7b98a4', quoteColor: '#b46b43', frost: .55 },
   { id: 'greynote', name: '浅灰信笺', mode: 'greynote', baseColor: '#f1f1f0', textColor: '#3a3836', narrationColor: '#8f8c89', quoteColor: '#3a6482', frost: .5 },
+  { id: 'frostnote', name: '磨砂信笺', mode: 'frostnote', baseColor: '#eeefef', textColor: '#33312f', narrationColor: '#6f6c69', quoteColor: '#3a6482', frost: .5 },
   { id: 'warmtea', name: '暖茶笺', mode: 'warmtea', baseColor: '#fbf4ea', textColor: '#4a3426', narrationColor: '#8c6f5a', quoteColor: '#9a4f2e', frost: .5 },
 ]
 
@@ -913,7 +914,7 @@ function App() {
   // Which theme the library marks as in use: the chat's own pick inside a chat, the default elsewhere.
   const themeMarkId = scopedConversation ? scopedConversation.themePresetId : defaultThemePresetId
   const wallpaperKey = effectiveThemeId ? themeWallpaperKey(effectiveThemeId) : wallpaperScopeKey(activeConversation, activeCharacter.id)
-  const currentWallpaper = normalizeWallpaper(chatWallpapers[wallpaperKey], chatBaseColor)
+  const currentWallpaper = normalizeWallpaper(themeWallpaperWithFallback(chatWallpapers, wallpaperKey), chatBaseColor)
   const personaAppearanceScope = usePersonaAppearanceScope(characters)
   const visiblePersona = page === 'persona-window' ? personaAppearanceScope : undefined
   const personaDefaults = { theme: { id: effectiveThemeId, name: [...builtInThemes, ...customThemes].find((item) => item.id === effectiveThemeId)?.name || '应用默认', mode: chatTheme, baseColor: chatBaseColor, textColor: chatTextColor, narrationColor: chatNarrationColor, quoteColor: chatQuoteColor, frost: chatBackgroundFrost }, fontSize: chatFontSize, uiScale: uiFontScale, uiWeight: uiFontWeight, baseColor: chatBaseColor, textColor: chatTextColor, narrationColor: chatNarrationColor, quoteColor: chatQuoteColor }
@@ -4772,7 +4773,7 @@ function App() {
     const selectOpening = isOpening ? (_index: number, text: string) => setConversations((current) => current.map((item) => item.id === openingConversationId ? { ...item, messages: item.messages.map((entry) => entry.id === message.id ? { ...entry, text } : entry), updatedAt: Date.now() } : item)) : undefined
     const phaseStartedAt = streaming && activeConversation ? phaseStartedAtRef.current.get(`${activeConversation.id}|${message.id}`) : undefined
     // v218：布丁来信在小手机里也用名字胶囊 + 小信封；其他档案主题仍只用于主剧情。
-    const archiveTheme = chatTheme === 'pudding' ? 'pudding' : !activeConversation?.phone && (chatTheme === 'academy' || chatTheme === 'vinyl' || chatTheme === 'mobile' || chatTheme === 'letter' || chatTheme === 'mistnote' || chatTheme === 'nightglow' || chatTheme === 'greynote') ? chatTheme : null
+    const archiveTheme = chatTheme === 'pudding' ? 'pudding' : !activeConversation?.phone && (chatTheme === 'academy' || chatTheme === 'vinyl' || chatTheme === 'mobile' || chatTheme === 'letter' || chatTheme === 'mistnote' || chatTheme === 'nightglow' || chatTheme === 'greynote' || chatTheme === 'frostnote') ? chatTheme : null
     const textContent = phaseStartedAt !== undefined ? <PhaseElapsed label={displayText} startedAt={phaseStartedAt} /> : displayText ? <MessageContent text={displayText} role={message.role} character={messageCharacter} noStatus={Boolean(activeConversation?.phone)} paper={archiveTheme || (activeConversation?.phone ? false : chatTheme === 'scrapbook' ? 'scrapbook' : chatTheme === 'paper')} userName={identity.name} layout={archiveTheme ? 'flat' : chatLayout} streaming={streaming} greetings={openingGreetings} onSelectGreeting={selectOpening} messageId={message.id} filmAutoplay={filmAutoplay} filmLatest={filmLatest} opening={isOpening && !activeConversation?.phone} plotImages={message.plotImages} onOpenImage={setViewerImage} /> : null
     const quoteExists = Boolean(message.quote && messages.some((item) => String(item.id) === message.quote!.messageId))
     const quoteBlock = isUser && message.quote && activeConversation?.phone ? <button type="button" className={`phone-message-quote${quoteExists ? '' : ' missing'}`} aria-label={quoteExists ? `跳到被引用的消息：${message.quote.author}` : '被引用的消息已不在'} disabled={!quoteExists} onClick={() => jumpToQuoted(message.quote!.messageId)}><b>{message.quote.author}：</b>{message.quote.text}</button> : null
@@ -5337,7 +5338,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v366 · 2026.12.06 工坊助手可放大成全屏聊天（输入框钉在键盘上方、手机回车换行、打字不卡），工坊可拉取模型单独选</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v367 · 2026.12.06 新主题「磨砂信笺」：主聊天信纸和输入框改磨砂玻璃，背景照片透出来，对白浅灰蓝小泡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

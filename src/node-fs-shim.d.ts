@@ -4,3 +4,6 @@ declare module 'node:fs' {
   export function readFileSync(path: string | URL, encoding: 'utf8'): string
   export function readdirSync(path: string | URL): string[]
 }
+declare module 'node:crypto' {
+  export function createHash(algorithm: 'sha256'): { update(data: string): { digest(encoding: 'hex'): string } }
+}

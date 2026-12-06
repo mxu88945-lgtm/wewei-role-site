@@ -174,3 +174,15 @@ export function hexLuminance(hex: string) {
   return .2126 * r + .7152 * g + .0722 * b
 }
 export const isLightWallpaper = (hex: string) => hexLuminance(hex) > .4
+
+/**
+ * v367：磨砂信笺是浅灰信笺的磨砂版，要有照片透出来才好看。它自己还没有壁纸时，
+ * 只读借用浅灰信笺的壁纸（不写回、不改浅灰信笺）；她在磨砂信笺里改了壁纸，就存成它自己的一份。
+ */
+export const THEME_WALLPAPER_FALLBACKS: Record<string, string> = { frostnote: 'greynote' }
+export function themeWallpaperWithFallback(wallpapers: ChatWallpapers, key: string): unknown {
+  if (wallpapers[key]) return wallpapers[key]
+  const themeId = key.startsWith('theme:') ? key.slice('theme:'.length) : ''
+  const borrowed = THEME_WALLPAPER_FALLBACKS[themeId]
+  return borrowed ? wallpapers[themeWallpaperKey(borrowed)] : undefined
+}

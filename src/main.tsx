@@ -21,6 +21,7 @@ import './theme-letter.css'
 import './theme-mistnote.css'
 import './theme-nightglow.css'
 import './theme-greynote.css'
+import './theme-frostnote.css'
 import './theme-warmtea.css'
 import './theme-paper.css'
 import './theme-scrapbook.css'
@@ -29,7 +30,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-06-workshop-fullchat-v366'
+const SERVICE_WORKER_RELEASE = '2026-12-06-frostnote-v367'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

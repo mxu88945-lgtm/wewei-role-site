@@ -1,0 +1,78 @@
+/* v367 磨砂信笺（移植顾祁砚 1.0.71 frostnote）：浅灰信笺（theme-greynote.css）的副本，浅灰信笺本身不动。
+   - 他的信纸 / 她的信纸：半透明白 + backdrop-filter 磨砂，背景照片隐约透出；不支持 backdrop-filter 时退回更不透明的白（@supports）。
+   - 对白：浅灰蓝半透明小泡 + 白细边，不单独 blur（它们压在已经磨砂的信纸上；每个行内 span 都 blur 在 iPhone 上很卡，
+     见 HANDOFF「不要给每条消息加 backdrop-filter」）。跨行逐行一个圆角小泡（box-decoration-break: clone）。
+   - 只有信纸和输入框有 blur，半径 18px 偏省；状态卡、对白、头像都不 blur。
+   - 覆盖范围和其它档案主题（浅灰信笺等）一样：主聊天 / 长剧情（同一个 .chat-page）、人格窗口（.chat-page.persona-window-page，
+     走同一套 messageThemeLayout）。小手机（.phone-chat）照旧不走档案主题，只换底色；工坊不跟主题。 */
+.phone-canvas.theme-frostnote {
+  --theme-accent: #8c8a88;
+  --theme-accent-strong: #6f6c6a;
+  --theme-accent-end: #b3aeab;
+  --theme-accent-soft: #ececeb;
+  --theme-accent-soft-strong: #e1e0df;
+  --theme-accent-text: #5a5755;
+  --theme-accent-shadow: rgba(60,58,56,.10);
+  --composer-dock-rgb: 238,239,239;
+  background: #eeefef;
+  color: #33312f;
+}
+/* 主题库色块：彩色"照片"上一张磨砂小信纸（色块本身不 blur）。 */
+.theme-choice-grid button.frostnote i { border: 1px solid rgba(255,255,255,.7); border-radius: 11px; background: radial-gradient(circle at 25% 30%, #b9c9de 0 25%, transparent 26%), radial-gradient(circle at 78% 74%, #e7c6cf 0 20%, transparent 21%), linear-gradient(145deg,rgba(255,255,255,.75) 0 58%,#dfe4ea 59%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.7); }
+.theme-frostnote .chat-header::before { background: rgba(238,239,239,.86); }
+.theme-frostnote .message-list { gap: 26px; padding-left: 8px; padding-right: 8px; }
+.theme-frostnote .archive-frostnote { box-sizing: border-box; width: 100%; min-width: 0; align-self: stretch; color: var(--chat-text-color,#33312f); }
+.theme-frostnote .archive-frostnote.user { width: min(94%,460px); margin-left: auto; align-self: flex-end; }
+/* 头像 + 名字 + 一行斜体小字（pour toi / à toi）。名字压在照片上：一圈淡白光保证看得清。 */
+.theme-frostnote .archive-frostnote .archive-heading { display: flex; align-items: center; gap: 14px; min-height: 0; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+.theme-frostnote .archive-frostnote .archive-portrait { flex: 0 0 auto; width: 64px; height: 64px; padding: 4px; border: 1px solid rgba(255,255,255,.75); border-radius: 50%; background: rgba(255,255,255,.7); box-shadow: 0 4px 12px rgba(40,44,52,.12); }
+.theme-frostnote .archive-frostnote .archive-disc { display: none; }
+.theme-frostnote .archive-frostnote .archive-cover { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; border-radius: 50%; color: #8c8a88; background: #eeedec; font: 22px/1 Georgia,'Songti SC',serif; }
+.theme-frostnote .archive-frostnote .archive-cover img { width: 100%; height: 100%; object-fit: cover; }
+.theme-frostnote .archive-frostnote .archive-heading-copy { min-width: 0; }
+.theme-frostnote .archive-frostnote .archive-name { display: block; color: #33312f; font-size: calc(23px * var(--ui-font-scale, 1)); line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; text-shadow: 0 0 6px rgba(255,255,255,.85), 0 1px 1px rgba(255,255,255,.6); }
+.theme-frostnote .archive-frostnote .archive-heading-copy > small { display: block; margin-top: 4px; color: #6f6c69; font: italic 11px/1.3 Georgia,serif; letter-spacing: .08em; text-shadow: 0 0 5px rgba(255,255,255,.85); }
+/* 磨砂信纸。先写不支持 backdrop-filter 时的更不透明底，再在 @supports 里换成半透明 + blur。 */
+.theme-frostnote .archive-frostnote .archive-body { box-sizing: border-box; width: 100%; min-width: 0; margin-top: 12px; padding: 18px 20px 18px; border: 1px solid rgba(255,255,255,.6); border-radius: 20px; background: rgba(255,255,255,.92); box-shadow: 0 8px 24px rgba(40,44,52,.10), inset 0 1px 0 rgba(255,255,255,.55); color: var(--chat-text-color,#33312f); font-size: var(--chat-font-size,16px); line-height: 2; text-align: left; overflow-wrap: anywhere; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .theme-frostnote .archive-frostnote .archive-body { background: rgba(255,255,255,.6); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+}
+.theme-frostnote .archive-frostnote .archive-body::before { content: 'Mon Chéri'; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 14px; color: #7d8892; font: italic 13px/1 Georgia,'Times New Roman',serif; letter-spacing: .06em; background: linear-gradient(rgba(190,175,180,.75),rgba(190,175,180,.75)) left center / calc(50% - 46px) 1px no-repeat, linear-gradient(rgba(190,175,180,.75),rgba(190,175,180,.75)) right center / calc(50% - 46px) 1px no-repeat; }
+.theme-frostnote .archive-frostnote.user .archive-body::before { content: 'Réponse'; }
+.theme-frostnote .archive-frostnote .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: 100%; max-width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; line-height: inherit; }
+.theme-frostnote .archive-frostnote .archive-body :is(.message-story-paragraph,p) { margin: 0 0 1.1em; line-height: 2; }
+.theme-frostnote .archive-frostnote .archive-body :is(.message-story-paragraph,p):last-child { margin-bottom: 0; }
+/* 对白：浅灰蓝半透明玻璃小泡，不单独 blur；跨行逐行成泡。 */
+.theme-frostnote .archive-frostnote .archive-body :is(.message-quote,.chat-quote) { display: inline; margin: 0 .06em; padding: .1em .5em; border: 1px solid rgba(255,255,255,.55); border-radius: 10px; background: rgba(225,232,245,.45); box-decoration-break: clone; -webkit-box-decoration-break: clone; box-shadow: 0 1px 2px rgba(60,80,110,.08); color: var(--chat-quote-color,#3a6482); font-weight: 600; line-height: inherit; }
+/* 旁白比浅灰信笺深一点：底是半透明的，#8f8c89 在照片上对比不够。 */
+.theme-frostnote .archive-frostnote .archive-body :is(.message-narration,.chat-narration,em) { color: var(--chat-narration-color,#6f6c69); font-style: normal; }
+/* 信纸里的状态卡等：半透明白，不再叠 blur。 */
+.theme-frostnote .archive-frostnote .archive-body :is(section,[class*='status-card'],[class*='scene-card'],[class*='private'],details) { margin: 18px 0; padding: 14px 16px; border: 1px solid rgba(255,255,255,.55); border-radius: 14px; color: #4a4744; background: rgba(255,255,255,.45); box-shadow: none; }
+.theme-frostnote .archive-frostnote .message-action-row { justify-content: flex-start; margin-top: 10px; }
+.theme-frostnote .archive-frostnote.user .archive-heading { flex-direction: row-reverse; }
+.theme-frostnote .archive-frostnote.user .archive-heading-copy { text-align: right; }
+/* 她的信纸：同款磨砂、带一点冷灰调，跟着字数伸缩。 */
+.theme-frostnote .archive-frostnote.user .archive-body { width: fit-content; min-width: 190px; max-width: 100%; margin-left: auto; background: rgba(246,247,250,.9); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .theme-frostnote .archive-frostnote.user .archive-body { background: rgba(244,246,250,.55); }
+}
+.theme-frostnote .archive-frostnote.user .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: fit-content; max-width: 100%; margin-left: auto; text-align: left; }
+.theme-frostnote .archive-frostnote.user .message-action-row { justify-content: flex-end; }
+
+/* 主聊天 / 长剧情 / 人格窗口输入框：同款磨砂胶囊（默认输入框本来就有 blur，这里只换成白磨砂 + 白细边，不多加一层）。 */
+.theme-frostnote .chat-page:not(.phone-chat) .composer { border: 1px solid rgba(255,255,255,.6); border-radius: 28px; background: rgba(255,255,255,.9); box-shadow: 0 8px 24px rgba(40,44,52,.10), inset 0 1px 0 rgba(255,255,255,.55); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .theme-frostnote .chat-page:not(.phone-chat) .composer { background: rgba(255,255,255,.58); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+}
+.theme-frostnote .chat-page:not(.phone-chat) .composer:focus-within { border-color: rgba(255,255,255,.85); }
+.theme-frostnote .chat-page:not(.phone-chat) .composer textarea { color: #33312f; }
+.theme-frostnote .chat-page:not(.phone-chat) .composer textarea::placeholder { color: #7a7774; }
+.theme-frostnote .chat-page:not(.phone-chat) .composer-plus { color: #6f6c6a; background: rgba(255,255,255,.55); }
+.theme-frostnote .chat-page:not(.phone-chat) .send-button { color: #fff; background: #8c8a88; box-shadow: 0 5px 14px rgba(60,58,56,.14); }
+/* 有图片壁纸时输入框下面不铺实色渐变，照片能透过来。 */
+.phone-canvas.theme-frostnote.has-wallpaper .chat-page:not(.phone-chat) .composer::before { background: linear-gradient(to bottom, transparent 0%, rgba(238,239,239,.28) 70%); }
+/* 深色壁纸会把输入框字改成白色（v345）；磨砂输入框是浅色，这里改回深字。 */
+.phone-canvas.theme-frostnote.has-wallpaper.wallpaper-dark .chat-page:not(.phone-chat) .composer:not(.copilot-composer) textarea { color: #33312f !important; caret-color: #33312f; text-shadow: none; }
+.phone-canvas.theme-frostnote.has-wallpaper.wallpaper-dark .chat-page:not(.phone-chat) .composer:not(.copilot-composer) textarea::placeholder { color: #7a7774 !important; }
+
+@media (max-width: 430px) { .theme-frostnote .archive-frostnote.user { width: 94%; } .theme-frostnote .archive-frostnote .archive-body { padding: 16px 17px; } }

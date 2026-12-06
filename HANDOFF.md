@@ -80,3 +80,12 @@
 - 渠道/模型：助手一直和「生成所用渠道」共用一个 channel。新组件 src/WorkshopApiPicker.tsx（渠道 + 模型下拉 +「拉取模型」，复用 fetchApiModels + modelListCache），表单原位置和助手模型徽章（点开弹出）是同一个组件同一份状态。渠道只有在工坊里换过才记住（weijing.workshop.channelId），模型按渠道记在 weijing.personaModelPicks 的 'workshop' 作用域；空 = 渠道自带模型，不改渠道本身。src/workshopApiChoice.ts。
 - 顺手：semanticRecall.test.ts 删了一个没用的 import（v365 留下的 lint error）。
 - 测试：src/workshopCopilotMobile.test.tsx。没做真机验证。
+
+## v367（2026-12-06）新主题「磨砂信笺」（移植顾祁砚 1.0.71 frostnote）
+- 主题库（设置 → 外观 · 自定义主题 → 主题库，或聊天里进主题页）里「浅灰信笺」后面一格「磨砂信笺」（id/mode `frostnote`）。src/theme-frostnote.css 是浅灰信笺的副本，浅灰信笺一字未动（测试里校验 sha256）。
+- 档案主题（ARCHIVE_THEMES 加 frostnote）：覆盖范围和浅灰信笺一样——主聊天 / 长剧情（同一个 chat-page，单聊 + 群聊）、人格窗口（messageThemeLayout）；小手机照旧不走档案主题，只换底色；工坊不跟主题。
+- 样子：他的信纸 rgba(255,255,255,.6) + blur(18px) saturate(1.2) + 白细边 + 阴影 + 内高光，@supports 外是 .92 不透明兜底；信头「Mon Chéri」两侧细线；头像 + 名字 +「pour toi」；她的信纸 rgba(244,246,250,.55)「Réponse」+「à toi」靠右随字数伸缩；对白（MessageContent 已有的 .message-quote，“…”「…」都算）浅灰蓝半透明小泡、白细边、逐行成泡、不单独 blur；iframe 富文本卡里同款（MessageContent paper==='frostnote'）。输入框（.chat-page:not(.phone-chat) .composer，含人格窗口）同款磨砂胶囊；有壁纸时输入框下的实色渐变改成几乎透明；深色壁纸下输入框字改回深色（v345 会改白）。
+- blur 只在信纸（每条消息一层）和输入框上——这违背了「不要给每条消息加 backdrop-filter」的老规矩，是这个主题的本意；卡的话先看这里（可改小半径或只给最近 N 条）。
+- 壁纸：磨砂信笺自己没有壁纸时只读借浅灰信笺的（chatWallpaper.themeWallpaperWithFallback，人格窗口的 personaWallpaper 也走它）；在磨砂信笺里改壁纸就存成它自己的一份。「恢复默认」删掉自己那份后会重新借浅灰信笺的。
+- 注意：autoprefixer 按 browserslist（iOS 18+）会把 `-webkit-backdrop-filter` 和 @supports 里的 -webkit 分支删掉——全 App 都这样。iOS 17 及以下就是不透明兜底。
+- 测试：src/themeFrostnoteCss.test.ts（node-fs-shim.d.ts 加了 node:crypto 的最小类型）。没做真机验证。
