@@ -1,5 +1,15 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v370（2026-12-07）记忆时间标记（移植顾祁砚 1.0.72）
+- 起因：顾祁砚那边她 12/6 早上闪到腰，12/7 傍晚他说成「早上闪到的地方」。惟境人格窗口同样：历史消息没时间、记忆注入只有「· 标题：内容」、连续性档案/提炼的原文 `[id] 名字：` 没日期。
+- `src/timeLabels.ts`（纯函数，本机时区）：tlAbsDate / tlRelativeDay / tlRecallTime /〔日期〕标记 / tlHistoryDayMarkers / tlAbsolutizeRelative（今天早上/昨晚/前天/明天 → 绝对日期）/ tlMemoryDateText / tlMemoryPromptTag / tlParseExtractedDate / tlDateWithin / TIME_JUDGEMENT_RULE / ABSOLUTE_DATE_INSTRUCTION。2000 年前的时间戳当没有（测试和旧数据里的 createdAt: 1）。
+- 记忆：PersonaMemoryEntry 新增可选 `happenedAt` / `happenedAtEnd`（normalize 保留）。`personaMemoryDate(persona, entry)`：happenedAt → 来源消息 createdAt（多条跨天 = 范围）→ createdAt → 日期未知；旧条目不改存储，现算。`[记忆:]`（personaMemorySaves）先按现在换绝对日期，happenedAt = 现在。提炼（extractThreadMemory）：提示词要求绝对日期并给 `date`，在这批对话 ±1 天内才用，否则按这批消息时间（跨天记范围）。
+- 注入：核心记忆（稳定前缀）每条 `· [12月1日 周二] 标题：…`（只绝对日期）；相关记忆/TA 提炼（本轮背景）`· [12月6日 周日 08:05·昨天] …`。近况 36 小时、旧原文召回头改 tlRecallTime（绝对+相对，都在尾巴）。
+- 历史：planPersonaRequest 里她每天第一条消息开头加 `〔12月6日 周日 08:05〕`（只请求里、绝对时间、同一条每轮一样）；模型照抄时 stripTurnContext 开头剥掉。滑出窗口压缩提要 evictedRecap 传 at 时按天标（只人格窗口传；长剧情不变）。personaContinuityTranscript（连续性档案 + 记忆提炼共用）每换一天第一句前标〔日期〕，档案提示词加 ABSOLUTE_DATE_INSTRUCTION。
+- 规则：systemParts 新增 `time-rule`（记忆工具说明之后，稳定前缀）。personaGroupSoloBaseline.json 跟着加了这段（群聊=单聊逐字一致仍成立）。
+- 界面：人格窗口记忆页每条小字最前「📅 12月6日 · 记于 …」。
+- 没做：小手机（主聊天）和长剧情的记忆系统（memoryEngine / characterMemory）没加日期；客人记忆不改写相对日期。测试 src/timeLabels.test.ts。未真机验证。
+
 ## 两个仓库
 - 惟境：mxu88945-lgtm/wewei-role-site（React+Vite+TS）。当前 v136，提交 787b98d。
 - 顾祁砚：mxu88945-lgtm/fantastic-guacamole（单 index.html + src 模块）。当前 sw v206，提交 03838a9。

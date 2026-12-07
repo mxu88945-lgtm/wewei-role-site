@@ -319,7 +319,8 @@ describe('生成 (v234)', () => {
     seed((persona) => setReplyMode(persona, persona.threads[0].id, 'natural'))
     await generatePersonaReply(PID, live, { text: '我爱吃阳春面，今天心情很好' })
     const persona = getPersonaState().personas[0]
-    expect(persona.memories.map((item) => item.content)).toEqual(['她今天心情很好'])
+    // v370：[记忆:] 里的「今天」按现在换成绝对日期再存。
+    expect(persona.memories.map((item) => item.content)).toEqual([`她${new Date().getMonth() + 1}月${new Date().getDate()}日心情很好`])
     expect(persona.guests?.find((item) => item.id === 'guest-a')?.memories.map((item) => item.content)).toEqual(['周惟惟爱吃阳春面'])
     expect(persona.guests?.find((item) => item.id === 'guest-c')?.memories).toEqual([])
   })

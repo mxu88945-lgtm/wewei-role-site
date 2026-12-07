@@ -79,7 +79,9 @@ describe('persona window — what actually goes on the wire', () => {
     // v210：提醒不再是第二条 system（中转站会丢），而是接在她这句话后面的【本轮背景】。
     expect(roles.slice(-2)).toEqual(['assistant', 'user'])
     const last = String(messages[messages.length - 1].content)
-    expect(last.startsWith('你记得我吗？\n\n【本轮背景（系统提供，非她原话）】')).toBe(true)
+    // v370：她今天的第一条消息开头带〔日期〕标记（只在请求里）。
+    expect(last).toMatch(/^〔\d{1,2}月\d{1,2}日 周[日一二三四五六] \d{2}:\d{2}〕\n/)
+    expect(last.replace(/^〔[^〕]+〕\n/, '').startsWith('你记得我吗？\n\n【本轮背景（系统提供，非她原话）】')).toBe(true)
     expect(last).toContain('你是名为虞山行的 AI 人格')
     expect(last).toContain('客服腔')
     expect(last.endsWith('【/本轮背景】')).toBe(true)

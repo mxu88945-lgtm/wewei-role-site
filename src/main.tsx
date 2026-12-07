@@ -30,7 +30,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-06-frostnote-canvas-v369'
+const SERVICE_WORKER_RELEASE = '2026-12-07-memory-dates-v370'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

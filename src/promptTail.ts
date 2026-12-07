@@ -1,4 +1,5 @@
 import type { ChatApiMessage } from './chatApi'
+import { tlStripDayMarker } from './timeLabels'
 
 /**
  * v210：每轮会变的提示（召回、触发的世界书、剧情锚点、正在听的歌、倒计时……）不再作为第二条 system 发出——
@@ -16,6 +17,8 @@ const PARTIAL_OPEN = /\n*【本轮背?景?（?系?统?提?供?，?非?她?原?�
 
 /** Remove the request-only tail anywhere it might leak (model echo, old data, partial stream). */
 export function stripTurnContext(value: string) {
+  // v370：历史消息开头的〔日期〕标记只在请求里；模型照抄到回复开头时一起剥掉。
+  if (value && value.includes('〔')) value = tlStripDayMarker(value)
   if (!value || !value.includes('【本轮背')) return value
   return value.replace(TURN_CONTEXT_PATTERN, '').replace(PARTIAL_OPEN, '').trimEnd()
 }

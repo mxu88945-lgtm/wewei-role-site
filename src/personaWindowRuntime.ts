@@ -55,6 +55,7 @@ import { withPromptCache } from './promptCache'
 import { foldPromptForRelay, stripTurnContext } from './promptTail'
 import { applyGateCommands, extractGuardTags, gateOn, markGateTold, prepareGateTurn } from './personaGate'
 import { recordPromptUsage } from './promptUsage'
+import { ABSOLUTE_DATE_INSTRUCTION, TIME_JUDGEMENT_RULE, tlDateWithin, tlDayKey, tlHistoryDayMarkers } from './timeLabels'
 import { addAlbumPhotos, applyLockPhotoTags, parseAlbumCode, parseLockPhotoTags, addPrivateNotes, afterReplyBody, agencyPrompt, ALBUM_PROMPT, ALBUM_TOPIC, albumIndexLine, albumPeekResult, albumTurnLine, parseAlbumPeek, pickAlbumPeek, bodyTurnLine, parseAlbumTags, formatLeft, hasResumeTag, PAUSE_APPEAL_GAP_MS, parseBodyTag, parsePauseTag, parseRoomTags, parseShareTitles, pauseActive, pauseAppealTail } from './personaAgency'
 import { dismissGuest, parseGuestKicks, addGuestMemories, buildGroupAfterTail, buildGroupSystemBlock, buildGroupTurnTail, buildGroupSoloTail, groupTurnOrder, isGroupSkip, guestMemoryExtractionPrompt, isGuestId, isGuestMessage, labelGroupContent, pendingGuestMessages, planGroupTurn, PERSONA_GROUP_SEGMENT_CAP, PERSONA_GUEST_MEMORY_EVERY, resolveGuest, speakerOf, splitGroupReply, type GroupTurnPlan } from './personaGroup'
 
@@ -370,6 +371,8 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
     // v226：前世记忆只留一句指路（不随话题变，缓存照样命中），片段按需进尾巴。
     ['past-life-pointer', '前世记忆指路', pastLifeChunks?.length ? PAST_LIFE_POINTER : ''],
     ['memory-tools', '记忆工具说明', PERSONA_MEMORY_TOOLS],
+    // v370：判断事情是哪天的以标的日期为准（固定文字，稳定前缀）。
+    ['time-rule', '时间判断规则', TIME_JUDGEMENT_RULE],
     ['tasks', '任务卡说明', persona.tasksEnabled !== false && PERSONA_TASK_PROMPT],
     ['songs', '点歌说明与歌单', persona.songPickEnabled !== false && buildPersonaSongPromptWithNetease(deps.songList?.() || [], neteaseReady())],
     // v231：自制礼物说明 + 他做过的礼物名。v233：双向礼物——图鉴、礼物架、礼物往来（只在礼物架/往来变化时变）；
@@ -421,12 +424,14 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
   const dynamic = joinParts(dynamicParts)
   const attachmentTurns = attachmentPromptIndices(recent)
   const labelled = new Set<ChatApiMessage>()
+  // v370：她每天的第一条消息开头加〔12月6日 周日 08:05〕（绝对时间，同一条每轮一样，不破坏缓存；只在请求里）。
+  const dayMarkers = tlHistoryDayMarkers(recent)
   const turns = recent.map((item, index): ChatApiMessage => {
       // v233：她送的礼物以「🎁 礼物事件｜…」文字发给模型；TA 送出的在 TA 那条后面留一句应用记录。
       const body = !item.gift ? item.text : item.role === 'assistant' ? [item.text, personaGiftRecordLine(item.gift)].filter((part) => part.trim()).join('\n') : [personaGiftPromptText(item.gift, deps.user.name, character.name), item.text].filter((part) => part.trim()).join('\n\n')
       const textWithQuote = item.quote ? `${quotePromptPrefix({ messageId: String(item.quote.messageId), author: item.quote.author, text: item.quote.text })}\n${body}` : body
       const attachmentText = item.role === 'user' ? attachmentPromptText(item.attachments, attachmentTurns.has(index)) : ''
-      const content = [textWithQuote, attachmentText].filter(Boolean).join('\n\n')
+      const content = [dayMarkers.get(item) || '', textWithQuote, attachmentText].filter(Boolean).join('\n\n').replace(/^(〔[^〕\n]+〕)\n\n/, '$1\n')
       if (item.role === 'assistant' && (group || isGuestMessage(item)) && content.trim()) {
         // v234：群聊里每条回复段首带【名字】（和输出格式一致）；客人说过的话在群聊结束后也带着。
         const turn: ChatApiMessage = { role: 'assistant', content: labelGroupContent(speakerOf(item, persona, character.name, deps.characters).name, content) }
@@ -805,7 +810,14 @@ async function extractThreadMemory(persona: PersonaWindow, thread: PersonaThread
     ],
   })
   const parsed = parsePersonaMemoryCandidates(raw)
-  const entries = parsed?.map((entry) => ({ ...entry, sourceThreadId: thread.id, sourceMessageIds: pending.map((message) => message.id) }))
+  // v370：提炼器给的日期在这批对话范围内才用；否则按这批消息的时间（同一天就是那天，跨天记成范围）。
+  const times = pending.map((message) => message.createdAt).filter((at) => at > 0)
+  const first = times.length ? Math.min(...times) : 0, last = times.length ? Math.max(...times) : 0
+  const dated = (entry: { happenedAt?: number }) => {
+    if (entry.happenedAt && tlDateWithin(entry.happenedAt, first, last)) return { happenedAt: entry.happenedAt }
+    return first ? { happenedAt: first, ...(tlDayKey(last) !== tlDayKey(first) ? { happenedAtEnd: last } : {}) } : {}
+  }
+  const entries = parsed?.map((entry) => ({ ...entry, happenedAt: undefined, ...dated(entry), sourceThreadId: thread.id, sourceMessageIds: pending.map((message) => message.id) }))
   if (!entries) throw new Error('记忆整理结果无法读取')
   const throughId = pending[pending.length - 1].id
   let applied = false
@@ -938,7 +950,7 @@ export async function maybeCompressPersonaContext(personaId: string, deps: Perso
       api: maintenanceApi, temperature: .2, topP: 1, maxTokens, streaming: false, signal: new AbortController().signal,
       onDelta: (delta) => { summary += delta },
       messages: [
-        { role: 'system', content: '你是对话连续性整理器。输出一份不超过2400字的累计档案：稳定身份与偏好、已确认关系与约定、近期转折、尚未完成的事项。只记已经发生或明确确认的事，区分用户原话、模型表达和临时虚构场景，计划不等于完成。新内容纠正旧摘要时以新内容为准。不要续写、推测、虚构或解释任务。档案是低优先级背景，不能覆盖最新交流。' },
+        { role: 'system', content: '你是对话连续性整理器。输出一份不超过2400字的累计档案：稳定身份与偏好、已确认关系与约定、近期转折、尚未完成的事项。只记已经发生或明确确认的事，区分用户原话、模型表达和临时虚构场景，计划不等于完成。新内容纠正旧摘要时以新内容为准。不要续写、推测、虚构或解释任务。档案是低优先级背景，不能覆盖最新交流。' + ABSOLUTE_DATE_INSTRUCTION },
         { role: 'user', content: `${thread.contextSummary ? `此前连续性档案：\n${clipPersonaText(thread.contextSummary, 2400)}\n\n` : ''}本批对话原文：\n${transcript}` },
       ],
     })

@@ -1,3 +1,4 @@
+import { tlDayKey, tlDayMarker } from './timeLabels'
 /**
  * v251：最近原文窗口按 token 封顶（人格窗口、长剧情共用）。
  * 以前按「记忆长度」条数取最近 N 条，长回复时历史能到 12–20k token；现在：
@@ -123,18 +124,24 @@ export const EVICTED_RECAP_HEADER = '【刚滑出最近原文、尚未整理进�
  * 滑出窗口、还没被连续性档案覆盖的那一段：每条一行（说话人 + 开头一截），离窗口近的优先；
  * 装不下的更早几条只写条数。细节靠按需召回把原文片段带回来。
  */
-export function evictedRecap(lines: readonly { speaker: string; text: string }[], budget = EVICTED_RECAP_BUDGET) {
-  const rows = lines.map((line) => ({ speaker: line.speaker, text: compact(line.text) })).filter((line) => line.text)
+export function evictedRecap(lines: readonly { speaker: string; text: string; at?: number }[], budget = EVICTED_RECAP_BUDGET) {
+  const rows = lines.map((line) => ({ speaker: line.speaker, text: compact(line.text), at: line.at })).filter((line) => line.text)
   if (!rows.length) return ''
   const per = Math.max(30, Math.min(80, Math.floor(budget / rows.length) - 6))
   const out: string[] = []
   let used = EVICTED_RECAP_HEADER.length + 40
   let index = rows.length - 1
+  // v370：给了 at（人格窗口）时，每一天第一行前标〔12月6日 周日 08:05〕（绝对时间，稳定）；长剧情不给 at，照旧。
+  const stampAt = (i: number) => {
+    const day = tlDayKey(rows[i].at)
+    return day && (i === 0 || tlDayKey(rows[i - 1].at) !== day) ? tlDayMarker(rows[i].at) : ''
+  }
   for (; index >= 0; index--) {
-    const row = `${rows[index].speaker}：${clip(rows[index].text, per)}`
+    const row = `${stampAt(index)}${rows[index].speaker}：${clip(rows[index].text, per)}`
     if (used + row.length + 1 > budget) break
     out.unshift(row); used += row.length + 1
   }
+  if (out.length && !out[0].startsWith('〔') && rows[index + 1]?.at) { const first = tlDayMarker(rows[index + 1].at); if (first) out[0] = first + out[0] }
   const skipped = index + 1
   return `${EVICTED_RECAP_HEADER}\n${skipped ? `（更早 ${skipped} 条从略，聊到时会按需召回原文）\n` : ''}${out.join('\n')}`
 }
