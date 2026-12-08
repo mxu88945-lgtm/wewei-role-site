@@ -1,5 +1,14 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v371（2026-12-08）小心思/主动消息像真的醒来（移植顾祁砚 1.0.75）
+- 起因：她说定时唤醒的消息只会看上下文回一条像客服的话。根因在服务器端：① role-wake（仓库 mxu88945-lgtm/role-wake，三个 app 共用）只发一条 user 指令「请判断现在是否真的想主动找用户。想发就只写一两句」，没有 system；惟境给它的人设是人格窗口第一条 system 或长剧情的「描述+开场+系统」，被截成 6000 字；近况 8 句、无时间；不知道她上一条多久前、上次主动发的什么、回没回。② 推送服务 push.zhouweiweihome.top 的「TA 主动来找你」：提示词在那台 worker，代码不在仓库，改不到。③ 收进人格窗口的主动消息没有任何标记，下一轮请求里看不出那是他自己几点主动发的。
+- 改（`src/roleWake.ts`）：`buildWakePackage`/`wakeHistoryRows`（≤40 句/≤24000 字，图片占位、剥本轮背景，createdAt 早于 2000 年当没有）、`isWakeSkipText`、`WAKE_PUSH_RULE`、`wakeTimedRecent`、长剧情快照 `setStoryWakeSnapshot/getStoryWakeSnapshot`（内存，按对话）。`syncRoleWake` 透传 `wake`、`lastUserAt`（旧字段照旧）。`pullRoleWakeInbox` 丢 [不发]。
+- 人格窗口：`planPersonaRequest` 多返回 `wake = { system: 第一条 system 原样, memory: memory-turn + people 两块尾巴 }`；`PersonaWindowPage` 的推送上下文改用 plan，近况换 `wakeTimedRecent`（每句〔时间〕、标出主动发的），附 `wake` 包 → `syncPersonaRoleWake` 带上。`PersonaMessage.proactiveSource?: 'role-wake' | 'push'`（normalize 保留），推送/小心思收件时写上；请求里这种消息开头加 `〔12月8日 周二 09:30·你主动发的〕`（`tlProactiveMarker`，绝对时间不破坏缓存，`DAY_MARKER` 认后缀会剥照抄）。推送上下文 system 末尾加 `WAKE_PUSH_RULE`（禁客服腔、看时间；不给 [不发]），推送收件箱的 [不发] 直接 ack 丢掉。
+- 长剧情单聊：生成时 `setStoryWakeSnapshot(conversation.id, 第一条 system)`（缓存布局下是稳定前缀；群聊/导演/小手机不记），聊完 `syncRoleWake` 带 wake（system = 快照或旧人设摘要）。长剧情消息没有时间戳，worker 按最后同步时间算「她上一条多久前」。
+- **隐私变化**：现在会把最近 ≤40 句原文 + 完整稳定前缀存进她自己的 role-wake worker KV（以前只发摘要）。
+- worker 侧（醒来情境：现在几点/时段、她上一条多久前说了什么、上次主动找她回没回、召回记忆、可 [不发]、客服腔拦下）在 role-wake 仓库 `src/wake-prompt.mjs`，**要她自己 `cd role-wake && npx wrangler deploy`**；没部署前新字段被旧 worker 忽略，行为同以前。
+- 测试 `src/wakePackage.test.ts`（同工作区有 role-wake 时和 worker 的 buildWakeMessages 对上）。没做：长剧情历史本身没有时间标记（v370 就没加），所以长剧情里主动消息不带〔·你主动发的〕。未真机验证。
+
 ## v370（2026-12-07）记忆时间标记（移植顾祁砚 1.0.72）
 - 起因：顾祁砚那边她 12/6 早上闪到腰，12/7 傍晚他说成「早上闪到的地方」。惟境人格窗口同样：历史消息没时间、记忆注入只有「· 标题：内容」、连续性档案/提炼的原文 `[id] 名字：` 没日期。
 - `src/timeLabels.ts`（纯函数，本机时区）：tlAbsDate / tlRelativeDay / tlRecallTime /〔日期〕标记 / tlHistoryDayMarkers / tlAbsolutizeRelative（今天早上/昨晚/前天/明天 → 绝对日期）/ tlMemoryDateText / tlMemoryPromptTag / tlParseExtractedDate / tlDateWithin / TIME_JUDGEMENT_RULE / ABSOLUTE_DATE_INSTRUCTION。2000 年前的时间戳当没有（测试和旧数据里的 createdAt: 1）。

@@ -88,7 +88,7 @@ import { getPersonaState, hydratePersonaStore, isPersonaStoreHydrated, setPerson
 import { CHAT_FONT_MAX, CHAT_FONT_MIN, CHAT_FONT_STEP, formatChatFontSize, normalizeChatFontSize, personaWallpaper, personaWallpaperKey, resolvePersonaAppearance } from './personaAppearance'
 import { startPersonaTaskClock, type PersonaTaskDue } from './personaTaskClock'
 import { pushAppUrl, pushDeviceId, pushOn, startPersonaPush } from './personaPush'
-import { pullRoleWakeInbox, readRoleWakeConfig, roleWakeRecentSummary, syncRoleWake, writeRoleWakeConfig, type RoleWakeConfig } from './roleWake'
+import { buildWakePackage, getStoryWakeSnapshot, pullRoleWakeInbox, readRoleWakeConfig, roleWakeRecentSummary, setStoryWakeSnapshot, syncRoleWake, writeRoleWakeConfig, type RoleWakeConfig } from './roleWake'
 import { buildPersonaWindowNoteForPhone, characterAliasIds, PERSONA_WINDOWS_KEY, personaWindowForBackstage, switchPersona, switchPersonaThread } from './personaWindow'
 import { normalizeStoryProjects, type StoryProject } from './storyProject'
 import { buildStoryProjectPrompt, selectConversationStoryProject } from './storyProjectPrompt'
@@ -3098,6 +3098,8 @@ function App() {
       // v250：续演 / 自动活跃不是她的新一轮，不重发图片。
       noLiveImages: Boolean(requestOptions.continueWithoutUser),
     })
+    // v371 定时唤醒：长剧情单聊记下第一条 system（缓存布局下是稳定前缀），聊完同步给 role-wake。
+    if (!isPhone && !isGroup && !isDirector && promptMessages[0]?.role === 'system' && typeof promptMessages[0].content === 'string') setStoryWakeSnapshot(conversation.id, promptMessages[0].content)
     const storedRelationshipStage: RelationshipStage | 0 = capturedCharacter.name === '顾霆深' && !isPhone
       ? Math.max(conversation.relationshipStages?.[capturedCharacter.id] || 0, highestRelationshipStage(nextMessages, capturedCharacter.id) || 0) as RelationshipStage
       : 0
@@ -4210,7 +4212,10 @@ function App() {
       const latest = conversationsRef.current.find((item) => item.id === conversation!.id) || { ...conversation, messages: baseMessages }
       const character = characters.find((item) => item.id === conversation!.characterId) || activeCharacter
       const deviceId = pushOn() ? pushDeviceId() : ''
-      void syncRoleWake({ roleId: character.id, roleName: character.name, personaSummary: [character.description, character.greeting, character.systemPrompt].filter(Boolean).join('\n'), recentSummary: roleWakeRecentSummary(latest.messages), lastChatAt: Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: pushAppUrl() } : {}) }, roleWake)
+      const personaSummary = [character.description, character.greeting, character.systemPrompt].filter(Boolean).join('\n')
+      // v371：多带 wake 包（这一轮的稳定 system 原样 + 近期原文；长剧情消息没有时间戳，醒来时按同步时间算）
+      const wake = buildWakePackage({ system: getStoryWakeSnapshot(conversation.id)?.system || personaSummary, messages: latest.messages.map((message) => ({ role: message.role, text: message.text, images: message.images, proactive: Boolean((message as { roleWakeId?: string }).roleWakeId) })), userName: identity.name })
+      void syncRoleWake({ roleId: character.id, roleName: character.name, personaSummary, recentSummary: roleWakeRecentSummary(latest.messages), lastChatAt: Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: pushAppUrl() } : {}), wake: wake.pkg }, roleWake)
     }
   }
 
@@ -5345,7 +5350,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v370 · 2026.12.07 记忆时间标记：人格窗口的记忆和召回都带日期，跨天的消息标上是哪天，不会再把昨天早上的事说成今天</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v371 · 2026.12.08 小心思像真的醒来：TA 自己来找你时会看现在几点、你上一条多久前说了什么，再决定说什么或不打扰，不再像客服</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

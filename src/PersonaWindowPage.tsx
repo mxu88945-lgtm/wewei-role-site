@@ -32,7 +32,7 @@ import { canLockPersonaMemory, PERSONA_LOCKED_BUDGET, personaMemoryDate } from '
 import { tlMemoryDateText } from './timeLabels'
 import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, withdrawPersonaMessagesFrom, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
 import { hydratePersonaStore, setPersonaState, usePersonaHydrated, usePersonaState } from './personaWindowStore'
-import { buildPersonaRequest, dismissPeopleToast, extractGuestMemories, extractPersonaMemory, generatePersonaReply, getPersonaRuntime, maybeCompressPersonaContext, setPersonaError, stopPersonaReply, subscribePersonaRuntime, type PersonaRuntimeDeps } from './personaWindowRuntime'
+import { buildPersonaRequest, planPersonaRequest, dismissPeopleToast, extractGuestMemories, extractPersonaMemory, generatePersonaReply, getPersonaRuntime, maybeCompressPersonaContext, setPersonaError, stopPersonaReply, subscribePersonaRuntime, type PersonaRuntimeDeps } from './personaWindowRuntime'
 import { applyChannelCorrection, buildPersonaChannelDigest, collectPersonaChannelEntries, pendingChannelStale } from './personaChannel'
 import { buildMemoryHealthInput } from './memoryHealth'
 import { beginMemoryEdit, restoreMemoryVersion } from './memoryVersions'
@@ -51,6 +51,7 @@ import { messageThemeLayout } from './chatThemeLayout'
 import { useMessageEditorHeight } from './useMessageEditorHeight'
 import './persona-window.css'
 import { registerPushContext, type PushContext as PushContextValue } from './personaPush'
+import { buildWakePackage, wakeTimedRecent } from './roleWake'
 import { acceptSensorBundle, labelForEvent, PERSONA_SENSE_EVENT, SENSOR_PROMPT, type SensorEventBundle } from './senseInteraction'
 import { ChannelOptions } from './ChannelOptions'
 import PersonaPeriodPanel from './PersonaPeriodPanel'
@@ -393,12 +394,15 @@ export default function PersonaWindowPage(props: Props) {
     if (!active || !thread) return null
     const deps = depsFor(active.characterId)
     if (!deps) return null
-    const request = buildPersonaRequest(active, thread.messages, deps, thread)
+    const plan = planPersonaRequest(active, thread.messages, deps, thread)
+    const request = plan.messages
     const first = request.find((item) => item.role === 'system')
     const system = typeof first?.content === 'string' ? first.content : Array.isArray(first?.content) ? first.content.map((part) => ('text' in part && typeof part.text === 'string' ? part.text : '')).join('\n') : ''
     const name = deps.character.name
-    const recent = thread.messages.filter((item) => item.text?.trim()).slice(-8).map((item) => `${item.role === 'user' ? identity.name || '她' : item.speakerName || name}：${item.text.slice(0, 500)}`).join('\n')
-    return { name, personaId: active.id, threadId: thread.id, system, recent }
+    // v371：近况每句带〔绝对时间〕、标出他主动发的（推送服务那边才知道她上一条是多久前）
+    const timed = thread.messages.map((item) => ({ role: item.role, text: item.text, createdAt: item.createdAt, images: item.images, proactive: Boolean(item.proactiveSource) }))
+    const recent = wakeTimedRecent(timed, { me: identity.name || '她', ai: name })
+    return { name, personaId: active.id, threadId: thread.id, system, recent, wake: buildWakePackage({ system: plan.wake.system, memory: plan.wake.memory, messages: timed, userName: identity.name }) }
   }
   useEffect(() => {
     registerPushContext(() => pushBuilderRef.current(), characters.map((item) => [item.id, item.name] as [string, string]))

@@ -55,7 +55,7 @@ import { withPromptCache } from './promptCache'
 import { foldPromptForRelay, stripTurnContext } from './promptTail'
 import { applyGateCommands, extractGuardTags, gateOn, markGateTold, prepareGateTurn } from './personaGate'
 import { recordPromptUsage } from './promptUsage'
-import { ABSOLUTE_DATE_INSTRUCTION, TIME_JUDGEMENT_RULE, tlDateWithin, tlDayKey, tlHistoryDayMarkers } from './timeLabels'
+import { ABSOLUTE_DATE_INSTRUCTION, TIME_JUDGEMENT_RULE, tlDateWithin, tlDayKey, tlHistoryDayMarkers, tlProactiveMarker } from './timeLabels'
 import { addAlbumPhotos, applyLockPhotoTags, parseAlbumCode, parseLockPhotoTags, addPrivateNotes, afterReplyBody, agencyPrompt, ALBUM_PROMPT, ALBUM_TOPIC, albumIndexLine, albumPeekResult, albumTurnLine, parseAlbumPeek, pickAlbumPeek, bodyTurnLine, parseAlbumTags, formatLeft, hasResumeTag, PAUSE_APPEAL_GAP_MS, parseBodyTag, parsePauseTag, parseRoomTags, parseShareTitles, pauseActive, pauseAppealTail } from './personaAgency'
 import { dismissGuest, parseGuestKicks, addGuestMemories, buildGroupAfterTail, buildGroupSystemBlock, buildGroupTurnTail, buildGroupSoloTail, groupTurnOrder, isGroupSkip, guestMemoryExtractionPrompt, isGuestId, isGuestMessage, labelGroupContent, pendingGuestMessages, planGroupTurn, PERSONA_GROUP_SEGMENT_CAP, PERSONA_GUEST_MEMORY_EVERY, resolveGuest, speakerOf, splitGroupReply, type GroupTurnPlan } from './personaGroup'
 
@@ -431,7 +431,9 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
       const body = !item.gift ? item.text : item.role === 'assistant' ? [item.text, personaGiftRecordLine(item.gift)].filter((part) => part.trim()).join('\n') : [personaGiftPromptText(item.gift, deps.user.name, character.name), item.text].filter((part) => part.trim()).join('\n\n')
       const textWithQuote = item.quote ? `${quotePromptPrefix({ messageId: String(item.quote.messageId), author: item.quote.author, text: item.quote.text })}\n${body}` : body
       const attachmentText = item.role === 'user' ? attachmentPromptText(item.attachments, attachmentTurns.has(index)) : ''
-      const content = [dayMarkers.get(item) || '', textWithQuote, attachmentText].filter(Boolean).join('\n\n').replace(/^(〔[^〕\n]+〕)\n\n/, '$1\n')
+      // v371：他主动发的那句带〔日期·你主动发的〕（绝对时间，不破坏缓存），她回的时候他知道是几点自己找她的。
+      const proactiveMark = item.role === 'assistant' && item.proactiveSource ? tlProactiveMarker(item.createdAt) : ''
+      const content = [dayMarkers.get(item) || proactiveMark, textWithQuote, attachmentText].filter(Boolean).join('\n\n').replace(/^(〔[^〕\n]+〕)\n\n/, '$1\n')
       if (item.role === 'assistant' && (group || isGuestMessage(item)) && content.trim()) {
         // v234：群聊里每条回复段首带【名字】（和输出格式一致）；客人说过的话在群聊结束后也带着。
         const turn: ChatApiMessage = { role: 'assistant', content: labelGroupContent(speakerOf(item, persona, character.name, deps.characters).name, content) }
@@ -461,7 +463,9 @@ export function planPersonaRequest(persona: PersonaWindow, history: PersonaMessa
   // v209/v210：Claude 加 cache_control（第一条 system + 最新用户消息前一条）；其它模型保持纯字符串。
   const historyChars = history2.reduce((sum, item) => sum + (typeof item.content === 'string' ? item.content.length : item.content.reduce((acc, part) => acc + (part.type === 'text' ? part.text.length : 0), 0)), 0)
   const parts = [...describeParts(systemParts, 'stable').flatMap((part) => part.key === 'card' ? describeParts(referenceParts, 'stable') : [part]), { key: 'history', label: `最近上下文（${history2.length} 条）`, where: 'context' as const, chars: historyChars }, ...describeParts(dynamicParts, 'turn')]
-  return { messages: withPromptCache(consolidatePersonaMessages(messages), deps.api), memory: { ...memory, audit: { ...memory.audit, parts } }, group, parts, feedCursor: feed?.cursor, guestPastKeys }
+  // v371 定时唤醒：稳定 system（逐字同第一条）+ 本轮召回的记忆/人物，同步给 role-wake 用。
+  const wake = { system: applyMacros(system, character, deps.user.name), memory: applyMacros(joinParts(dynamicParts.filter((part) => part[0] === 'memory-turn' || part[0] === 'people')), character, deps.user.name) }
+  return { messages: withPromptCache(consolidatePersonaMessages(messages), deps.api), memory: { ...memory, audit: { ...memory.audit, parts } }, group, parts, feedCursor: feed?.cursor, guestPastKeys, wake }
 }
 
 /**

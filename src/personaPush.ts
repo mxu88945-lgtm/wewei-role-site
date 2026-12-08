@@ -2,7 +2,7 @@ import { getPersonaState, setPersonaState } from './personaWindowStore'
 import { nextPersonaMessageId, updatePersonaThread, type PersonaMessage } from './personaWindow'
 import { taskIsActive } from './personaTasks'
 import { stripGuardTags } from './personaGate'
-import { pullRoleWakeInbox, readRoleWakeConfig, roleWakeReady, syncRoleWake } from './roleWake'
+import { isWakeSkipText, pullRoleWakeInbox, readRoleWakeConfig, roleWakeReady, syncRoleWake, WAKE_PUSH_RULE, type WakePackage } from './roleWake'
 
 /**
  * v297 手机推送（人格窗口）：到点提醒和「TA 主动来找你」都交给 Cloudflare 上的小服务器（和顾祁砚共用一台）。
@@ -81,7 +81,7 @@ export function syncPushTasks(force = false) {
 }
 
 /** 人格窗口页登记：怎么拼当前人格的系统提示与最近聊天。 */
-export type PushContext = { name: string; personaId: string; threadId: string; system: string; recent: string }
+export type PushContext = { name: string; personaId: string; threadId: string; system: string; recent: string; wake?: { pkg: WakePackage; lastUserAt: number } }
 let contextBuilder: (() => PushContext | null) | null = null
 const namesById = new Map<string, string>()
 export function registerPushContext(builder: (() => PushContext | null) | null, names?: Array<[string, string]>) {
@@ -94,7 +94,8 @@ export function syncPushContext() {
   try { ctx = contextBuilder?.() || null } catch (error) { console.warn('推送上下文拼装失败', error) }
   const perDay = pushProactivePerDay()
   if (!ctx) { if (!perDay) void post('/context', { perDay: 0 }).catch(() => undefined); return }
-  void post('/context', { perDay, system: ctx.system.slice(0, 16000), recent: ctx.recent.slice(-5000), name: ctx.name, conv: `${ctx.personaId}|${ctx.threadId}`, url: APP_URL() }).catch(() => undefined)
+  // v371：推送服务的提示词改不到，至少在 system 末尾加「自己醒着时怎么说话」（禁客服腔、看时间；不给 [不发]）
+  void post('/context', { perDay, system: `${ctx.system.slice(0, 16000 - WAKE_PUSH_RULE.length - 2)}\n\n${WAKE_PUSH_RULE}`, recent: ctx.recent.slice(-5000), name: ctx.name, conv: `${ctx.personaId}|${ctx.threadId}`, url: APP_URL() }).catch(() => undefined)
 }
 
 /** 回到 App：把 TA 在你不在时发的消息放回原来那扇窗口。 */
@@ -113,9 +114,10 @@ export async function pullPushInbox() {
         const persona = next.personas.find((p) => p.id === personaId)
         const thread = persona?.threads.find((t) => t.id === threadId)
         const text = stripGuardTags(String(item.text || '')).trim()
+        if (isWakeSkipText(text)) { done.push(item.id); continue }
         if (!persona || !thread || !text) continue
         const id = Math.max(nextPersonaMessageId(thread.messages), (thread.messageSequence || 0) + 1)
-        const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now() }
+        const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now(), proactiveSource: 'push' }
         next = updatePersonaThread(next, personaId, threadId, (t) => ({ ...t, messages: [...t.messages, message], messageSequence: id, updatedAt: Math.max(t.updatedAt, message.createdAt) }))
         done.push(item.id)
       }
@@ -150,7 +152,7 @@ export function syncPersonaRoleWake() {
   if (key === lastWakeKey) return
   lastWakeKey = key
   const deviceId = pushOn() ? device() : ''
-  void syncRoleWake({ roleId, roleName: ctx.name, personaSummary: ctx.system, recentSummary: ctx.recent, lastChatAt: lastUser?.createdAt || last.createdAt || Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: APP_URL() } : {}) }, config)
+  void syncRoleWake({ roleId, roleName: ctx.name, personaSummary: ctx.system, recentSummary: ctx.recent, lastChatAt: lastUser?.createdAt || last.createdAt || Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: APP_URL() } : {}), ...(ctx.wake ? { wake: ctx.wake.pkg, ...(ctx.wake.lastUserAt ? { lastUserAt: ctx.wake.lastUserAt } : {}) } : {}) }, config)
     .then((ok) => {
       if (!ok) { lastWakeKey = ''; return }
       const roles = readWakeRoles().filter((id) => id !== roleId)
@@ -174,7 +176,7 @@ export async function pullPersonaRoleWake() {
           const text = stripGuardTags(item.text).trim()
           if (!thread || !text) continue
           const id = Math.max(nextPersonaMessageId(thread.messages), (thread.messageSequence || 0) + 1)
-          const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now() }
+          const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now(), proactiveSource: 'role-wake' }
           next = updatePersonaThread(next, personaId, threadId, (t) => ({ ...t, messages: [...t.messages, message], messageSequence: id, updatedAt: Math.max(t.updatedAt, message.createdAt) }))
         }
         return next
