@@ -1,5 +1,8 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v372（2026-12-09）独立窗口「TA 的小天地」日记可折叠
+- `PersonaAgencyPanel.tsx`：日记标题行右侧加「展开 ▾ / 收起 ▴」按钮（`.persona-diary-fold`，沿用 `.persona-album-head button` 样式），默认收起，状态存 localStorage `weijing.personaDiaryOpen`。顺手把 runtimeDiagnostics 的 APP_VERSION 从漏改的 v370 补到 v372。
+
 ## v371（2026-12-08）小心思/主动消息像真的醒来（移植顾祁砚 1.0.75）
 - 起因：她说定时唤醒的消息只会看上下文回一条像客服的话。根因在服务器端：① role-wake（仓库 mxu88945-lgtm/role-wake，三个 app 共用）只发一条 user 指令「请判断现在是否真的想主动找用户。想发就只写一两句」，没有 system；惟境给它的人设是人格窗口第一条 system 或长剧情的「描述+开场+系统」，被截成 6000 字；近况 8 句、无时间；不知道她上一条多久前、上次主动发的什么、回没回。② 推送服务 push.zhouweiweihome.top 的「TA 主动来找你」：提示词在那台 worker，代码不在仓库，改不到。③ 收进人格窗口的主动消息没有任何标记，下一轮请求里看不出那是他自己几点主动发的。
 - 改（`src/roleWake.ts`）：`buildWakePackage`/`wakeHistoryRows`（≤40 句/≤24000 字，图片占位、剥本轮背景，createdAt 早于 2000 年当没有）、`isWakeSkipText`、`WAKE_PUSH_RULE`、`wakeTimedRecent`、长剧情快照 `setStoryWakeSnapshot/getStoryWakeSnapshot`（内存，按对话）。`syncRoleWake` 透传 `wake`、`lastUserAt`（旧字段照旧）。`pullRoleWakeInbox` 丢 [不发]。

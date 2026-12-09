@@ -28,6 +28,9 @@ export default function PersonaAgencyPanel({ name, flags, pause, room, album = [
   tap: PersonaTap
 }) {
   const [open, setOpen] = useState<string | null>(null)
+  // v372：日记可折叠，默认收起，记在本机
+  const [diaryOpen, setDiaryOpen] = useState(() => { try { return localStorage.getItem('weijing.personaDiaryOpen') === '1' } catch { return false } })
+  const toggleDiary = () => setDiaryOpen((current) => { const next = !current; try { localStorage.setItem('weijing.personaDiaryOpen', next ? '1' : '0') } catch { /* ignore */ } return next })
   const now = Date.now()
   const state = flags.body ? currentBody(body, now) : null
   const list = [...room].reverse()
@@ -61,8 +64,8 @@ export default function PersonaAgencyPanel({ name, flags, pause, room, album = [
     </div>}
     {/* v277：他自己的小日记，常开 */}
     <div className="persona-gift-shelf persona-room-list persona-diary" aria-label="日记">
-      <div className="persona-album-head"><strong>📔 {name}的日记</strong><small>{diary.length ? `${diary.length} 篇 · 上锁的只看得到标题` : 'TA 想写的时候会写'}</small></div>
-      {[...diary].reverse().map((entry) => <div key={entry.id} className="persona-room-row">
+      <div className="persona-album-head"><strong>📔 {name}的日记</strong><small>{diary.length ? `${diary.length} 篇 · 上锁的只看得到标题` : 'TA 想写的时候会写'}</small>{diary.length > 0 && <button type="button" className="persona-diary-fold" aria-expanded={diaryOpen} {...tap(toggleDiary)}>{diaryOpen ? '收起 ▴' : '展开 ▾'}</button>}</div>
+      {diaryOpen && [...diary].reverse().map((entry) => <div key={entry.id} className="persona-room-row">
         <button type="button" className="persona-room-title" aria-expanded={entry.locked ? undefined : open === entry.id} {...tap(() => { if (!entry.locked) setOpen((current) => current === entry.id ? null : entry.id) })}>
           <span aria-hidden="true">{entry.locked ? '🔒' : '📝'}</span><strong>{entry.title}</strong><small>{entry.day.slice(5).replace('-', '/')}</small>
         </button>
