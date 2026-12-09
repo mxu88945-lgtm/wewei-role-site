@@ -74,19 +74,26 @@ const headers = (config: RoleWakeConfig) => ({ Authorization: `Bearer ${config.k
 const seenIds = () => { try { const value = JSON.parse(storage()?.getItem(SEEN_KEY) || '[]'); return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(-120) : []) } catch { return new Set<string>() } }
 const saveSeenIds = (seen: Set<string>) => { try { storage()?.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-120))) } catch { /* ignore */ } }
 
+/** v373：服务器挂住不回时（域名实名/解析问题会这样）别让请求一直吊着。 */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortController === 'undefined') return undefined
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
+}
 export async function syncRoleWake(input: RoleWakeSyncInput, config = readRoleWakeConfig()): Promise<boolean> {
   if (!roleWakeReady(config)) return false
   try {
     const { pushDevice, pushUrl, ...base } = input
     const push = pushDevice?.trim() ? { pushDevice: pushDevice.trim(), pushUrl: pushUrl?.trim() || '' } : {}
-    const response = await fetch(`${config.url}/sync`, { method: 'POST', headers: headers(config), body: JSON.stringify({ ...base, ...push, personaSummary: input.personaSummary.slice(0, 6000), recentSummary: input.recentSummary.slice(0, 1800) }) })
+    const response = await fetch(`${config.url}/sync`, { method: 'POST', headers: headers(config), body: JSON.stringify({ ...base, ...push, personaSummary: input.personaSummary.slice(0, 6000), recentSummary: input.recentSummary.slice(0, 1800) }), signal: timeoutSignal(20000) })
     return response.ok
   } catch { return false }
 }
 export async function pullRoleWakeInbox(roleId: string, config = readRoleWakeConfig()): Promise<RoleWakeMessage[]> {
   if (!roleWakeReady(config)) return []
   try {
-    const response = await fetch(`${config.url}/inbox?roleId=${encodeURIComponent(roleId)}`, { headers: { Authorization: `Bearer ${config.key}` } })
+    const response = await fetch(`${config.url}/inbox?roleId=${encodeURIComponent(roleId)}`, { headers: { Authorization: `Bearer ${config.key}` }, signal: timeoutSignal(8000) })
     if (!response.ok) return []
     const body = await response.json() as { messages?: RoleWakeMessage[] }
     const seen = seenIds(); const fresh: RoleWakeMessage[] = []

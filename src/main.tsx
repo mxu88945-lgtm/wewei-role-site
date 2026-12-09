@@ -30,7 +30,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-09-diary-fold-v372'
+const SERVICE_WORKER_RELEASE = '2026-12-09-fast-boot-v373'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

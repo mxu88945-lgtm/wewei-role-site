@@ -33,8 +33,15 @@ function device() {
 /** role-wake 只在推送已开启时读取现有 device，关闭时绝不生成新设备号。 */
 export function pushDeviceId() { return pushOn() ? device() : '' }
 export function pushAppUrl() { return APP_URL() }
+/** v373：服务器挂住不回时（域名实名/解析问题会这样）别让请求一直吊着。 */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortController === 'undefined') return undefined
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
+}
 async function post<T = unknown>(path: string, data: Record<string, unknown>): Promise<T> {
-  const res = await fetch(PUSH_BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device: device(), ...data }) })
+  const res = await fetch(PUSH_BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device: device(), ...data }), signal: timeoutSignal(20000) })
   if (!res.ok) throw new Error('推送服务 ' + res.status)
   return res.json() as Promise<T>
 }

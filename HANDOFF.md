@@ -1,5 +1,17 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v373（2026-12-09）启动提速：不再长时间纯白屏
+- 起因：她说这两天打开时常常很久纯白。查了启动路径：React 首屏只读 localStorage，IndexedDB / role-wake / 推送都在首屏之后异步，不挡画面；挡画面的在 HTML/JS 加载这一段：
+  ① **（确定的缺陷）sw 换代把外壳一起删掉**：每次发版新 sw 激活时删旧缓存（含 APP_ROOT 外壳 + JS/CSS），新缓存只有立绘；controllerchange 自动刷新后，导航找不到缓存外壳→无超时等网络，再从 GitHub Pages 现下 ~2MB（index js 1.4MB + css 430KB）才出画面。即使有缓存外壳，网络 1.5 秒内回来的新外壳也会被直接用上，它引用的新 assets 同样要现下。这几天 v367–v372 连发 6 版，等于几乎每次打开都撞上一次“全量重下”，网络慢时就是长时间白屏。
+  ② **（高度怀疑）第三方字体 CSS 挡首屏**：index.html `<head>` 里 `fontsapi.zeoseven.com/256/main/result.css` 是普通样式表（v178 加的），iPhone 会一直白屏等它；那个字体站慢或挂住时就白很久（和发版无关的“有时候”）。
+  ③ role-wake / 推送 / 中继 fetch 没超时（zhouweiweihome.top 实名过期可能挂住不回）：不挡首屏（都在 0.9s/9s 之后、不同域名不占 GitHub 连接），只是请求会一直吊着；顺手加了超时。
+- 改：
+  - `public/sw.js`：install 时下载新外壳并解析出 `assets/*`，60s 超时逐个存进新缓存，全部到齐才存外壳；下不到就把旧外壳+旧 assets 搬进新缓存（activate 删旧缓存后仍有完整外壳）。导航：网络新外壳只有在它的 assets 全在本机时才用，否则用本机外壳秒开，后台把 assets 下齐再换外壳（下次打开就是新版）。其余同源请求有缓存时网络最多等 4s。
+  - `index.html`：字体 CSS 改 `media="print" onload="this.media='all'"`（不挡首屏，先系统字体，到了再换）；`#root` 里放「惟境 启动中…」（4s 后加一行「网络有点慢，正在加载」），React 挂上时自动替换。
+  - `roleWake.ts` inbox 8s / sync 20s、`personaPush.ts` post 20s、`relayService.ts` getRelayResult 8s 超时（AbortController）。
+  - 测试 `src/fastBootV373.test.ts`。数据格式、存储都没动。未真机验证。
+- 注意：v372 的旧 sw 还会让“升到 v373 这一次”走老逻辑，可能还慢一次；之后每次发版都会在后台先下好再切。
+
 ## v372（2026-12-09）独立窗口「TA 的小天地」日记可折叠
 - `PersonaAgencyPanel.tsx`：日记标题行右侧加「展开 ▾ / 收起 ▴」按钮（`.persona-diary-fold`，沿用 `.persona-album-head button` 样式），默认收起，状态存 localStorage `weijing.personaDiaryOpen`。顺手把 runtimeDiagnostics 的 APP_VERSION 从漏改的 v370 补到 v372。
 

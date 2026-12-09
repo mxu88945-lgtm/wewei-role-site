@@ -33,9 +33,16 @@ function requestBody(api: ApiConfig, messages: ChatApiMessage[], temperature: nu
   }
   return { model: api.modelName, messages, ...sampling, max_tokens: maxTokens, stream: true, ...(tools?.length ? { tools } : {}) }
 }
+/** v373：服务器挂住不回时（域名实名/解析问题会这样）别让请求一直吊着。 */
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortController === 'undefined') return undefined
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
+}
 export async function getRelayResult(id: string): Promise<RelayResult> {
   const config = readRelayConfig(); if (!config.url || !config.key) throw new Error('锁屏中继未配置')
-  const response = await fetch(`${config.url}/result/${encodeURIComponent(id)}`, { headers: auth(config.key) })
+  const response = await fetch(`${config.url}/result/${encodeURIComponent(id)}`, { headers: auth(config.key), signal: timeoutSignal(8000) })
   const data = await response.json().catch(() => ({})) as RelayResult
   if (!response.ok) throw new Error(data.error || `中继 HTTP ${response.status}`)
   return data
