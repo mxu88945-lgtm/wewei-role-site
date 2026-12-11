@@ -95,8 +95,8 @@ describe('接线（静态）', () => {
     expect(app).toContain('getStoryWakeSnapshot(conversation.id)?.system || personaSummary')
   })
   it('版本号三处', () => {
-    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v374'")
-    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v374')
-    expect(app).toContain('当前版本：v374')
+    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v375'")
+    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v375')
+    expect(app).toContain('当前版本：v375')
   })
 })

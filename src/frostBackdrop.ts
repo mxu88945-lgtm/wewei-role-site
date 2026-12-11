@@ -151,7 +151,8 @@ export function frostOffset(wall: { left: number; top: number }, element: { left
   return { x: Math.round((wall.left - element.left) * 10) / 10, y: Math.round((wall.top - element.top) * 10) / 10 }
 }
 
-export const FROST_TARGETS = '.archive-frostnote .archive-body, .chat-page:not(.phone-chat) > .composer'
+// v375：焦糖暮色（ember）的气泡也用这张模糊图（她 iPhone 上 ember 的 backdrop-filter 一样没生效，照片清清楚楚）。
+export const FROST_TARGETS = '.archive-frostnote .archive-body, .chat-page:not(.phone-chat) > .composer, .theme-ember .chat-page:not(.phone-chat) .message-flat-body, .theme-ember .chat-page:not(.phone-chat) .message-content-bubble, .theme-ember .chat-page:not(.phone-chat) .message-layout-bubble .message-content-rich'
 
 /**
  * 磨砂信笺 + 有图片壁纸时返回模糊副本的 URL（还没算好 / 不需要时是 ''），并负责把每个（快要）看得见的信纸 /

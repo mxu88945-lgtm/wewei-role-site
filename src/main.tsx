@@ -31,7 +31,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-11-theme-ember-v374'
+const SERVICE_WORKER_RELEASE = '2026-12-11-ember-frost-v375'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

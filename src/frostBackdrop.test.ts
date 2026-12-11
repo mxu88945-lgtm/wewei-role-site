@@ -37,7 +37,9 @@ describe('v369 磨砂信笺 canvas fallback', () => {
     expect(frostOffset({ left: 0, top: 0 }, { left: 20, top: 300 })).toEqual({ x: -20, y: -300 })
   })
   it('targets the frosted cards and the main / persona composer only, and App wires it to the canvas', () => {
-    expect(FROST_TARGETS).toBe('.archive-frostnote .archive-body, .chat-page:not(.phone-chat) > .composer')
+    expect(FROST_TARGETS.startsWith('.archive-frostnote .archive-body, .chat-page:not(.phone-chat) > .composer')).toBe(true)
+    // v375：焦糖暮色的气泡也吃这张模糊图
+    expect(FROST_TARGETS).toContain('.theme-ember .chat-page:not(.phone-chat) .message-flat-body')
     const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
     expect(app).toContain("const frostImage = useFrostBackdrop(frostSource, phoneCanvasRef)")
     expect(app).toContain("${frostImage && frostSource ? ' frost-canvas' : ''}")

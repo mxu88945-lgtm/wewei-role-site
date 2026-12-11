@@ -4840,7 +4840,7 @@ function App() {
     </div>
   }
 
-  const frostSource = useMemo<FrostSource | null>(() => displayAppearance.theme.mode === 'frostnote' && (page === 'chat' || page === 'persona-window') && currentWallpaperImage
+  const frostSource = useMemo<FrostSource | null>(() => (displayAppearance.theme.mode === 'frostnote' || displayAppearance.theme.mode === 'ember') && (page === 'chat' || page === 'persona-window') && currentWallpaperImage
     ? { image: currentWallpaperImage, imageOpacity: displayWallpaper.imageOpacity, baseColor: displayWallpaper.enabled ? displayWallpaper.color : displayAppearance.baseColor, veilColor: displayWallpaper.color, veilOpacity: displayWallpaper.colorOpacity }
     : null, [displayAppearance.theme.mode, page, currentWallpaperImage, displayWallpaper.imageOpacity, displayWallpaper.enabled, displayWallpaper.color, displayWallpaper.colorOpacity, displayAppearance.baseColor])
   // v369：磨砂信笺的信纸 / 输入框用壁纸的预模糊副本当自己的背景，不靠 iPhone 上没生效的 backdrop-filter。
@@ -5351,7 +5351,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v374 · 2026.12.09 启动提速：字体不再挡首屏、新版先在后台下好再换、启动时显示「惟境 启动中…」不再纯白屏</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v375 · 2026.12.11 焦糖暮色：有壁纸时气泡真磨砂、气泡铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

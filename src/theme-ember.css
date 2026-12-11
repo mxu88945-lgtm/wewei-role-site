@@ -149,3 +149,30 @@
 .theme-ember .duplicate-theme-button { color: #a3601f; border-color: #e3b98a; }
 /* 设置里的壁纸预览框沿用浅色页面，不吃聊天的浅色字 */
 .theme-ember .wallpaper-preview-content { color: #3e2c1f; }
+
+/* ---------- v375 磨砂真的生效：用壁纸的预模糊副本（frostBackdrop.ts，和磨砂信笺同一套） ----------
+   她 iPhone 上 v374 的 backdrop-filter 没画出来（气泡在 .message-list 滚动层里，取样够不到外面的壁纸），只是半透明。
+   .frost-canvas 时 ::before 的背景 = 咖啡色纱 + 那张模糊图，按 --frost-x/--frost-y 对齐壁纸框；不用 backdrop-filter。 */
+.phone-canvas.theme-ember.frost-canvas :is(.message-content-bubble, .message-flat-body)::before,
+.phone-canvas.theme-ember.frost-canvas .message-layout-bubble .message-content-rich::before {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background:
+    linear-gradient(160deg, rgba(50,38,28,.58), rgba(40,30,22,.54)),
+    var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat,
+    #3a2c20;
+}
+.phone-canvas.theme-ember.frost-canvas .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+.phone-canvas.theme-ember.frost-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+  background:
+    linear-gradient(150deg, rgba(122,90,62,.64), rgba(101,74,51,.60)),
+    var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat,
+    #654a33;
+}
+/* 磨砂底上加一层很淡的高光边，玻璃感 */
+.phone-canvas.theme-ember.frost-canvas :is(.message-content-bubble, .message-flat-body) { box-shadow: 0 10px 26px rgba(20,12,6,.35), inset 0 1px 0 rgba(255,235,210,.12); }
+
+/* ---------- v375 气泡和文字铺宽一点（贴近屏幕两边） ---------- */
+.theme-ember.chat-canvas .chat-page:not(.phone-chat) .message-list { padding-left: 8px; padding-right: 8px; }
+.theme-ember .chat-page:not(.phone-chat) .message-layout-flat .message-flat-body { padding: 13px 12px 13px 13px; }
+.theme-ember .chat-page:not(.phone-chat) .message-row.user.message-layout-flat .message-flat-body { max-width: 92%; padding: 11px 14px; }
+.theme-ember .chat-page:not(.phone-chat) .message-row.user .message-content-bubble { max-width: 92%; }

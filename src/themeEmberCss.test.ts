@@ -18,4 +18,11 @@ describe('v374 焦糖暮色', () => {
     expect(css).toContain('.theme-ember.has-wallpaper :is(.message-content-bubble, .message-flat-body)::before')
     expect(css).toMatch(/::before \{[^}]*backdrop-filter: blur\(18px\)/)
   })
+  it('v375: uses the pre-blurred wallpaper copy (frost-canvas) because backdrop-filter does not paint on her iPhone', () => {
+    expect(css).toContain('.phone-canvas.theme-ember.frost-canvas :is(.message-content-bubble, .message-flat-body)::before')
+    expect(css).toMatch(/frost-canvas[^{]*::before[^{]*\{[^}]*var\(--frost-img\)/)
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
+    expect(app).toContain("displayAppearance.theme.mode === 'ember'")
+    expect(readFileSync(new URL('./frostBackdrop.ts', import.meta.url), 'utf8')).toContain('.theme-ember .chat-page:not(.phone-chat) .message-flat-body')
+  })
 })

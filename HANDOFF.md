@@ -1,5 +1,10 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v375（2026-12-11）焦糖暮色磨砂真生效 + 铺宽
+- 真机：v374 气泡只是半透明，照片清清楚楚——backdrop-filter 在 .message-list 滚动层里取样不到壁纸（同 v369 frostnote）。
+- 改：App.tsx frostSource 对 ember 也开；frostBackdrop.ts FROST_TARGETS 加 ember 的 .message-flat-body/.message-content-bubble/.message-content-rich；theme-ember.css .frost-canvas 时 ::before 背景 = 咖啡纱 + var(--frost-img) 对齐。
+- 铺宽：ember 聊天 .message-list 左右 8px，气泡 padding 13/12，她的气泡 max 92%。
+
 ## v374（2026-12-11）新主题「焦糖暮色」ember
 - 她发来小红书「高级感网页配色」棕橙那套（#5B4632 棕底、#C8792C 焦橙、金色衬线标题），顾祁砚那边先做了墨绿夜红（1.0.78–1.0.83），这里照同一思路做。
 - `src/theme-ember.css`（main.tsx 在 warmtea 后 import），App.tsx builtInThemes 在暖茶笺后、ChatThemeMode / personaAppearance 加 'ember'。
