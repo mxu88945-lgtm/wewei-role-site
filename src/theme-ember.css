@@ -1,0 +1,151 @@
+/*
+ * v374 焦糖暮色（ember）：她发来的小红书「高级感网页配色」棕橙那套——
+ * 聊天里 #5B4632 棕 + #2E231A 浓咖啡两色大面积打底，#C8792C 焦橙只做点睛（发送键、他的气泡左线、头像环、“双引号”小胶囊），
+ * 名字用金色衬线（Didot / Bodoni 72，中文退回系统字）。
+ * 只在聊天页 / 人格窗口（.chat-canvas）变深；设置、首页等其他页面保持奶油浅底 + 焦橙，
+ * 而且整张画布的 color 不改成浅色——弹出的菜单、面板都是浅底，继承浅色字会看不见（顾祁砚 1.0.78 踩过）。
+ * 只给消息、顶栏标题、输入框这些明确在深底上的元素写浅色字。
+ * 有壁纸时气泡磨砂：模糊放在 ::before 底层，字不进模糊合成层（iOS 上字边不发虚）。
+ */
+.phone-canvas.theme-ember {
+  --theme-accent: #c8792c; --theme-accent-strong: #c8792c; --theme-accent-end: #a95f1e;
+  --theme-accent-soft: #f6e6d3; --theme-accent-soft-strong: #eed6bb; --theme-accent-text: #a3601f;
+  --theme-accent-shadow: rgba(120,80,40,.16); --composer-dock-rgb: 46,35,26;
+  --ember-ink: #f3e7d8; --ember-dim: #c9b39a; --ember-orange: #c8792c; --ember-orange-hi: #e39a4e; --ember-gold: #d9b26a;
+  --ember-serif: "Didot", "Bodoni 72", "Bodoni MT", Georgia, "PingFang SC", serif;
+  color: #3e2c1f;
+  background-color: #faf3ea;
+  background-image: linear-gradient(180deg, #faf3ea 0%, #f2e4d2 100%);
+}
+
+/* 主题选择色块 */
+.theme-choice-grid button.ember i { border: 1px solid #5b4632; background: linear-gradient(180deg,#5b4632 0 58%,#2e231a 59% 80%,#c8792c 81%); }
+
+/* ---------- 聊天页：深棕底 ---------- */
+.phone-canvas.theme-ember.chat-canvas {
+  --composer-dock-rgb: 46,35,26;
+  background-color: #3a2c20;
+  background-image: radial-gradient(110% 55% at 100% 0%, rgba(200,121,44,.20) 0%, rgba(200,121,44,0) 50%), linear-gradient(170deg, #5b4632 0%, #463526 48%, #33261b 100%);
+}
+.theme-ember.chat-canvas > .wallpaper-layers { background-image: radial-gradient(110% 55% at 100% 0%, rgba(200,121,44,.20) 0%, rgba(200,121,44,0) 50%), linear-gradient(170deg, #5b4632 0%, #463526 48%, #33261b 100%); }
+
+/* 顶栏：浓咖啡渐隐；标题金色衬线 */
+.theme-ember.chat-canvas .chat-header::before { background: linear-gradient(to bottom, rgba(46,35,26,.90) 0, rgba(46,35,26,.70) calc(34px + env(safe-area-inset-top)), rgba(46,35,26,.25) calc(60px + env(safe-area-inset-top)), rgba(46,35,26,0) 100%); }
+.theme-ember.chat-canvas .chat-identity { color: var(--ember-ink); }
+.theme-ember.chat-canvas .chat-identity strong { font-family: var(--ember-serif); color: var(--ember-gold); letter-spacing: .08em; font-weight: 500; }
+.theme-ember.chat-canvas .chat-identity small { color: var(--ember-dim); }
+.theme-ember.chat-canvas .chat-header > .icon-button { color: var(--ember-ink); background: rgba(46,35,26,.72); border-color: rgba(255,230,200,.12); }
+
+/* ---------- 气泡 ---------- */
+.theme-ember .message-content-bubble,
+.theme-ember.phone-canvas .message-layout-bubble .message-content-rich,
+.theme-ember .message-layout-flat .message-flat-body {
+  border: 1px solid rgba(255,225,190,.10);
+  border-left: 2px solid var(--ember-orange);
+  border-radius: 4px 18px 18px 18px;
+  color: var(--ember-ink);
+  background: linear-gradient(160deg, rgba(50,38,28,.96) 0%, rgba(40,30,22,.95) 100%);
+  box-shadow: 0 10px 26px rgba(20,12,6,.35), inset 0 1px 0 rgba(255,230,200,.05);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  line-height: 1.8;
+}
+.theme-ember .message-layout-flat .message-flat-body { padding: 14px 13px 14px 14px; }
+.theme-ember .message-layout-flat .message-flat-body > :first-child { margin-top: 0; }
+.theme-ember .message-layout-flat .message-flat-body > :last-child { margin-bottom: 0; }
+.theme-ember .message-row.user .message-content-bubble,
+.theme-ember .message-row.user.message-layout-flat .message-flat-body,
+.theme-ember.phone-canvas .message-row.user.message-layout-bubble .message-content-rich {
+  border: 1px solid rgba(227,154,78,.30);
+  border-radius: 18px 4px 18px 18px;
+  color: #fbeee0;
+  background: linear-gradient(150deg, #7a5a3e 0%, #654a33 100%);
+  box-shadow: 0 10px 24px rgba(20,12,6,.32), inset 0 1px 0 rgba(255,230,200,.08);
+}
+.theme-ember .message-row.user.message-layout-flat .message-flat-body { width: fit-content; max-width: 88%; margin-left: auto; padding: 11px 15px; }
+.theme-ember .message-narration { color: var(--ember-dim); }
+.theme-ember :is(.message-content-bubble, .message-flat-body, .message-content-rich) a { color: var(--ember-orange-hi); }
+
+/* 名字：金色衬线、字距；时间等小字照旧 */
+.theme-ember.chat-canvas .message-bubble-author {
+  font-family: var(--ember-serif);
+  font-size: 12px;
+  letter-spacing: .14em;
+  color: var(--ember-gold);
+}
+.theme-ember.chat-canvas .message-row.assistant .message-bubble-author::before {
+  content: ""; display: inline-block; width: 12px; height: 1px; margin: 0 6px 0 0; vertical-align: middle; background: var(--ember-orange-hi);
+}
+.theme-ember.chat-canvas .message-row.user .message-bubble-author { color: #e8c9a6; }
+
+/* 头像：圆形，咖啡色空隙 + 外环（他焦橙、她香槟金） */
+.theme-ember .message-avatar, .theme-ember .chat-identity > img, .theme-ember .chat-identity > span {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #3a2c20, 0 0 0 3.5px var(--ember-orange-hi), 0 5px 14px rgba(200,121,44,.30);
+}
+.theme-ember .message-avatar, .theme-ember .chat-identity > span { color: #fff6ec; background: linear-gradient(145deg,#a95f1e,#e39a4e); }
+.theme-ember .message-avatar img, .theme-ember .chat-identity > img { border-radius: 50%; }
+.theme-ember .message-row.user .message-avatar { box-shadow: 0 0 0 2px #3a2c20, 0 0 0 3.5px rgba(217,178,106,.85), 0 5px 14px rgba(0,0,0,.30); }
+.theme-ember .phone-chat .wx-line .message-avatar { border-radius: 50%; }
+
+/* “双引号”对白：焦橙小胶囊；她气泡里换香槟金 */
+.theme-ember :is(.message-quote, .message-safe-html .message-quote) {
+  display: inline; width: auto; margin: 0; padding: .02em .5em;
+  border: 1px solid rgba(227,154,78,.55); border-radius: 8px;
+  color: #fbe3c8; font-weight: inherit;
+  background: linear-gradient(180deg, rgba(200,121,44,.26), rgba(160,90,30,.22));
+  box-shadow: inset 0 1px 0 rgba(255,220,180,.10);
+  line-height: inherit; vertical-align: baseline;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.theme-ember .message-row.user :is(.message-quote, .message-safe-html .message-quote) { border-color: rgba(240,210,160,.50); color: #fff3e2; background: rgba(240,210,160,.14); }
+/* 「直角引号」：左侧焦橙细线 */
+.theme-ember :is(.message-quote, .message-safe-html .message-quote)[data-quote="corner"] {
+  padding: 0 3px 0 7px; border: 0; border-left: 2px solid var(--ember-orange-hi); border-radius: 0 4px 4px 0;
+  color: #f0dcc6; background: rgba(200,121,44,.10);
+}
+
+/* 输入框：浓咖啡底、焦橙发送键 */
+.theme-ember.chat-canvas .composer::before { background: linear-gradient(180deg, rgba(46,35,26,0) 0, rgba(46,35,26,.6) 20px, rgba(46,35,26,.86) 44px, rgba(46,35,26,.92) 64px, rgba(46,35,26,.92) 100%); }
+.theme-ember.chat-canvas .composer { border: 1px solid rgba(255,225,190,.12); background: rgba(46,35,26,.94); box-shadow: 0 8px 22px rgba(20,12,6,.35); }
+.theme-ember.chat-canvas .composer textarea { color: var(--ember-ink); }
+.theme-ember.chat-canvas .composer textarea::placeholder { color: #9c8670; }
+.theme-ember.chat-canvas .composer-plus { color: #f3d3ae; background: rgba(200,121,44,.22); }
+.theme-ember .send-button { color: #fff; background: var(--ember-orange); box-shadow: 0 4px 12px rgba(200,121,44,.38); }
+.theme-ember .send-button.stop { background: #8a4a16; }
+.theme-ember.chat-canvas .chat-jump-controls button { color: #f3d3ae; background: rgba(46,35,26,.92); box-shadow: 0 4px 14px rgba(20,12,6,.35); }
+
+/* ---------- 有壁纸时：气泡磨砂（模糊在 ::before 底层） ---------- */
+.theme-ember.has-wallpaper :is(.message-content-bubble, .message-flat-body),
+.theme-ember.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich {
+  position: relative; isolation: isolate; background: transparent;
+}
+.theme-ember.has-wallpaper :is(.message-content-bubble, .message-flat-body)::before,
+.theme-ember.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, rgba(50,38,28,.90), rgba(40,30,22,.88));
+}
+.theme-ember.has-wallpaper .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+.theme-ember.has-wallpaper.phone-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+  background: linear-gradient(150deg, rgba(122,90,62,.90), rgba(101,74,51,.88));
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .theme-ember.has-wallpaper :is(.message-content-bubble, .message-flat-body)::before,
+  .theme-ember.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich::before {
+    background: linear-gradient(160deg, rgba(50,38,28,.66), rgba(40,30,22,.62));
+    -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  }
+  .theme-ember.has-wallpaper .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+  .theme-ember.has-wallpaper.phone-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+    background: linear-gradient(150deg, rgba(122,90,62,.70), rgba(101,74,51,.66));
+  }
+}
+.theme-ember.has-wallpaper .message-bubble-author { text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+
+/* ---------- 其他页面：奶油浅底 + 焦橙 ---------- */
+.theme-ember .page-header { background: rgba(250,243,234,.94); }
+.theme-ember .page-header::before { background: #faf3ea; }
+.theme-ember .settings-group, .theme-ember .appearance-card, .theme-ember .theme-choice-card { border: 1px solid #e8d4bd; background: rgba(255,250,244,.94); box-shadow: 0 2px 8px rgba(120,80,40,.06); }
+.theme-ember .theme-choice-grid button.active { border-color: #c8792c; }
+.theme-ember .duplicate-theme-button { color: #a3601f; border-color: #e3b98a; }
+/* 设置里的壁纸预览框沿用浅色页面，不吃聊天的浅色字 */
+.theme-ember .wallpaper-preview-content { color: #3e2c1f; }
