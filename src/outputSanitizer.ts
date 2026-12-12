@@ -275,6 +275,28 @@ export function moveStatusBlockToEnd(value: string, tag: string) {
   return body ? `${body}\n\n${finalBlock}` : finalBlock
 }
 
+/**
+ * v377：卡里写明状态栏放「正文开头/最开头/叙事前」时，就放开头；其余照旧放尾部。
+ * 只看规则文字，不看模型这一轮写在哪，避免模型乱放导致历史消息忽上忽下。
+ */
+const STATUS_AT_START = /(?:最开头|正文开头|消息开头|回复开头|开头位置|开头输出|开篇|最前面|正文前|叙事前|正文之前|叙事之前|首行|顶部)/
+export function statusPlacementFromRules(...sources: string[]): 'start' | 'end' {
+  return sources.some((source) => STATUS_AT_START.test(source || '')) ? 'start' : 'end'
+}
+
+export function placeStatusBlock(value: string, tag: string, placement: 'start' | 'end') {
+  if (placement === 'end') return moveStatusBlockToEnd(value, tag)
+  const output = value.trim()
+  if (!output || !STATUS_TAG_NAME.test(tag)) return output
+  const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const complete = new RegExp(`<${escapedTag}\\b[^>]*>[\\s\\S]*?<\\/${escapedTag}\\s*>`, 'ig')
+  const blocks = Array.from(output.matchAll(complete)).map((match) => match[0].trim())
+  if (!blocks.length) return output
+  const body = output.replace(complete, '').replace(/\n{3,}/g, '\n\n').trim()
+  const finalBlock = blocks[blocks.length - 1]
+  return body ? `${finalBlock}\n\n${body}` : finalBlock
+}
+
 /** Streaming replies must not show a half-written or synthesized status panel. */
 export function stripStatusBlocksForStreaming(value: string) {
   OPEN_OR_PARTIAL_STATUS_BLOCK.lastIndex = 0

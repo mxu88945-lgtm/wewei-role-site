@@ -6,7 +6,7 @@ import { stripTurnContext } from './promptTail'
 import DOMPurify from 'dompurify'
 import type { Character } from './characterCard'
 import { applyMacros, applyRegexScripts } from './regexEngine'
-import { completeStatusBlock, containsHiddenReasoning, detectStatusTag, moveStatusBlockToEnd, normalizeDirectorStatusOutput, sanitizeAssistantOutput, stripStatusBlocksForStreaming } from './outputSanitizer'
+import { completeStatusBlock, containsHiddenReasoning, detectStatusTag, normalizeDirectorStatusOutput, placeStatusBlock, statusPlacementFromRules, sanitizeAssistantOutput, stripStatusBlocksForStreaming } from './outputSanitizer'
 import { buildStatusFallback, getStatusProtocol } from './statusProtocol'
 import { extractFilmCard } from './filmBlock'
 import FilmCard from './FilmCard'
@@ -423,7 +423,9 @@ function MessageContent({ text: storedText, role, character, userName, layout = 
     const normalizedText = statusFallback
       ? completeStatusBlock(visibleText, statusTag, statusFallback.content, statusFallback.fields)
       : visibleText
-    const orderedText = statusTag ? moveStatusBlockToEnd(normalizedText, statusTag) : normalizedText
+    const orderedText = statusTag
+      ? placeStatusBlock(normalizedText, statusTag, statusPlacementFromRules(character.beautificationProtocol || '', character.postHistoryInstructions || '', character.systemPrompt || ''))
+      : normalizedText
     return role === 'assistant'
       ? applyRegexScripts(orderedText, noStatus ? [] : character.regexScripts, character, userName, 2, 'display')
       : applyMacros(visibleText, character, userName)
