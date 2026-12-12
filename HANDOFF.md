@@ -151,3 +151,6 @@
 - 隐藏诊断页：public/frost-test.html（https://mxu88945-lgtm.github.io/wewei-role-site/frost-test.html；设置 → 运行状态诊断卡里有「磨砂测试页」小链接，主屏 App 里也能打开）。清晰照片上 A 原生 backdrop-filter / B -webkit-backdrop-filter / C canvas 副本；下面滚动框（模仿聊天页）里 D -webkit-backdrop-filter / E canvas。A/B 糊而 D 清楚 = 证实滚动层隔断。可以「换成我的照片」。sw.js：独立 .html（非 index.html）的导航不再当 App 外壳缓存成 APP_ROOT（否则下次打开惟境会变成测试页）。
 - 浅灰信笺、对白小泡、信头都没动。
 - 测试：src/frostBackdrop.test.ts（cover 几何、模糊/饱和、偏移、App 接线、测试页 + sw 跳过）；themeFrostnoteCss/Build 测试改成"壁纸没被强制模糊 + 产物里有 frost-canvas 背景规则"。没做真机验证（沙箱跑不起浏览器）。
+
+## v376（2026-12-12）人格窗口壁纸按人格走
+人格在当前主题下没设过壁纸时，回退顺序改为：自己在别的主题设过的照片 → 这个角色聊天里的壁纸 → 主题共用壁纸。以前直接落到主题共用的那张（谢聿衡的形象图），所以虞山行换什么主题都是谢聿衡。借来的只读，在独立窗口里改壁纸就存成这个人格+主题自己的一份。

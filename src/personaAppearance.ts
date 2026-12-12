@@ -43,6 +43,21 @@ export function resolvePersonaAppearance(appearance: PersonaAppearance | undefin
 
 export const personaWallpaperKey = (personaId: string, themeId: string) => `persona:${personaId}:theme:${themeId || 'default'}`
 /** Shared theme wallpapers are read-only defaults; edits get their own persona key. */
-export function personaWallpaper(wallpapers: ChatWallpapers, personaId: string, themeId: string, baseColor: string): ChatWallpaper {
-  return normalizeWallpaper(wallpapers[personaWallpaperKey(personaId, themeId)] ?? (themeId ? themeWallpaperWithFallback(wallpapers, themeWallpaperKey(themeId)) : undefined), baseColor)
+export function personaWallpaper(wallpapers: ChatWallpapers, personaId: string, themeId: string, baseColor: string, characterId = ''): ChatWallpaper {
+  const own = wallpapers[personaWallpaperKey(personaId, themeId)]
+  if (own) return normalizeWallpaper(own, baseColor)
+  // v376：这个人格在当前主题下还没设过壁纸时，先借他自己在别的主题里的照片（只读，改了就存成这个主题自己的一份），
+  // 不再直接落到全主题共用的那张——否则新主题里每个人格都显示同一个人的形象图（虞山行跟着谢聿衡）。
+  const borrowed = personaOwnPhoto(wallpapers, personaId)
+  if (borrowed) return { ...normalizeWallpaper(borrowed, baseColor), color: normalizeWallpaper(undefined, baseColor).color }
+  // 再看这个角色自己聊天里的壁纸（没绑主题时设的那张）
+  const charOwn = characterId ? wallpapers[`character:${characterId}`] : undefined
+  if (charOwn && charOwn.enabled !== false && (charOwn.source === 'avatar' || (charOwn.source === 'image' && charOwn.image))) return { ...normalizeWallpaper(charOwn, baseColor), color: normalizeWallpaper(undefined, baseColor).color }
+  return normalizeWallpaper(themeId ? themeWallpaperWithFallback(wallpapers, themeWallpaperKey(themeId)) : undefined, baseColor)
+}
+/** 这个人格在任一主题下自己设过的、开着的照片壁纸（最后设的那张优先）。 */
+export function personaOwnPhoto(wallpapers: ChatWallpapers, personaId: string): ChatWallpaper | undefined {
+  const prefix = `persona:${personaId}:theme:`
+  const mine = Object.entries(wallpapers).filter(([key, item]) => key.startsWith(prefix) && item && item.enabled !== false && (item.source === 'image' ? Boolean(item.image) : item.source === 'avatar'))
+  return mine.length ? mine[mine.length - 1][1] : undefined
 }

@@ -924,7 +924,7 @@ function App() {
   // v289：浅灰信笺对白从玫瑰红改成墨灰蓝；旧存档里的 #a0656d 也跟着换。
   const displayAppearance = ['#a0656d','#56626d','#2a5270'].includes(resolvedAppearance.quoteColor?.toLowerCase() ?? '') ? { ...resolvedAppearance, quoteColor: '#3a6482' } : resolvedAppearance
   const displayAvatar = visiblePersona ? characters.find((item) => item.id === visiblePersona.characterId)?.avatar : activeCharacter.avatar
-  const displayWallpaper = visiblePersona ? personaWallpaper(chatWallpapers, visiblePersona.id, displayAppearance.theme.id, displayAppearance.baseColor) : currentWallpaper
+  const displayWallpaper = visiblePersona ? personaWallpaper(chatWallpapers, visiblePersona.id, displayAppearance.theme.id, displayAppearance.baseColor, visiblePersona.characterId) : currentWallpaper
   const wallpaperEditKey = visiblePersona ? personaWallpaperKey(visiblePersona.id, displayAppearance.theme.id) : wallpaperKey
   // globalIdentity: home, 小手机 lists, forum, background ticks. identityFor(conversation):
   // inside one conversation (its bound persona, else global). identity: whatever the
@@ -5351,7 +5351,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v375 · 2026.12.11 焦糖暮色：有壁纸时气泡真磨砂、气泡铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v376 · 2026.12.12 人格窗口换新主题时，每个人格先用自己的壁纸，不再跟着别人的形象图</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
