@@ -1,5 +1,31 @@
 import type { ChatApiMessage } from './chatApi'
 import { stripUiOnlyStatusBlocks } from './modelContext'
+import type { Character } from './characterCard'
+import { applyMacros } from './regexEngine'
+
+// v378：帮答要读完整角色卡和世界书，不然只看最近几十条像个外人。
+export const REPLY_HELPER_CARD_BUDGET = 60_000
+
+export function buildReplyHelperCardBrief(character: Character | undefined, userName: string) {
+  if (!character) return ''
+  const part = (label: string, value?: string) => value?.trim() ? `【${label}】\n${value.trim()}` : ''
+  const book = (character.characterBook?.entries || [])
+    .filter((entry) => entry.enabled !== false && entry.content?.trim())
+    .sort((a, b) => (a.insertion_order || 0) - (b.insertion_order || 0))
+    .map((entry) => `◆ ${entry.comment || entry.keys?.[0] || '条目'}\n${entry.content.trim()}`)
+    .join('\n\n')
+  const brief = [
+    part('角色名', character.name),
+    part('角色描述', character.description),
+    part('性格', character.personality),
+    part('场景', character.scenario),
+    part('角色扮演规则（写给角色的，帮答只用来理解人物）', character.systemPrompt),
+    part('对话示例', character.mesExample),
+    part('世界书 / 世界观', book),
+  ].filter(Boolean).join('\n\n')
+  const text = applyMacros(brief, character, userName)
+  return text.length > REPLY_HELPER_CARD_BUDGET ? `${text.slice(0, REPLY_HELPER_CARD_BUDGET)}\n……（角色卡过长，后面略）` : text
+}
 
 export type ReplyHelperContext = {
   userName: string
@@ -8,6 +34,8 @@ export type ReplyHelperContext = {
   currentDraft?: string
   contextSummary?: string
   recentMessages: Array<{ author: string; text: string }>
+  /** v378：完整角色卡 + 世界书，作为背景资料。 */
+  characterCard?: string
   project?: {
     title: string
     worldBackground: string
@@ -46,11 +74,11 @@ export function buildReplyHelperMessages(context: ReplyHelperContext): ChatApiMe
 硬性规则：
 1. 只写${context.userName || '用户'}这一方可以发送的草稿；可以包含她本人的台词与轻量动作，但不得替其他角色、旁白或 NPC 新增台词、动作、心理、决定或反应。
 2. 严格承接最后一条消息和当前场景，不重演旧场景，不跳时间地点，不续写对方收到草稿后的结果。
-3. 只使用对话中用户已经亲历、看见、收到或被明确告知的信息；不得读取隐藏证据、导演计划、其他角色内心或未知事实，不得凭空补线索。
+3. 下面附的角色卡和世界书是背景资料：用来吃透对方是谁、你们什么关系、这个世界的人和事，让草稿贴合人设与世界观，不出戏、不说外行话。用户本人的身份、经历和她自己的秘密可以用；但对方角色的内心、只有对方或旁人知道而用户尚未得知的事，不能让用户“未卜先知”，也不得凭空补线索。
 4. 不擅自替用户确认恋爱、原谅、复合、离开、赴约、相信某人、公开证据或作出其他重大决定。除非用户当前输入已经明确表达该决定，否则停在可继续选择的位置。
 5. 保留人物拉扯与用户人设，避免客服腔、总结腔、解释规则和替用户变得过度温顺。不要写“你可以这样回复”等引导语。
 6. 只输出一版可直接放入输入框的中文草稿，不加标题、代码块或前后说明。
-7. 输出完整、自然收束的回复；不要为了简短只写半句，也不要在句子、动作或标点中间截断。内容需要展开时可以写成 2—4 个自然段。${scene}`,
+7. 输出完整、自然收束的回复；不要为了简短只写半句，也不要在句子、动作或标点中间截断。内容需要展开时可以写成 2—4 个自然段。${scene}${context.characterCard ? `\n\n【角色卡与世界观｜背景资料】\n${context.characterCard}` : ''}`,
     },
     {
       role: 'user',

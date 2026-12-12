@@ -93,7 +93,7 @@ import { buildPersonaWindowNoteForPhone, characterAliasIds, PERSONA_WINDOWS_KEY,
 import { normalizeStoryProjects, type StoryProject } from './storyProject'
 import { buildStoryProjectPrompt, selectConversationStoryProject } from './storyProjectPrompt'
 import { buildAutomaticContinuityInput, captureAssistantMessageIds, hasUnprocessedAssistantMessages, mergeAutomaticContinuity, parseAutomaticContinuityResponse } from './storyContinuity'
-import { buildReplyHelperMessages, cleanReplyHelperDraft, REPLY_HELPER_MAX_TOKENS } from './replyHelper'
+import { buildReplyHelperCardBrief, buildReplyHelperMessages, cleanReplyHelperDraft, REPLY_HELPER_MAX_TOKENS } from './replyHelper'
 import { EVICTION_COMPRESSION_TRIGGER, PHONE_COMPRESSION_KEEP_RECENT, PHONE_COMPRESSION_TRIGGER, planEvictionCompression, canApplyContextCompression, planAutoContextCompression, planContextCompression, shouldStartAutoCompression, uncompressedMessages, type ContextCompressionPlan } from './contextCompression'
 import { buildMessageQuote, prioritizeAddressed, quotedParticipantIds, withQuotePrefix, type MessageQuote } from './quoteReply'
 import { acceptSensorBundle, DEFAULT_SENSE_SETTINGS, PERSONA_SENSE_EVENT, labelForEvent, sensorEventPrompt, SenseInteractionRuntime, type SenseSettings, type SensorEventBundle } from './senseInteraction'
@@ -2908,6 +2908,7 @@ function App() {
       userName: identity.name,
       userDescription: identity.description,
       conversationTitle: activeConversation.title,
+      characterCard: buildReplyHelperCardBrief(activeCharacter, identity.name),
       currentDraft: draft,
       contextSummary: hasValidContextSummary ? activeConversation.contextSummary : undefined,
       recentMessages: replyHistory.slice(-Math.min(30, memoryLength)).map((message) => ({ author: authorOf(message), text: message.text })),
@@ -5352,7 +5353,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v377 · 2026.12.13 角色卡写明状态栏放开头的，就显示在正文开头</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v378 · 2026.12.13 AI 帮答读完整角色卡和世界书</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
