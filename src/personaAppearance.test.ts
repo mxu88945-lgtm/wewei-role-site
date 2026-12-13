@@ -41,9 +41,8 @@ describe('persona appearance isolation and persistence', () => {
     const restored = normalizeWallpapers(await durableGet('test.personaWallpapers'))
     expect(personaWallpaper(restored, 'yu', 'pearl', '#112233').colorOpacity).toBe(.1)
     expect(personaWallpaper(restored, 'gu', 'pearl', '#112233').colorOpacity).toBe(.5)
-    // v376：yu 在 sage 下没设过 → 借他自己 pearl 的照片（只读），不借别人的
-    expect(personaWallpaper(restored, 'yu', 'sage', '#112233').image).toBe(shared.image)
-    expect(personaWallpaper(restored, 'yu', 'sage', '#112233').color).toBe('#112233')
+    // v384：yu 在 pearl 下那份只是主题共用图的副本（不是他自己的照片），换到 sage 不再借它——不然又是别人的形象图
+    expect(personaWallpaper(restored, 'yu', 'sage', '#112233').image).toBe('')
     expect(personaWallpaper(restored, 'gu', 'sage', '#112233').image).toBe('')
     expect(restored[themeWallpaperKey('pearl')]).toEqual(shared)
     delete restored[key]
@@ -61,6 +60,39 @@ describe('persona appearance isolation and persistence', () => {
     const yuEmber = { ...yu, image: 'data:image/png;base64,RU1C' }
     expect(personaWallpaper({ ...wallpapers, [personaWallpaperKey('yu', 'ember')]: yuEmber }, 'yu', 'ember', '#3a2c20').image).toBe(yuEmber.image)
     expect(personaWallpaper(normalizeWallpapers({ [personaWallpaperKey('yu', 'greynote')]: { ...yu, enabled: false } }), 'yu', 'ember', '#3a2c20').image).toBe('')
+  })
+
+  it('v384 a persona whose current-theme wallpaper is a leaked copy of the shared (谢聿衡) photo shows their own photo again, without touching stored data', () => {
+    const photo = (b64: string) => ({ enabled: true, source: 'image' as const, image: `data:image/jpeg;base64,${b64}`, imageOpacity: 1, color: '#ffffff', colorOpacity: .3 })
+    const xie = photo('WElF'), yu = photo('WVU='), lin = photo('TElO')
+    // 她的真实存档形状：主题共用 = 谢聿衡；虞山行在浅灰信笺里设过自己的；林某只在角色聊天里设过；
+    // v376 以前在玫瑰塔罗的人格窗口里动过透明度 → 共用那张被整份存成了他们这个主题「自己的」。
+    const stored = normalizeWallpapers({
+      [themeWallpaperKey('rosearcana')]: xie,
+      'character:c-xie': xie,
+      [personaWallpaperKey('persona-c-xie', 'rosearcana')]: { ...xie, colorOpacity: .2 },
+      [personaWallpaperKey('persona-c-yu', 'greynote')]: yu,
+      [personaWallpaperKey('persona-c-yu', 'rosearcana')]: { ...xie, colorOpacity: .1 },
+      'character:c-lin': lin,
+      [personaWallpaperKey('persona-c-lin', 'rosearcana')]: { ...xie, imageOpacity: .8 },
+      [personaWallpaperKey('persona-c-lin', 'ember')]: xie,
+    })
+    const snapshot = JSON.stringify(stored)
+    expect(personaWallpaper(stored, 'persona-c-yu', 'rosearcana', '#fff8f6', 'c-yu').image).toBe(yu.image)
+    expect(personaWallpaper(stored, 'persona-c-lin', 'rosearcana', '#fff8f6', 'c-lin').image).toBe(lin.image)
+    expect(personaWallpaper(stored, 'persona-c-lin', 'frostnote', '#fff8f6', 'c-lin').image).toBe(lin.image)
+    // 谢聿衡自己那份还是他自己的
+    const xieShown = personaWallpaper(stored, 'persona-c-xie', 'rosearcana', '#fff8f6', 'c-xie')
+    expect(xieShown.image).toBe(xie.image)
+    expect(xieShown.colorOpacity).toBe(.2)
+    // 什么自己的都没有的人格：照旧显示主题共用
+    expect(personaWallpaper(stored, 'persona-c-new', 'rosearcana', '#fff8f6', 'c-new').image).toBe(xie.image)
+    // 自己真设过的、这个主题下的那份优先
+    const yuRose = photo('Uk9TRQ==')
+    expect(personaWallpaper({ ...stored, [personaWallpaperKey('persona-c-yu', 'rosearcana')]: yuRose }, 'persona-c-yu', 'rosearcana', '#fff8f6', 'c-yu').image).toBe(yuRose.image)
+    // 只读：一份存档都没改、没删
+    expect(JSON.stringify(stored)).toBe(snapshot)
+    expect(Object.keys(stored)).toHaveLength(8)
   })
 
   it('does not invalidate the app shell appearance snapshot for streaming text or another persona changes', () => {

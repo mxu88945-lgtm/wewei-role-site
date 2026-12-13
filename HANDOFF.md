@@ -1,5 +1,12 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v384（2026-12-13）人格窗口壁纸认回各自的
+- 症状：独立窗口里每个人格（虞山行等）都显示谢聿衡的形象图；v376 改回退顺序没修好。
+- 存储没变过（v141 起一直是 chatWallpapers 里的 `persona:<人格id>:theme:<主题id>`，人格 id = `persona-<角色id>`），没有迁移删过它们。
+- 病根（代码确认，真机数据没看到）：v376 以前人格在当前主题下没自己那份时，窗口显示主题共用图（`theme:<id>`，谢聿衡的）；在人格窗口里动一下壁纸开关/透明度/底色，`updateChatWallpaper` 写 `{...displayWallpaper, ...patch}` → 共用图整份存成了这个人格这个主题「自己的」。v376 只在「没有自己那份」时才回退，而且 `personaOwnPhoto` 还可能借到另一份副本。
+- 修法（只读，不写不删）：`personaWallpaper` 先认「真是他自己的照片」——和主题共用图 / 别的角色聊天壁纸 / 别的人格壁纸是同一张的算副本（`isForeignPersonaPhoto`，角色自己聊天那张除外）；顺序：本主题自己的真照片 → 别的主题自己的真照片 → 角色聊天壁纸 → 本主题存过的副本 → 主题共用。之后在窗口里改就存成这个人格+主题自己的一份。
+- 测试：personaAppearance.test.ts「v384 …leaked copy…」。
+
 ## v380（2026-12-13）新主题「玫瑰塔罗」rosearcana
 - 从顾祁砚 1.0.93–1.0.96 搬来（她小红书看到的角色卡状态栏配色，说「好看死了」）。`src/theme-rosearcana.css`（main.tsx 在 ember 后 import），App.tsx builtInThemes 在焦糖暮色后，ChatThemeMode / personaAppearance 加 'rosearcana'，frostSource 加它（壁纸磨砂走 frost-canvas）。
 - 浅色：他=奶白卡+玫瑰粉边+顶部粉金 3px 彩条（画在 background 第一层，不用 overflow:hidden）；对白 #cc7488 + 粉荧光笔；「」心声=浅粉小框；她=浅薰衣草紫 #f4eefa→#e9def4，名字淡紫 #a585c2；名字衬线 + 金 ✦（气泡 .message-bubble-author、平铺 .message-author>span）；头像深可可底+粉环+金环。
