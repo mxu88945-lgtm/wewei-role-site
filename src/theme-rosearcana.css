@@ -1,0 +1,188 @@
+/*
+ * v380 玫瑰塔罗（rosearcana）：顾祁砚 1.0.93–1.0.96 那套搬过来（她在小红书看到的角色卡状态栏美化，说「好看死了」）。
+ * 奶白卡片 + 玫瑰粉描边 + 顶上一道粉→金细彩条；他的对白柔玫瑰字 + 粉色荧光笔，「直角引号」= 浅粉心声小框；
+ * 她的气泡浅薰衣草紫、名字淡紫（马卡龙色系）；名字前一颗金色 ✦；
+ * 头像：深可可圆底 + 白缝 + 玫瑰粉环 + 外圈细金环（她的：粉底 + 金环）。
+ * 浅色主题，覆盖主聊天 / 长剧情（同一个 .chat-page）、群聊、人格窗口（.chat-canvas）。
+ * 有壁纸时气泡磨砂：和焦糖暮色一样，模糊图放在 ::before 底层（frost-canvas），字不进模糊层。
+ */
+.phone-canvas.theme-rosearcana {
+  --theme-accent: #c8435c; --theme-accent-strong: #c8435c; --theme-accent-end: #d9546d;
+  --theme-accent-soft: #fbe6eb; --theme-accent-soft-strong: #f6d2da; --theme-accent-text: #b8344e;
+  --theme-accent-shadow: rgba(200,67,92,.16); --composer-dock-rgb: 251,244,245;
+  --ra-ink: #4a3a3f; --ra-dim: #8c6f78; --ra-rose: #e58ea0; --ra-rose-deep: #c8435c;
+  --ra-blush: #fbe6eb; --ra-gold: #c39a63; --ra-ivory: #fffdfb; --ra-cocoa: #2e2024;
+  --ra-lav-ink: #4e3d5c; --ra-lav-name: #a585c2;
+  --ra-serif: "Didot", "Bodoni 72", "Bodoni MT", Georgia, "Songti SC", serif;
+  color: var(--ra-ink);
+  background-color: #f7eef0;
+  background-image: radial-gradient(110% 55% at 100% 0%, rgba(238,155,171,.26) 0%, rgba(238,155,171,0) 55%), radial-gradient(90% 45% at 0% 100%, rgba(226,180,124,.16) 0%, rgba(226,180,124,0) 60%), linear-gradient(180deg, #fbf4f5 0%, #f5e8eb 100%);
+}
+
+/* 主题选择色块：奶白 + 粉金顶条 + 一抹薰衣草 */
+.theme-choice-grid button.rosearcana i { border: 1px solid #f1c3cd; background: linear-gradient(90deg,#d9546d,#ee9bab 55%,#e2b47c) top / 100% 18% no-repeat, linear-gradient(180deg,#fffdfb 0 62%,#e9def4 63%); }
+
+/* ---------- 聊天页底色 ---------- */
+.phone-canvas.theme-rosearcana.chat-canvas {
+  --composer-dock-rgb: 251,244,245;
+  background-color: #f7eef0;
+}
+.theme-rosearcana.chat-canvas > .wallpaper-layers { background-image: radial-gradient(110% 55% at 100% 0%, rgba(238,155,171,.26) 0%, rgba(238,155,171,0) 55%), radial-gradient(90% 45% at 0% 100%, rgba(226,180,124,.16) 0%, rgba(226,180,124,0) 60%), linear-gradient(180deg, #fbf4f5 0%, #f5e8eb 100%); }
+.theme-rosearcana.chat-canvas .chat-header::before { background: linear-gradient(to bottom, rgba(251,244,245,.94) 0, rgba(251,244,245,.78) calc(34px + env(safe-area-inset-top)), rgba(251,244,245,.3) calc(60px + env(safe-area-inset-top)), rgba(251,244,245,0) 100%); }
+.theme-rosearcana.chat-canvas .chat-identity strong { font-family: var(--ra-serif); color: #3a2a2f; letter-spacing: .08em; }
+.theme-rosearcana.chat-canvas .chat-identity small { color: #a8909a; }
+.theme-rosearcana.chat-canvas .chat-header > .icon-button { color: var(--ra-ink); background: rgba(255,253,251,.9); border-color: #f1d0d7; }
+
+/* ---------- 他的消息：奶白卡片 + 玫瑰粉描边 + 顶部粉金彩条 ---------- */
+.theme-rosearcana .message-content-bubble,
+.theme-rosearcana.phone-canvas .message-layout-bubble .message-content-rich,
+.theme-rosearcana .message-layout-flat .message-flat-body {
+  position: relative;
+  border: 1px solid #f1c3cd;
+  border-radius: 6px 16px 16px 16px;
+  color: var(--ra-ink);
+  background: var(--ra-ivory);
+  box-shadow: 0 10px 24px rgba(200,67,92,.10), 0 0 0 3px rgba(251,230,235,.6);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  line-height: 1.85;
+}
+/* 粉金彩条画在背景最上层（随圆角裁切，不用 overflow:hidden，免得裁到菜单） */
+.theme-rosearcana .message-row.assistant :is(.message-content-bubble, .message-flat-body),
+.theme-rosearcana.phone-canvas .message-row.assistant.message-layout-bubble .message-content-rich {
+  background: linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%) top / 100% 3px no-repeat, var(--ra-ivory);
+}
+.theme-rosearcana .message-layout-flat .message-flat-body { padding: 16px 13px 14px 14px; }
+.theme-rosearcana .message-layout-flat .message-flat-body > :first-child { margin-top: 0; }
+.theme-rosearcana .message-layout-flat .message-flat-body > :last-child { margin-bottom: 0; }
+
+/* 她的消息：浅薰衣草紫 + 深梅紫字 */
+.theme-rosearcana .message-row.user .message-content-bubble,
+.theme-rosearcana .message-row.user.message-layout-flat .message-flat-body,
+.theme-rosearcana.phone-canvas .message-row.user.message-layout-bubble .message-content-rich {
+  border: 1px solid rgba(150,118,184,.22);
+  border-radius: 16px 6px 16px 16px;
+  color: var(--ra-lav-ink);
+  background: linear-gradient(150deg, #f4eefa 0%, #e9def4 100%);
+  box-shadow: 0 8px 20px rgba(130,100,170,.12);
+}
+.theme-rosearcana .message-row.user.message-layout-flat .message-flat-body { width: fit-content; max-width: 92%; margin-left: auto; padding: 11px 15px; }
+
+.theme-rosearcana .message-narration { color: var(--ra-dim); }
+.theme-rosearcana .message-row.user .message-narration { color: #8a77a0; }
+.theme-rosearcana :is(.message-content-bubble, .message-flat-body, .message-content-rich) a { color: var(--ra-rose-deep); }
+.theme-rosearcana :is(.message-content-bubble, .message-flat-body, .message-content-rich) :is(strong, h1, h2, h3) { color: #3a2a2f; }
+
+/* “双引号”对白：柔玫瑰字 + 底部粉色荧光笔；她的换淡紫 */
+.theme-rosearcana :is(.message-quote, .message-safe-html .message-quote) {
+  display: inline; width: auto; margin: 0; padding: 0 2px;
+  border: 0; border-radius: 0; box-shadow: none;
+  color: #cc7488; font-weight: 500;
+  background: linear-gradient(transparent 64%, rgba(238,155,171,.26) 64%);
+  line-height: inherit; vertical-align: baseline;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.theme-rosearcana .message-row.user :is(.message-quote, .message-safe-html .message-quote) { color: #8a5fa8; background: linear-gradient(transparent 64%, rgba(196,170,226,.40) 64%); }
+/* 「直角引号」＝心声：浅粉小框、斜体 */
+.theme-rosearcana :is(.message-quote, .message-safe-html .message-quote)[data-quote="corner"] {
+  padding: .05em .45em; border: 1px solid #ecb2be; border-radius: 6px;
+  color: #8a4456; font-style: italic; font-weight: inherit; background: var(--ra-blush);
+}
+.theme-rosearcana .message-row.user :is(.message-quote, .message-safe-html .message-quote)[data-quote="corner"] { border-color: #d6c4ea; color: #6e5288; background: #f3ecfa; }
+
+/* 名字：衬线大写字距，他前面一颗金 ✦，她淡紫 */
+.theme-rosearcana.chat-canvas .message-bubble-author {
+  font-family: var(--ra-serif);
+  font-size: 12px; font-weight: 600;
+  letter-spacing: .14em;
+  color: #3a2a2f;
+}
+.theme-rosearcana.chat-canvas .message-row.assistant .message-bubble-author::before {
+  content: "✦"; margin-right: 6px; font-size: 10px; color: var(--ra-gold); vertical-align: 1px;
+}
+.theme-rosearcana.chat-canvas .message-row.user .message-bubble-author { color: var(--ra-lav-name); }
+
+/* 头像：深可可圆底 + 白缝 + 玫瑰粉环 + 外圈细金环 */
+.theme-rosearcana .message-avatar, .theme-rosearcana .chat-identity > img, .theme-rosearcana .chat-identity > span {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #fffdfb, 0 0 0 3.5px #e58ea0, 0 0 0 4.5px #fffdfb, 0 0 0 5.5px rgba(195,154,99,.85), 0 6px 14px rgba(200,67,92,.22);
+}
+.theme-rosearcana .message-avatar, .theme-rosearcana .chat-identity > span { color: #fbe6eb; background: radial-gradient(circle at 35% 30%, #4a3338 0%, var(--ra-cocoa) 70%); font-family: var(--ra-serif); }
+.theme-rosearcana .message-avatar img, .theme-rosearcana .chat-identity > img { border-radius: 50%; }
+.theme-rosearcana .message-row.user .message-avatar {
+  color: #fffdfb; background: radial-gradient(circle at 35% 30%, #f6c6d0 0%, #e58ea0 80%);
+  box-shadow: 0 0 0 2px #fffdfb, 0 0 0 3.5px rgba(195,154,99,.85), 0 6px 14px rgba(200,67,92,.18);
+}
+.theme-rosearcana .phone-chat .wx-line .message-avatar { border-radius: 50%; }
+
+/* 输入框：奶白 + 玫瑰粉边，玫瑰发送键 */
+.theme-rosearcana.chat-canvas .composer { border: 1px solid #f1c3cd; background: rgba(255,253,251,.94); box-shadow: 0 8px 22px rgba(200,67,92,.12); }
+.theme-rosearcana.chat-canvas .composer textarea { color: var(--ra-ink); }
+.theme-rosearcana.chat-canvas .composer textarea::placeholder { color: #c4abb2; }
+.theme-rosearcana.chat-canvas .composer-plus { color: #c0798a; background: #fbe6eb; }
+.theme-rosearcana .send-button { color: #fff; background: linear-gradient(150deg, #d9546d, #c13b55); box-shadow: 0 4px 12px rgba(200,67,92,.32); }
+.theme-rosearcana .send-button.stop { background: #8e2239; }
+.theme-rosearcana.chat-canvas .chat-jump-controls button { color: #c0798a; background: rgba(255,253,251,.94); box-shadow: 0 4px 14px rgba(200,67,92,.16); }
+
+/* ---------- 有壁纸时：气泡磨砂（模糊在 ::before 底层，彩条一起画在 ::before） ---------- */
+.theme-rosearcana.has-wallpaper :is(.message-content-bubble, .message-flat-body),
+.theme-rosearcana.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich {
+  isolation: isolate; background: transparent;
+}
+.theme-rosearcana.has-wallpaper :is(.message-content-bubble, .message-flat-body)::before,
+.theme-rosearcana.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%) top / 100% 3px no-repeat, rgba(255,253,251,.92);
+}
+.theme-rosearcana.has-wallpaper .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+.theme-rosearcana.has-wallpaper.phone-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+  background: linear-gradient(150deg, rgba(244,238,250,.92), rgba(233,222,244,.90));
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .theme-rosearcana.has-wallpaper :is(.message-content-bubble, .message-flat-body)::before,
+  .theme-rosearcana.has-wallpaper.phone-canvas .message-layout-bubble .message-content-rich::before {
+    background: linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%) top / 100% 3px no-repeat, rgba(255,253,251,.78);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15); backdrop-filter: blur(18px) saturate(1.15);
+  }
+  .theme-rosearcana.has-wallpaper .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+  .theme-rosearcana.has-wallpaper.phone-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+    background: linear-gradient(150deg, rgba(244,238,250,.80), rgba(233,222,244,.76));
+  }
+}
+.phone-canvas.theme-rosearcana.frost-canvas :is(.message-content-bubble, .message-flat-body)::before,
+.phone-canvas.theme-rosearcana.frost-canvas .message-layout-bubble .message-content-rich::before {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background:
+    linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%) top / 100% 3px no-repeat,
+    linear-gradient(rgba(255,253,251,.72), rgba(255,253,251,.72)),
+    var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat,
+    #fffdfb;
+}
+.phone-canvas.theme-rosearcana.frost-canvas .message-row.user :is(.message-content-bubble, .message-flat-body)::before,
+.phone-canvas.theme-rosearcana.frost-canvas .message-row.user.message-layout-bubble .message-content-rich::before {
+  background:
+    linear-gradient(150deg, rgba(244,238,250,.74), rgba(233,222,244,.70)),
+    var(--frost-img) var(--frost-x,0px) var(--frost-y,0px) / var(--frost-w,100vw) var(--frost-h,100vh) no-repeat,
+    #ede4f6;
+}
+.theme-rosearcana.has-wallpaper .message-bubble-author { text-shadow: 0 1px 2px rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.7); }
+
+/* ---------- 手机上铺宽（和 v379 其他主题一致） ---------- */
+.theme-rosearcana.chat-canvas .chat-page:not(.phone-chat) .message-list { padding-left: 8px; padding-right: 8px; }
+.theme-rosearcana .chat-page:not(.phone-chat) .message-row.user .message-content-bubble { max-width: 92%; }
+
+/* ---------- 其他页面：奶白 + 玫瑰粉 ---------- */
+.theme-rosearcana .page-header { background: rgba(251,244,245,.94); }
+.theme-rosearcana .page-header::before { background: #fbf4f5; }
+.theme-rosearcana .settings-group, .theme-rosearcana .appearance-card, .theme-rosearcana .theme-choice-card { border: 1px solid #f1d0d7; background: rgba(255,253,251,.94); box-shadow: 0 2px 8px rgba(200,67,92,.06); }
+.theme-rosearcana .theme-choice-grid button.active { border-color: #c8435c; }
+.theme-rosearcana .duplicate-theme-button { color: #b8344e; border-color: #ecb2be; }
+
+/* 平铺 / 长剧情的名字（.message-author > span）：同气泡模式的衬线 + ✦ */
+.theme-rosearcana.chat-canvas .message-author > span {
+  font-family: var(--ra-serif); font-size: 13px; font-weight: 600; letter-spacing: .14em; color: #3a2a2f;
+}
+.theme-rosearcana.chat-canvas .message-row.assistant .message-author > span::before {
+  content: "✦"; margin-right: 6px; font-size: 10px; color: var(--ra-gold); vertical-align: 1px;
+}
+.theme-rosearcana.chat-canvas .message-row.user .message-author > span { color: var(--ra-lav-name); }
+.theme-rosearcana .message-time { color: #b49aa2; }

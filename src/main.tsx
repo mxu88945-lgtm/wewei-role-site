@@ -24,6 +24,7 @@ import './theme-greynote.css'
 import './theme-frostnote.css'
 import './theme-warmtea.css'
 import './theme-ember.css'
+import './theme-rosearcana.css'
 import './theme-paper.css'
 import './theme-scrapbook.css'
 import './theme-archives.css'
@@ -32,7 +33,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-13-wide-text-v379'
+const SERVICE_WORKER_RELEASE = '2026-12-13-rosearcana-v380'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

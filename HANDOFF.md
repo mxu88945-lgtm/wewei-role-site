@@ -1,5 +1,10 @@
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
+## v380（2026-12-13）新主题「玫瑰塔罗」rosearcana
+- 从顾祁砚 1.0.93–1.0.96 搬来（她小红书看到的角色卡状态栏配色，说「好看死了」）。`src/theme-rosearcana.css`（main.tsx 在 ember 后 import），App.tsx builtInThemes 在焦糖暮色后，ChatThemeMode / personaAppearance 加 'rosearcana'，frostSource 加它（壁纸磨砂走 frost-canvas）。
+- 浅色：他=奶白卡+玫瑰粉边+顶部粉金 3px 彩条（画在 background 第一层，不用 overflow:hidden）；对白 #cc7488 + 粉荧光笔；「」心声=浅粉小框；她=浅薰衣草紫 #f4eefa→#e9def4，名字淡紫 #a585c2；名字衬线 + 金 ✦（气泡 .message-bubble-author、平铺 .message-author>span）；头像深可可底+粉环+金环。
+- 覆盖主聊天/长剧情（同 .chat-page）、群聊、人格窗口（.chat-canvas）。headless 390px 截过气泡/平铺。未真机。
+
 ## v375（2026-12-11）焦糖暮色磨砂真生效 + 铺宽
 - 真机：v374 气泡只是半透明，照片清清楚楚——backdrop-filter 在 .message-list 滚动层里取样不到壁纸（同 v369 frostnote）。
 - 改：App.tsx frostSource 对 ember 也开；frostBackdrop.ts FROST_TARGETS 加 ember 的 .message-flat-body/.message-content-bubble/.message-content-rich；theme-ember.css .frost-canvas 时 ::before 背景 = 咖啡纱 + var(--frost-img) 对齐。

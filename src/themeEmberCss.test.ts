@@ -8,7 +8,7 @@ describe('v374 焦糖暮色', () => {
   it('registered as a built-in theme and imported', () => {
     expect(app).toContain("{ id: 'ember', name: '焦糖暮色', mode: 'ember'")
     expect(readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')).toContain("import './theme-ember.css'")
-    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'frostnote', 'ember'].includes")
+    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'frostnote', 'ember'")
   })
   it('only darkens the chat canvas and never sets a light colour on the whole canvas', () => {
     expect(css).toContain('.phone-canvas.theme-ember.chat-canvas {')

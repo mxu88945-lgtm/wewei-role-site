@@ -165,7 +165,7 @@ type MemoryConfig = {
 type MemoryConfigMap = Record<string, MemoryConfig>
 type MemoryEntryMap = Record<string, MemoryEntry[]>
 type UserIdentity = { id: string; name: string; description: string; avatar?: string }
-type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote' | 'frostnote' | 'ember'
+type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote' | 'frostnote' | 'ember' | 'rosearcana'
 type ChatThemePreset = { id: string; name: string; mode: ChatThemeMode; baseColor: string; textColor: string; narrationColor: string; quoteColor: string; frost: number; custom?: boolean }
 
 const demoCharacter: Character = {
@@ -295,6 +295,7 @@ const builtInThemes: ChatThemePreset[] = [
   { id: 'frostnote', name: '磨砂信笺', mode: 'frostnote', baseColor: '#eeefef', textColor: '#33312f', narrationColor: '#6f6c69', quoteColor: '#3a6482', frost: .5 },
   { id: 'warmtea', name: '暖茶笺', mode: 'warmtea', baseColor: '#fbf4ea', textColor: '#4a3426', narrationColor: '#8c6f5a', quoteColor: '#9a4f2e', frost: .5 },
   { id: 'ember', name: '焦糖暮色', mode: 'ember', baseColor: '#3a2c20', textColor: '#f3e7d8', narrationColor: '#c9b39a', quoteColor: '#fbe3c8', frost: .5 },
+  { id: 'rosearcana', name: '玫瑰塔罗', mode: 'rosearcana', baseColor: '#fffdfb', textColor: '#4a3a3f', narrationColor: '#8c6f78', quoteColor: '#cc7488', frost: .5 },
 ]
 
 const migrateMemoryConfigs = (configs: MemoryConfigMap) => Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, {
@@ -4842,7 +4843,7 @@ function App() {
     </div>
   }
 
-  const frostSource = useMemo<FrostSource | null>(() => (displayAppearance.theme.mode === 'frostnote' || displayAppearance.theme.mode === 'ember') && (page === 'chat' || page === 'persona-window') && currentWallpaperImage
+  const frostSource = useMemo<FrostSource | null>(() => (displayAppearance.theme.mode === 'frostnote' || displayAppearance.theme.mode === 'ember' || displayAppearance.theme.mode === 'rosearcana') && (page === 'chat' || page === 'persona-window') && currentWallpaperImage
     ? { image: currentWallpaperImage, imageOpacity: displayWallpaper.imageOpacity, baseColor: displayWallpaper.enabled ? displayWallpaper.color : displayAppearance.baseColor, veilColor: displayWallpaper.color, veilOpacity: displayWallpaper.colorOpacity }
     : null, [displayAppearance.theme.mode, page, currentWallpaperImage, displayWallpaper.imageOpacity, displayWallpaper.enabled, displayWallpaper.color, displayWallpaper.colorOpacity, displayAppearance.baseColor])
   // v369：磨砂信笺的信纸 / 输入框用壁纸的预模糊副本当自己的背景，不靠 iPhone 上没生效的 backdrop-filter。
@@ -5353,7 +5354,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v379 · 2026.12.13 手机上各主题正文铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v380 · 2026.12.13 手机上各主题正文铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
