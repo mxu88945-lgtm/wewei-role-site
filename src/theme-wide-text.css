@@ -1,0 +1,30 @@
+/* v379：手机上所有主题的正文铺宽——正文离屏幕边约 20px，不再被层层内边距挤成窄条。
+   只改主聊天（人格窗口共用这套 class 也一起受益），小手机不动。放在所有主题 CSS 之后。 */
+@media (max-width: 480px) {
+  .chat-page:not(.phone-chat) .message-list { padding-left: 12px; padding-right: 12px; }
+  /* 气泡列原来最多 78vw，加上头像就只剩一条窄缝；AI 气泡放到占满头像右侧 */
+  .chat-page:not(.phone-chat) .message-row.assistant .message-bubble-column { max-width: 100%; flex: 1 1 auto; }
+
+  /* 气泡模式（雾紫/珍珠/鼠尾草/草莓/蓝莓/液态/暖茶/焦糖）：气泡内边距收一点 */
+  .chat-page:not(.phone-chat) .message-row.assistant .message-content-bubble { padding-left: 13px; padding-right: 13px; }
+
+  /* 暖茶平铺：卡片内边距 18 → 13 */
+  .theme-warmtea .chat-page:not(.phone-chat) .message-layout-flat .message-flat-body { padding-left: 13px; padding-right: 13px; }
+
+  /* 秋日批注 */
+  .theme-academy .chat-page:not(.phone-chat) .archive-academy, .chat-page:not(.phone-chat) .archive-academy { padding-left: 13px; padding-right: 13px; }
+  .chat-page:not(.phone-chat) .archive-academy .archive-heading { margin-left: -13px; margin-right: -13px; width: calc(100% + 26px); }
+
+  /* 白笺通讯 */
+  .chat-page:not(.phone-chat) .archive-row.archive-mobile { padding-left: 14px !important; padding-right: 14px !important; }
+
+  /* 布丁信纸 */
+  .theme-pudding .chat-page:not(.phone-chat) .archive-pudding .pudding-letter { padding-left: 14px; padding-right: 14px; }
+
+  /* 雾蓝纸笺 */
+  .theme-paper .chat-page:not(.phone-chat) .message-row { padding-left: 8px; padding-right: 8px; }
+  .theme-paper .chat-page:not(.phone-chat) .message-row .message-content-bubble { padding-left: 12px; padding-right: 12px; }
+
+  /* 雾白来信 */
+  .theme-mistnote .chat-page:not(.phone-chat) .archive-mistnote .archive-body { padding-left: 14px; padding-right: 14px; }
+}

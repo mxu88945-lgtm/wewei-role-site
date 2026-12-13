@@ -27,11 +27,12 @@ import './theme-ember.css'
 import './theme-paper.css'
 import './theme-scrapbook.css'
 import './theme-archives.css'
+import './theme-wide-text.css'
 import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-13-reply-helper-card-v378'
+const SERVICE_WORKER_RELEASE = '2026-12-13-wide-text-v379'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
