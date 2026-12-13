@@ -197,3 +197,21 @@ button.copilot-live { border: 0; border-radius: 999px; padding: 6px 9px; backgro
    也关掉被盖住的吸顶标题栏的 22px 毛玻璃 */
 .workshop-page.copilot-full-open .workshop-stack > :not(.workshop-copilot) { display: none; }
 .workshop-page.copilot-full-open > .page-header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* v383 助手记得的你（跨卡长期记忆） */
+.copilot-profile small { display: block; margin: 7px 0 6px; color: #8a8090; font-size: 10px; line-height: 1.55; }
+.copilot-profile textarea { box-sizing: border-box; width: 100%; min-height: 96px; padding: 8px 10px; border: 1px solid rgba(105,85,116,.14); border-radius: 10px; background: rgba(255,255,255,.75); color: #4f4655; font: inherit; font-size: 12px; line-height: 1.6; resize: vertical; }
+.copilot-profile-actions { display: flex; gap: 8px; margin-top: 8px; }
+.copilot-profile-actions button { padding: 5px 11px; border: 1px solid rgba(105,85,116,.16); border-radius: 999px; background: rgba(255,255,255,.8); color: #6a5a75; font-size: 11px; }
+.copilot-profile-actions button:disabled { opacity: .45; }
+/* v383 参考卡 */
+.copilot-ref-picker { margin: 0 17px 10px; padding: 10px 12px; border: 1px solid rgba(105,85,116,.12); border-radius: 12px; background: rgba(255,255,255,.7); }
+.copilot-ref-picker small { display: block; margin-bottom: 7px; color: #8a8090; font-size: 10px; line-height: 1.55; }
+.copilot-ref-picker input { box-sizing: border-box; width: 100%; margin-bottom: 7px; padding: 6px 10px; border: 1px solid rgba(105,85,116,.14); border-radius: 999px; background: #fff; font-size: 12px; }
+.copilot-ref-list { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.copilot-ref-list p { margin: 4px 0; color: #8a8090; font-size: 11px; }
+.copilot-ref-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 10px; border: 1px solid rgba(105,85,116,.1); border-radius: 10px; background: rgba(255,255,255,.85); text-align: left; }
+.copilot-ref-list button b { color: #5d4f68; font-size: 12px; font-weight: 600; }
+.copilot-ref-list button span { color: #9a90a0; font-size: 10px; }
+.copilot-ref-list button.picked { border-color: rgba(141,122,166,.55); background: rgba(141,122,166,.1); }
+.copilot-ref-list button:disabled { opacity: .45; }
+.copilot-toolbar button.active { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -185,11 +185,15 @@ export function isWorkshopDraftBlank(draft: CharacterWorkshopDraft) {
   return !draft.name.trim() && !draft.description.trim() && !draft.greeting.trim() && !draft.personality.trim()
 }
 
-export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, pendingPatch, autoApply = false, autoStep = 0 }: {
+export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, pendingPatch, autoApply = false, autoStep = 0 }: {
   draft: CharacterWorkshopDraft
   request: string
   messages: WorkshopCopilotMessage[]
   memory?: string
+  /** v383：跨卡长期记忆——换卡、清空会话都保留，记的是她这个人和以前一起做过的卡。 */
+  profile?: string
+  /** v383：参考卡（只读）——捏副卡/NPC 卡时延续它们的世界观。由 buildWorkshopReferenceCards 生成。 */
+  references?: string
   pendingPatch?: WorkshopCopilotPatch | null
   /** v363：用户打开了“直接改”——patch 会立刻写入草稿，不再等确认 */
   autoApply?: boolean
@@ -259,9 +263,23 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
 }
 fields、worldbook、regexScripts、openingTemplate 中不需要的部分直接省略。
 
-长期记忆摘要：
-${memory?.trim() || '暂无'}
+你对这位用户的长期记忆（跨卡保留，记的是她的偏好和你们以前一起做过的卡；自然地用上，别复述）：
+${profile?.trim() || '暂无'}
 
+本张卡的会话记忆摘要：
+${memory?.trim() || '暂无'}
+${references?.trim() ? `
+参考卡（只读资料，绝不改动它们；patch 只写当前草稿）：
+用户选了下面的卡作为世界观来源。她要你捏其中某个 NPC 的副卡、或同一世界里的新角色时：
+- 世界观、时代、地名、组织、术语、规则、人物关系、已发生的事件，一律以参考卡为准，不能自相矛盾、不能另起炉灶；
+- 这个 NPC 在参考卡里已有的外貌、身份、性格、口癖、和主角的关系，原样继承，只在空白处合理补全；
+- 当前草稿是这个 NPC 自己的卡：以 NPC 为 {{char}}，参考卡的主角变成他世界里的人；
+- 副卡要能独立游玩：把会用到的背景设定改写成副卡自己的世界书条目（以 NPC 视角整理，不必整本照搬）；
+- 美化风格默认和参考卡同一套（状态栏/气泡配色可参考它的正则），除非用户另有要求；
+- 参考卡里没写清、又会影响剧情的关键点，先问她再定。
+
+${references.trim()}
+` : ''}
 最近对话：
 ${recent}
 
@@ -730,4 +748,69 @@ export function sampleReplyFromMesExample(mesExample: string) {
   const text = mesExample.replace(/<START>/gi, '\n')
   const match = text.match(/(?:^|\n)\s*\{\{char\}\}\s*[:：]\s*([\s\S]*?)(?=\n\s*\{\{(?:user|char)\}\}\s*[:：]|$)/i)
   return match?.[1]?.trim() || ''
+}
+
+/** v383：把一段工坊会话提炼进「助手记得的你」（跨卡长期记忆）。只输出更新后的整份记忆。 */
+export function buildWorkshopCopilotProfilePrompt({ previousProfile = '', sessionMemory = '', messages = [], draftName = '' }: { previousProfile?: string; sessionMemory?: string; messages?: WorkshopCopilotMessage[]; draftName?: string }) {
+  const recent = messages.slice(-24).map((message) => `${message.role === 'user' ? '用户' : '助手'}：${message.content.slice(0, 1200)}`).join('\n')
+  return `你是惟境 AI 角色卡工坊助手，在维护你对这位用户的长期记忆。这份记忆跨卡保留：她下次开新卡、清空会话后，你还会读到它。
+
+请在旧记忆的基础上，合并这次会话里新的、以后还用得上的信息，输出更新后的整份记忆：
+- 她的审美与口味（配色、气泡/状态栏/正则风格、字体、文风、喜欢和讨厌的写法、雷点）
+- 她的做卡习惯与要求（喜欢先问还是直接做、长度、格式、常用设定）
+- 一起做过的卡：每张一行「卡名：一句话设定 + 最后定下的风格」，同名卡更新那一行
+- 她明确说过要记住的事
+不要记：一次性的临时指令、已经解决的报错细节、整段角色设定原文。旧记忆里仍然成立的保留，被推翻的改掉。
+用简短中文条目，总长不超过 1500 字。只输出记忆正文，不要解释、不要 Markdown 代码块。没有值得新增的就原样输出旧记忆。
+
+旧记忆：
+${previousProfile.trim() || '暂无'}
+
+这次的卡：${draftName.trim() || '未命名'}
+
+本次会话已压缩的记忆：
+${sessionMemory.trim() || '暂无'}
+
+本次最近对话：
+${recent || '暂无'}`
+}
+
+/** v383：把角色库里选中的卡整理成只读参考资料，给工坊助手捏副卡/同世界 NPC 卡用。 */
+export function buildWorkshopReferenceCards(cards: Character[], budget = 40000): string {
+  if (!cards.length) return ''
+  const per = Math.max(6000, Math.floor(budget / cards.length))
+  const clip = (value: string | undefined, max: number) => {
+    const text = (value || '').trim()
+    return text.length > max ? `${text.slice(0, max)}……（后略）` : text
+  }
+  return cards.map((card, index) => {
+    const parts: string[] = []
+    const head = [`【参考卡 ${index + 1}：${card.name || '未命名'}】`]
+    if (card.libraryGroup) head.push(`所属故事：${card.libraryGroup}${card.libraryRole ? `（${card.libraryRole}）` : ''}`)
+    if (card.tagline) head.push(`简介：${clip(card.tagline, 300)}`)
+    parts.push(head.join('\n'))
+    const field = (label: string, value: string | undefined, max: number) => { const text = clip(value, max); if (text) parts.push(`${label}：\n${text}`) }
+    field('人物档案', card.description, Math.floor(per * .3))
+    field('性格', card.personality, Math.floor(per * .08))
+    field('场景', card.scenario, Math.floor(per * .08))
+    field('开场白', card.greeting, Math.floor(per * .08))
+    field('作者说明', card.creatorNotes, Math.floor(per * .05))
+    field('系统提示词', card.systemPrompt, Math.floor(per * .06))
+    const entries = (card.characterBook?.entries || []).filter((entry) => entry.enabled !== false && entry.content?.trim())
+    if (entries.length) {
+      let room = Math.floor(per * .35)
+      const lines: string[] = []
+      for (const entry of entries) {
+        const title = entry.comment?.trim() || entry.keys?.slice(0, 3).join('/') || `条目${entry.id}`
+        const line = `- 「${title}」${entry.keys?.length ? `（触发词：${entry.keys.slice(0, 6).join('、')}）` : ''}：${entry.content.trim()}`
+        if (line.length > room) { if (room > 120) lines.push(`- 「${title}」：${clip(entry.content, room - 40)}`); break }
+        lines.push(line); room -= line.length
+      }
+      const rest = entries.slice(lines.length).map((entry) => entry.comment?.trim() || entry.keys?.[0] || '').filter(Boolean)
+      parts.push(`世界书（共 ${entries.length} 条${rest.length ? `；篇幅所限，后面这些只列标题：${rest.slice(0, 40).join('、')}` : ''}）：\n${lines.join('\n')}`)
+    }
+    const regex = (card.regexScripts || []).filter((script) => !script.disabled).map((script) => script.scriptName).filter(Boolean)
+    if (regex.length) parts.push(`美化正则（名称）：${regex.slice(0, 20).join('、')}`)
+    return parts.join('\n\n')
+  }).join('\n\n────────\n\n')
 }
