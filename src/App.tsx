@@ -1114,13 +1114,15 @@ function App() {
   const allThemes = [...builtInThemes, ...customThemes]
   const currentThemeSnapshot = () => ({ mode: chatTheme, baseColor: chatBaseColor, textColor: chatTextColor, narrationColor: chatNarrationColor, quoteColor: chatQuoteColor, frost: chatBackgroundFrost })
   const applyThemePreset = (preset: ChatThemePreset, bind = true) => {
-    if (!themeBoundRef.current) unboundThemeRef.current = currentThemeSnapshot()
+    if (!themeBoundRef.current && !(bind && scopedConversation)) unboundThemeRef.current = currentThemeSnapshot()
     themeBoundRef.current = true
     setChatTheme(preset.mode); setChatBaseColor(preset.baseColor); setChatTextColor(preset.textColor)
     setChatNarrationColor(preset.narrationColor); setChatQuoteColor(preset.quoteColor)
     setChatBackgroundFrost(preset.frost)
-    if (bind) {
-      // Choosing a theme in the library is also the user's new default: home, settings
+    // v382：在某段聊天（长剧情/群聊）里选主题只绑给这段聊天，不再顺手改首页的大主题；
+    // 只有从首页/全局「外观」选的才是惟境默认主题。她说在长剧情里换了玫瑰塔罗，回首页也跟着变了。
+    if (bind && !scopedConversation) {
+      // Choosing a theme in the global library is the user's new default: home, settings
       // and chats without their own theme keep it instead of snapping back to 默认.
       const nextDefault = { mode: preset.mode, baseColor: preset.baseColor, textColor: preset.textColor, narrationColor: preset.narrationColor, quoteColor: preset.quoteColor, frost: preset.frost }
       unboundThemeRef.current = nextDefault
@@ -5354,7 +5356,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v381 · 2026.12.13 手机上各主题正文铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v382 · 2026.12.13 手机上各主题正文铺宽</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

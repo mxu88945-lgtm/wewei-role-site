@@ -33,7 +33,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-13-rosearcana-icons-v381'
+const SERVICE_WORKER_RELEASE = '2026-12-13-home-theme-fixed-v382'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

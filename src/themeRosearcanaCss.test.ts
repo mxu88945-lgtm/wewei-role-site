@@ -20,3 +20,9 @@ describe('v380 玫瑰塔罗', () => {
     expect(css).toContain('.phone-canvas.theme-rosearcana.frost-canvas :is(.message-content-bubble, .message-flat-body)::before')
   })
 })
+
+describe('v382 聊天里选主题不改首页大主题', () => {
+  it('only sets the default theme when not inside a chat', () => {
+    expect(app).toContain('if (bind && !scopedConversation) {')
+  })
+})
