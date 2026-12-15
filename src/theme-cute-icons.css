@@ -107,3 +107,21 @@
 .theme-warmtea [data-home-icon="phone"] { --home-sticker: '📱'; }
 .theme-warmtea [data-home-icon="import"] { --home-sticker: '💌'; }
 .theme-warmtea [data-home-icon="settings"] { --home-sticker: '🍯'; }
+
+/* v386：主页在「角色库」后面多了「AI 工坊助手」——按位置配图的三套可爱主题，后面的「群聊共演」「小手机」
+   各往后挪了一格，这里按图标含义把它们原来的贴纸钉回去（外观不变），新入口给自己的贴纸。 */
+.theme-pudding .home-entrances > button .home-icon[data-home-icon="group"]::before { content: '📱'; }
+.theme-pudding .home-entrances > button .home-icon[data-home-icon="phone"]::before { content: '🍪'; }
+.theme-pudding .home-entrances > button .home-icon[data-home-icon="workshop"]::before { content: '✨'; font-size: 32px; }
+.theme-strawberry .home-entrances > button .home-icon[data-home-icon="group"]::before { content: '📱'; }
+.theme-strawberry .home-entrances > button .home-icon[data-home-icon="phone"]::before { content: '🌸'; }
+.theme-strawberry .home-entrances > button .home-icon[data-home-icon="workshop"]::before { content: '🪄'; font-size: 32px; }
+.theme-blueberry .home-entrances > button .home-icon[data-home-icon="group"]::before { content: '📱'; }
+.theme-blueberry .home-entrances > button .home-icon[data-home-icon="phone"]::before { content: '☁️'; }
+.theme-blueberry .home-entrances > button .home-icon[data-home-icon="workshop"]::before { content: '✨'; font-size: 32px; }
+.theme-paper [data-home-icon="workshop"] { --home-sticker: '✒️'; }
+.theme-scrapbook [data-home-icon="workshop"] { --home-sticker: '✂️'; }
+.theme-academy [data-home-icon="workshop"] { --home-sticker: '🔮'; }
+.theme-vinyl [data-home-icon="workshop"] { --home-sticker: '🎚️'; }
+.theme-mobile [data-home-icon="workshop"] { --home-sticker: '🪄'; }
+.theme-warmtea [data-home-icon="workshop"] { --home-sticker: '🫖'; }

@@ -1,5 +1,6 @@
 import { normalizeStoredCharacter, type Character, type CharacterBook, type RegexScript, type WorldBookEntry } from './characterCard'
 import { normalizeRegexPlacement, normalizeRegexScript } from './regexPolicy'
+import { ABSOLUTE_DATE_INSTRUCTION, tlAbsDate, tlHistoryDayMarkers, tlStripDayMarker } from './timeLabels'
 import { applyOpeningTemplatePatch, normalizeOpeningTemplate, parseOpeningTemplatePatch, type OpeningTemplate, type OpeningTemplatePatch } from './openingTemplates'
 
 export type CharacterWorkshopBrief = {
@@ -38,6 +39,14 @@ export type WorkshopCopilotMessage = {
   role: 'user' | 'assistant'
   content: string
   images?: Array<{ id: string; name: string; dataUrl: string }>
+  /** v386：发送时间（毫秒）。每天她的第一句在请求里标〔12月15日 周二 19:09〕，记忆提炼分得清哪天做了什么。旧消息没有。 */
+  createdAt?: number
+}
+
+/** v386：一串助手对话 → 「用户：…」行；每天她的第一句前面标〔日期 时间〕（同人格窗口 v370）。 */
+export function workshopTranscriptLines(messages: WorkshopCopilotMessage[], render: (message: WorkshopCopilotMessage) => string) {
+  const markers = tlHistoryDayMarkers(messages)
+  return messages.map((message) => `${markers.get(message) || ''}${render(message)}`)
 }
 
 export type WorkshopCopilotPatch = {
@@ -187,7 +196,9 @@ export function isWorkshopDraftBlank(draft: CharacterWorkshopDraft) {
   return !draft.name.trim() && !draft.description.trim() && !draft.greeting.trim() && !draft.personality.trim()
 }
 
-export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, library, pendingPatch, autoApply = false, autoStep = 0 }: {
+export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, library, pendingPatch, autoApply = false, autoStep = 0, now }: {
+  /** v386：此刻时间（给了才写「此刻」一行，记忆里的今天/昨天按它算） */
+  now?: number
   draft: CharacterWorkshopDraft
   request: string
   messages: WorkshopCopilotMessage[]
@@ -205,7 +216,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   autoStep?: number
 }) {
   const blank = isWorkshopDraftBlank(draft)
-  const recent = messages.slice(-10).map(({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? `\n[本轮附有 ${images.length} 张截图；视觉细节以助手随后写出的文字结论为准]` : ''}`).join('\n') || '暂无'
+  const recent = workshopTranscriptLines(messages.slice(-10), ({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? `\n[本轮附有 ${images.length} 张截图；视觉细节以助手随后写出的文字结论为准]` : ''}`).join('\n') || '暂无'
   return `你是“惟境 AI 角色卡工坊助手”，是用户长期合作的角色卡搭档。你可以和她自由聊天、讨论设定、给出自己的判断和建议，也可以用下面的“工具”（patch）亲手把整张 Character Card V3 做出来或改好。你不是只会套模板的生成器：每张卡按这个角色和用户的意思来设计。
 
 你的工具（都写在 patch 里，一次可以用多个）：
@@ -278,7 +289,8 @@ ${library?.trim() ? `
 角色库目录：
 ${library.trim()}
 ` : ''}
-你对这位用户的长期记忆（跨卡保留，记的是她的偏好和你们以前一起做过的卡；自然地用上，别复述）：
+${now ? `此刻：${tlAbsDate(now, { time: true, now })}。对话里〔日期〕是应用加的时间标记，回复里不要写。
+` : ''}你对这位用户的长期记忆（你的记忆库里按这轮话题挑出的几条，📌 是她置顶的；方括号是那件事的日期和距今几天，〈〉是这条说的卡。跨卡保留，记的是她的偏好、每张一起做过的卡的底稿、哪天一起做了什么；自然地用上、别复述；她只说「那张卡」「给 XX 再配个 NPC」时，先按这些记忆认出是哪张、延续当时定下的东西，别让她重讲；要说起以前的事就按日期说「上周二我们做过…」，别把不是今天的事说成今天）：
 ${profile?.trim() || '暂无'}
 
 本张卡的会话记忆摘要：
@@ -309,7 +321,7 @@ ${request.trim()}`
 }
 
 export function buildWorkshopCopilotCompressionPrompt(messages: WorkshopCopilotMessage[], previousMemory = '') {
-  return `请把这段“AI 角色卡工坊助手”对话压缩成可供后续继续工作的长期记忆。保留：用户审美偏好、已经确认的角色设定、正则/UI 约定、截图中已经由助手明确识别的视觉问题、仍未解决的问题、明确禁区。删除寒暄、重复过程、原始图片和已被推翻的方案；截图没有被文字确认的细节不得猜测。不要替用户补充未确认事实。只输出中文摘要，不要标题和解释。\n\n已有长期记忆：\n${previousMemory || '暂无'}\n\n待压缩对话：\n${messages.map(({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? ` [附过 ${images.length} 张截图]` : ''}`).join('\n')}`
+  return `请把这段“AI 角色卡工坊助手”对话压缩成可供后续继续工作的长期记忆。保留：用户审美偏好、已经确认的角色设定、正则/UI 约定、截图中已经由助手明确识别的视觉问题、仍未解决的问题、明确禁区。删除寒暄、重复过程、原始图片和已被推翻的方案；截图没有被文字确认的细节不得猜测。不要替用户补充未确认事实。只输出中文摘要，不要标题和解释。\n\n已有长期记忆：\n${previousMemory || '暂无'}\n\n${ABSOLUTE_DATE_INSTRUCTION}\n\n待压缩对话：\n${workshopTranscriptLines(messages, ({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? ` [附过 ${images.length} 张截图]` : ''}`).join('\n')}`
 }
 
 function parseCopilotFields(value: unknown): WorkshopCopilotPatch['fields'] {
@@ -370,7 +382,7 @@ export function parseWorkshopCopilotResponse(raw: string): WorkshopCopilotRespon
   try { value = JSON.parse(cleaned.slice(start, end + 1)) } catch { throw new Error('工坊助手返回的改动不完整，请重试。') }
   if (!value || typeof value !== 'object') throw new Error('工坊助手返回格式无效。')
   const source = value as Record<string, unknown>
-  const reply = text(source.reply) || '我已经整理好这次建议。'
+  const reply = tlStripDayMarker(text(source.reply)) || '我已经整理好这次建议。'
   const next = text(source.next)
   const readCards = texts(source.readCards).map((item) => item.trim()).filter(Boolean).slice(0, 3)
   const extra = readCards.length ? { readCards } : {}
@@ -789,6 +801,45 @@ ${previousProfile.trim() || '暂无'}
 ${sessionMemory.trim() || '暂无'}
 
 本次最近对话：
+${recent || '暂无'}`
+}
+
+/** v386：把一段工坊会话提炼进助手的记忆库（一条条记忆）。只输出 add / update / remove 的 JSON。 */
+export function buildWorkshopCopilotMemoryDistillPrompt({ existing = '', sessionMemory = '', messages = [], draftName = '', referenceNames = [], now = Date.now() }: { existing?: string; sessionMemory?: string; messages?: WorkshopCopilotMessage[]; draftName?: string; referenceNames?: string[]; now?: number }) {
+  const recent = workshopTranscriptLines(messages.slice(-30), (message) => `${message.role === 'user' ? '用户' : '助手'}：${message.content.slice(0, 1200)}`).join('\n')
+  return `你是惟境 AI 角色卡工坊助手，在维护你自己的「记忆库」：关于这位用户和你们一起做过的卡的一条条长期记忆，跨卡保留。她最怕的是：突然想改某张卡、或者给某张卡再配个 NPC 时，又得把设定从头讲一遍。所以要把每张卡的工作底稿和「哪天做了什么」记清楚，下次她只说「给傅宴寒再配一个 NPC」「那张卡开场白再改改」你就接得上。
+
+此刻：${tlAbsDate(now, { time: true, now })}
+${ABSOLUTE_DATE_INSTRUCTION}
+
+从这次会话里找出以后还用得上的信息，和现有记忆对照后输出改动。分类：
+- 卡片档案（最重要）：这次动过的每张卡各一条，cards 填卡名。写清：卡名、属于哪个故事/分组、和她的关系定位；定下的世界观设定要点（地名、组织、时代、规则，不抄原文）；状态栏/开场美化/气泡/正则的最终选择；她明确否掉、不要的东西；已经给它配好的 NPC/副卡和彼此关系；还没做完的（TODO）。这张卡已有档案就用 update（带原 id）把新决定合进去，保留仍成立的旧内容，被推翻的改掉。
+- 经过：哪天一起做了什么，一件事一条，必须带 date（YYYY-MM-DD，按〔日期〕标记算），text 以日期开头，例「12月15日 一起给傅宴寒捏了配套 NPC 导演卡，定了云京浮局世界观、状态栏不要」。只记有结果的事（做了/改了/定了/否了），不记寒暄。
+- 卡片关系：哪张是哪张的副卡/同世界 NPC、主卡是谁（cards 填涉及的卡名）。
+- 偏好：她的审美与口味（配色、气泡/状态栏/正则风格、字体、文风、喜欢的写法）。
+- 做卡习惯：喜欢先问还是直接做、长度、格式、常用流程。
+- 世界观：跨卡反复用的世界设定（只属于某一张卡的写进那张的卡片档案）。
+- 禁区：她的雷点、明确不要的东西。
+- 其他：她明确说过要记住的事。
+规则：
+- 每条自成一体（不看上下文也读得懂），卡片档案不超过 400 字，其余不超过 120 字。
+- 「今天/昨天/刚才」一律换成绝对日期；看不出哪天就不写日期，别猜。
+- 已有记忆仍然成立的不要重复新增；内容变了用 update；被推翻的放进 remove。标📌的是她置顶的，只能 update 不能 remove。
+- 不要记：一次性的临时指令、已经解决的报错细节、整段角色设定原文、截图里没被文字确认的细节。
+
+只输出一个 JSON 对象，不要 Markdown：
+{"add":[{"kind":"卡片档案|经过|卡片关系|偏好|做卡习惯|世界观|禁区|其他","text":"…","date":"YYYY-MM-DD 或空","cards":["卡名"]}],"update":[{"id":"原 id","kind":"…","text":"…","date":"…","cards":["…"]}],"remove":["id"]}
+没有值得改的就输出 {"add":[],"update":[],"remove":[]}。
+
+现有记忆（id｜分类｜日期｜卡｜内容）：
+${existing.trim() || '暂无'}
+
+这次草稿里的卡：${draftName.trim() || '未命名/还没有草稿'}${referenceNames.length ? `\n这次读过的参考卡：${referenceNames.join('、')}` : ''}
+
+本次会话已压缩的记忆：
+${sessionMemory.trim() || '暂无'}
+
+本次最近对话（〔〕里是那天的日期时间）：
 ${recent || '暂无'}`
 }
 
