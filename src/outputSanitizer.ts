@@ -280,8 +280,22 @@ export function moveStatusBlockToEnd(value: string, tag: string) {
  * 只看规则文字，不看模型这一轮写在哪，避免模型乱放导致历史消息忽上忽下。
  */
 const STATUS_AT_START = /(?:最开头|正文开头|消息开头|回复开头|开头位置|开头输出|开篇|最前面|正文前|叙事前|正文之前|叙事之前|首行|顶部)/
+const STATUS_AT_END = /(?:末尾|结尾|最后|尾部|最末|收尾|文末|之后)/
+const STATUS_WORD = /(?:状态|status)/i
+const SCENE_WORD = /(?:场景|scene|时间栏|地点栏)/i
+/**
+ * v393：按分句看——“开头输出场景栏，内心状态栏放末尾”这种写法以前因为出现了“开头”被误判成状态栏放开头。
+ * 先看提到状态栏的分句：写了末尾就放末尾，写了开头才放开头；都没写时，忽略讲场景栏的分句再按旧规则判断。
+ */
 export function statusPlacementFromRules(...sources: string[]): 'start' | 'end' {
-  return sources.some((source) => STATUS_AT_START.test(source || '')) ? 'start' : 'end'
+  const clauses = sources.flatMap((source) => (source || '').split(/[。；;！!\n，,]/)).map((clause) => clause.trim()).filter(Boolean)
+  const statusClauses = clauses.filter((clause) => STATUS_WORD.test(clause) && !SCENE_WORD.test(clause))
+  const NEG = /(?:严禁|不得|不要|禁止|不能|不许|别)/
+  const wantsEnd = statusClauses.some((clause) => (STATUS_AT_END.test(clause) && !NEG.test(clause)) || (STATUS_AT_START.test(clause) && NEG.test(clause)))
+  const wantsStart = statusClauses.some((clause) => (STATUS_AT_START.test(clause) && !NEG.test(clause)) || (STATUS_AT_END.test(clause) && NEG.test(clause)))
+  if (wantsEnd && !wantsStart) return 'end'
+  if (wantsStart && !wantsEnd) return 'start'
+  return clauses.some((clause) => !SCENE_WORD.test(clause) && STATUS_AT_START.test(clause)) ? 'start' : 'end'
 }
 
 export function placeStatusBlock(value: string, tag: string, placement: 'start' | 'end') {
