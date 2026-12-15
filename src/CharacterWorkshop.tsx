@@ -3,7 +3,7 @@ import { ChatApiError, completeChat, type ChatApiContentPart } from './chatApi'
 import type { ApiChannel } from './apiChannels'
 import { createCharacterCardPng, importCharacterCard, type Character, type RegexScript } from './characterCard'
 import {
-  applyWorkshopCopilotPatch, buildCharacterWorkshopPrompt, buildWorkshopCopilotCompressionPrompt, buildWorkshopCopilotProfilePrompt, buildWorkshopReferenceCards,
+  applyWorkshopCopilotPatch, buildCharacterWorkshopPrompt, buildWorkshopLibraryCatalog, searchWorkshopLibrary, buildWorkshopCopilotCompressionPrompt, buildWorkshopCopilotProfilePrompt, buildWorkshopReferenceCards,
   buildWorkshopCopilotPrompt, characterFromWorkshopDraft, createEmptyCharacterWorkshopDraft,
   describeWorkshopCopilotPatch, normalizeWorkshopRegexScript, workshopDraftFromCharacter, buildCardEnhancePrompt, parseCardEnhanceResponse, applyCardEnhancement, enhancedCopyFromDraft, updatedCharacterFromDraft, parseCharacterWorkshopDraft, parseWorkshopCopilotResponse,
   type CharacterWorkshopBrief, type CharacterWorkshopDraft, type WorkshopCopilotMessage, type WorkshopCopilotPatch,
@@ -182,6 +182,10 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const [refQuery, setRefQuery] = useState('')
   const refCards = useMemo(() => copilotRefIds.map((id) => characters.find((character) => character.id === id)).filter((character): character is Character => Boolean(character)), [copilotRefIds, characters])
   const copilotReferences = useMemo(() => buildWorkshopReferenceCards(refCards), [refCards])
+  // v385：角色库目录给助手看，它需要哪张卡就自己用 readCards 翻进参考卡（不改原卡）
+  const copilotLibrary = useMemo(() => buildWorkshopLibraryCatalog(characters), [characters])
+  const [copilotLookup, setCopilotLookup] = useState<{ request: string; note: string } | null>(null)
+  const copilotLookupRef = useRef(0)
   const toggleRefCard = (id: string) => setCopilotRefIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length >= 3 ? current : [...current, id])
   const refCandidates = useMemo(() => {
     const query = refQuery.trim().toLowerCase()
@@ -284,6 +288,14 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     void askCopilot(step, { autoStep: copilotAutoStepRef.current })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [copilotContinue, copilotState])
+  useEffect(() => {
+    // v385：助手翻完卡（参考卡已更新）后，带着新卡接着回答她刚才那句。
+    if (!copilotLookup || copilotState !== 'idle') return
+    const { request, note } = copilotLookup
+    setCopilotLookup(null)
+    void askCopilot(request, { lookupNote: note })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copilotLookup, copilotState])
 
   // v366：只滚消息列表自己，不再 scrollIntoView（那会连整页一起平滑滚动，键盘开着时尤其卡、还会把输入框挤走）。
   useLayoutEffect(() => {
@@ -389,8 +401,10 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     return message
   }
 
-  const askCopilot = async (quickRequest?: string, options: { autoStep?: number } = {}) => {
+  const askCopilot = async (quickRequest?: string, options: { autoStep?: number; lookupNote?: string } = {}) => {
     const autoStep = options.autoStep || 0
+    const lookupNote = options.lookupNote || ''
+    if (!lookupNote) copilotLookupRef.current = 0
     const typedRequest = (quickRequest ?? composerRef.current?.getText() ?? '').trim()
     const request = typedRequest || (copilotImages.length ? '请查看我附上的截图，结合当前工坊草稿和已有正则，指出画面里不对的地方，并给出可以写入工坊的修正方案。' : '')
     if (!request || copilotState !== 'idle' || copilotImageBusy) return
@@ -405,11 +419,12 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     const history = copilotMessages
     const images = copilotImages
     const displayImages = images.map(({ id, name, thumbnailUrl }) => ({ id, name, dataUrl: thumbnailUrl }))
-    const userMessage = appendCopilotMessage('user', autoStep ? `▸ 接着做：${request}` : request, displayImages)
+    // 翻卡后的接续轮不再重复显示她的话
+    const userMessage = lookupNote ? null : appendCopilotMessage('user', autoStep ? `▸ 接着做：${request}` : request, displayImages)
     setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('thinking')
     let raw = ''
     try {
-      const prompt = buildWorkshopCopilotPrompt({ draft, request, messages: history, memory: copilotMemory, profile: copilotProfile, references: copilotReferences, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep })
+      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : request, messages: history, memory: copilotMemory, profile: copilotProfile, references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep })
       const content: ChatApiContentPart[] = [
         { type: 'text', text: prompt },
         ...images.map((image): ChatApiContentPart => ({ type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } })),
@@ -432,6 +447,18 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         throw new Error('这次要写进去的原文太长，助手的回复被模型长度上限截断了，未写入半截内容。可以分几次发：例如先让它写人设，再单独发世界观。')
       }
       const response = parseWorkshopCopilotResponse(raw)
+      if (response.readCards?.length && !response.patch && copilotLookupRef.current < 1) {
+        copilotLookupRef.current += 1
+        const { ids, missing } = searchWorkshopLibrary(characters, response.readCards)
+        const fresh = ids.filter((id) => !copilotRefIds.includes(id))
+        const names = ids.map((id) => characters.find((card) => card.id === id)?.name || '').filter(Boolean)
+        if (fresh.length) setCopilotRefIds((current) => [...fresh, ...current.filter((id) => !fresh.includes(id))].slice(0, 3))
+        appendCopilotMessage('assistant', `${response.reply}\n\n📖 ${names.length ? `翻了：${names.join('、')}（已放进参考卡，只读）` : '角色库里没找到'}${missing.length && names.length ? `；没找到：${missing.join('、')}` : ''}`)
+        const note = `${names.length ? `已把「${names.join('、')}」的完整卡读进参考卡。` : ''}${missing.length ? `角色库里没找到：${missing.join('、')}（别编，问她是哪张或让她导入）。` : ''}`
+        setCopilotState('idle')
+        setCopilotLookup({ request, note })
+        return
+      }
       if (response.patch && copilotAutoApply) {
         const before = resultRef.current || createEmptyCharacterWorkshopDraft()
         const after = applyWorkshopCopilotPatch(before, response.patch)
@@ -451,7 +478,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       }
       setCopilotState('idle')
     } catch (cause) {
-      setCopilotMessages((current) => current.filter((message) => message.id !== userMessage.id))
+      if (userMessage) setCopilotMessages((current) => current.filter((message) => message.id !== userMessage.id))
       setCopilotInput(typedRequest)
       setCopilotImages(images)
       if (autoStep) { setCopilotInput(''); setCopilotNext(typedRequest) }

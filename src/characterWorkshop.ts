@@ -60,6 +60,8 @@ export type WorkshopCopilotResponse = {
   patch: WorkshopCopilotPatch | null
   /** v363：助手打算紧接着自己做的下一步（分步建卡）；空串 = 这轮做完，等用户说话 */
   next: string
+  /** v385：助手想翻角色库里的哪几张卡（名字/故事/关键词），系统读完会让它接着答 */
+  readCards?: string[]
 }
 
 export const createEmptyCharacterWorkshopDraft = (): CharacterWorkshopDraft => ({
@@ -185,7 +187,7 @@ export function isWorkshopDraftBlank(draft: CharacterWorkshopDraft) {
   return !draft.name.trim() && !draft.description.trim() && !draft.greeting.trim() && !draft.personality.trim()
 }
 
-export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, pendingPatch, autoApply = false, autoStep = 0 }: {
+export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, library, pendingPatch, autoApply = false, autoStep = 0 }: {
   draft: CharacterWorkshopDraft
   request: string
   messages: WorkshopCopilotMessage[]
@@ -194,6 +196,8 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   profile?: string
   /** v383：参考卡（只读）——捏副卡/NPC 卡时延续它们的世界观。由 buildWorkshopReferenceCards 生成。 */
   references?: string
+  /** v385：角色库目录（每张卡一行）——助手据此用 readCards 自己翻卡 */
+  library?: string
   pendingPatch?: WorkshopCopilotPatch | null
   /** v363：用户打开了“直接改”——patch 会立刻写入草稿，不再等确认 */
   autoApply?: boolean
@@ -253,6 +257,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
 {
   "reply":"给用户看的自然回复",
   "next":"紧接着要自己去做的下一步；没有就写空字符串",
+  "readCards":[],
   "patch": null 或 {
     "summary":"本次改动摘要",
     "fields":{"greeting":"只放确实要修改的完整新值"},
@@ -262,7 +267,17 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   }
 }
 fields、worldbook、regexScripts、openingTemplate 中不需要的部分直接省略。
+${library?.trim() ? `
+翻角色库（readCards）：
+她角色库里的卡都列在下面的目录里（只有名字和简介）。只要这轮需要某张卡的具体内容——她提到某个角色或某个故事、要你按某张卡的世界观做、问某张卡里写了什么、要拿某张卡对照/借鉴——而它还不在“参考卡”里，就别凭印象编：
+- 在 readCards 里写上卡名（照目录写；不确定是哪张就写故事名或关键词），最多 3 张；
+- 这一轮 reply 只写一句“我去翻一下××的卡”，patch 为 null，next 留空；
+- 系统会把整张卡（人物档案、世界书、正则名称）读进参考卡，再让你接着回答她刚才那句话。
+已经在参考卡里的不用再读；跟角色库无关的问题 readCards 留空数组。
 
+角色库目录：
+${library.trim()}
+` : ''}
 你对这位用户的长期记忆（跨卡保留，记的是她的偏好和你们以前一起做过的卡；自然地用上，别复述）：
 ${profile?.trim() || '暂无'}
 
@@ -357,15 +372,17 @@ export function parseWorkshopCopilotResponse(raw: string): WorkshopCopilotRespon
   const source = value as Record<string, unknown>
   const reply = text(source.reply) || '我已经整理好这次建议。'
   const next = text(source.next)
-  if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null, next }
+  const readCards = texts(source.readCards).map((item) => item.trim()).filter(Boolean).slice(0, 3)
+  const extra = readCards.length ? { readCards } : {}
+  if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null, next, ...extra }
   const patchSource = source.patch as Record<string, unknown>
   const fields = parseCopilotFields(patchSource.fields)
   const worldbook = parseWorldbookPatch(patchSource.worldbook)
   const regexScripts = parseRegexPatch(patchSource.regexScripts)
   const { patch: openingTemplate, invalidColors } = parseOpeningTemplatePatch(patchSource.openingTemplate)
   const replyText = invalidColors.length ? `${reply}\n（有 ${invalidColors.length} 个颜色不是合法的十六进制色值，已忽略：${invalidColors.join('、')}）` : reply
-  if (!fields && !worldbook && !regexScripts && !openingTemplate) return { reply: replyText, patch: null, next }
-  return { reply: replyText, next, patch: { summary: text(patchSource.summary) || '更新角色卡草稿', fields, worldbook, regexScripts, ...(openingTemplate ? { openingTemplate } : {}) } }
+  if (!fields && !worldbook && !regexScripts && !openingTemplate) return { reply: replyText, patch: null, next, ...extra }
+  return { reply: replyText, next, ...extra, patch: { summary: text(patchSource.summary) || '更新角色卡草稿', fields, worldbook, regexScripts, ...(openingTemplate ? { openingTemplate } : {}) } }
 }
 
 export function applyWorkshopCopilotPatch(draft: CharacterWorkshopDraft, patch: WorkshopCopilotPatch): CharacterWorkshopDraft {
@@ -813,4 +830,53 @@ export function buildWorkshopReferenceCards(cards: Character[], budget = 40000):
     if (regex.length) parts.push(`美化正则（名称）：${regex.slice(0, 20).join('、')}`)
     return parts.join('\n\n')
   }).join('\n\n────────\n\n')
+}
+
+/** v385：角色库目录——每张卡一行（名字｜故事·身份｜简介｜标签｜世界书条数），让助手知道库里有什么，再用 readCards 翻。 */
+export function buildWorkshopLibraryCatalog(cards: Character[], budget = 9000): string {
+  if (!cards.length) return ''
+  const sorted = [...cards].sort((a, b) => (a.libraryGroup || '~').localeCompare(b.libraryGroup || '~', 'zh') || (a.name || '').localeCompare(b.name || '', 'zh'))
+  const line = (card: Character, taglineMax: number) => {
+    const bits = [card.name?.trim() || '未命名']
+    if (card.libraryGroup) bits.push(`故事：${card.libraryGroup}${card.libraryRole ? `·${card.libraryRole}` : ''}`)
+    const tagline = (card.tagline || '').replace(/\s+/g, ' ').trim()
+    if (tagline && taglineMax > 0) bits.push(tagline.length > taglineMax ? `${tagline.slice(0, taglineMax)}…` : tagline)
+    const tags = (card.tags || []).filter(Boolean).slice(0, 4)
+    if (tags.length) bits.push(`#${tags.join(' #')}`)
+    const wb = (card.characterBook?.entries || []).filter((entry) => entry.enabled !== false).length
+    if (wb) bits.push(`世界书${wb}条`)
+    return `- ${bits.join('｜')}`
+  }
+  for (const max of [48, 24, 0]) {
+    const text = sorted.map((card) => line(card, max)).join('\n')
+    if (text.length <= budget) return text
+  }
+  const lines: string[] = []; let room = budget
+  for (const card of sorted) { const l = line(card, 0); if (l.length + 1 > room) break; lines.push(l); room -= l.length + 1 }
+  return `${lines.join('\n')}\n（还有 ${sorted.length - lines.length} 张没列出，可直接写名字或关键词去翻）`
+}
+
+/** v385：按助手给的名字/故事/关键词在角色库里找卡。名字精确 > 名字包含 > 故事名 > 标签/简介 > 档案/世界书全文。 */
+export function searchWorkshopLibrary(cards: Character[], queries: string[], limit = 3): { ids: string[]; missing: string[] } {
+  const norm = (value: string | undefined) => (value || '').toLowerCase().replace(/[\s「」『』《》“”"'·・]/g, '')
+  const ids: string[] = []; const missing: string[] = []
+  for (const raw of queries) {
+    const q = norm(raw.replace(/的?(角色)?卡$/, ''))
+    if (!q) continue
+    let best: { id: string; score: number } | null = null
+    for (const card of cards) {
+      if (ids.includes(card.id)) continue
+      const name = norm(card.name)
+      let score = 0
+      if (name && name === q) score = 100
+      else if (name && (name.includes(q) || q.includes(name))) score = 80
+      else if (norm(card.libraryGroup) && (norm(card.libraryGroup).includes(q) || q.includes(norm(card.libraryGroup)))) score = 60
+      else if ((card.tags || []).some((tag) => norm(tag).includes(q)) || norm(card.tagline).includes(q)) score = 40
+      else if (q.length >= 2 && (norm(card.description).includes(q) || (card.characterBook?.entries || []).some((entry) => norm(entry.content).includes(q) || (entry.keys || []).some((key) => norm(key) === q)))) score = 20
+      if (score && (!best || score > best.score)) best = { id: card.id, score }
+    }
+    if (best) { ids.push(best.id); if (ids.length >= limit) break }
+    else missing.push(raw.trim())
+  }
+  return { ids, missing }
 }
