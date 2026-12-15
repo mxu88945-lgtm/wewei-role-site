@@ -65,6 +65,22 @@ export function healOrphanCharacterData(conversations: Conversation[], character
       moved += 1
       links.push({ conversationId: conversation.id, characterId: matches[0].id })
     }
+    // v392：单聊归属的卡不在库里（删卡前就进了回收站、后来恢复的那种）：
+    // 按旧卡快照名或标题里出现的唯一卡名，整段接到新卡上。
+    if (current.kind !== 'group' && current.characterId && !known.has(current.characterId)) {
+      const oldId = current.characterId
+      const snapshotName = current.archivedCharacters?.[oldId]?.name?.trim()
+      const byName = snapshotName ? characters.filter((character) => character.name.trim() === snapshotName) : []
+      const byTitle = byName.length ? [] : characters.filter((character) => character.name.trim() && (current.title || '').includes(character.name.trim()))
+      const longest = byTitle.length ? Math.max(...byTitle.map((character) => character.name.trim().length)) : 0
+      const titleMatches = byTitle.filter((character) => character.name.trim().length === longest)
+      const matches = byName.length ? byName : titleMatches
+      if (matches.length === 1) {
+        current = remapCharacterIdInConversation(current, oldId, matches[0].id)
+        moved += 1
+        links.push({ conversationId: conversation.id, characterId: matches[0].id })
+      }
+    }
     return current
   })
   return { conversations: moved ? next : conversations, moved, links }

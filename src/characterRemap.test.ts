@@ -35,4 +35,10 @@ describe('v390 旧卡 id 改挂新卡', () => {
     expect(next[0].characterIds).toEqual(['a', 'new'])
     expect(next[1]).toBe(projects[1])
   })
+  it('reattaches a restored single chat whose card was deleted, by title', () => {
+    const conv = { id: 's', title: '与谢聿衡的对话', characterId: 'gone', messages: [] } as unknown as Conversation
+    const { conversations, links } = healOrphanCharacterData([conv], [{ id: 'new', name: '谢聿衡' }, { id: 'b', name: '谢' }])
+    expect(conversations[0].characterId).toBe('new')
+    expect(links).toEqual([{ conversationId: 's', characterId: 'new' }])
+  })
 })

@@ -826,7 +826,7 @@ function App() {
     if (!moved) return
     setConversations(healed)
     setStoryProjects((current) => relinkStoryProjects(current, links))
-    window.setTimeout(() => window.alert(`已把旧卡留下的幕后手记和记忆接到新卡上（${moved} 段对话）。`), 400)
+    window.setTimeout(() => window.alert(`已把旧卡留下的对话、幕后手记和记忆接到新卡上（${moved} 段）。`), 400)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistenceReady, characters])
   const [storageUsage, setStorageUsage] = useState('正在计算…')
@@ -2761,6 +2761,7 @@ function App() {
       const name = restored.conversation.archivedCharacters?.[lostId]?.name?.trim()
       const target = name ? characters.filter((character) => character.name.trim() === name) : []
       if (target.length === 1) restored = { ...restored, conversation: remapCharacterIdInConversation(restored.conversation, lostId, target[0].id) }
+      else if (restored.conversation.kind !== 'group' && lostId === restored.conversation.characterId && characters.filter((character) => character.name.trim() && restored.conversation.title.includes(character.name.trim())).length === 1) restored = { ...restored, conversation: remapCharacterIdInConversation(restored.conversation, lostId, characters.find((character) => character.name.trim() && restored.conversation.title.includes(character.name.trim()))!.id) }
       else if (restored.conversation.kind !== 'group' && lostId === restored.conversation.characterId) { window.alert(name ? `“${name}”这张卡不在库里${target.length > 1 ? '（同名卡有好几张）' : ''}，先导入或只留一张同名卡，再来恢复。` : '这段对话的角色卡已不在库里，先导入角色卡再恢复。'); return }
     }
     setConversations((current) => [...current, restored.conversation])
@@ -5407,7 +5408,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v391 · 2026.12.15 旧卡记忆接回新卡，剧本项目也挂回</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v392 · 2026.12.15 回收站恢复的旧卡单聊自动接回新卡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
