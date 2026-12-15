@@ -451,6 +451,28 @@ export function enablePersona(state: PersonaWindowState, characterId: string, no
   return { ...state, activeId: persona.id, personas: [...state.personas, persona] }
 }
 
+/**
+ * v389：角色卡被删后，人格窗口的对话和记忆还在，只是没有卡可挂（看不见）。
+ * 把这个人格接到另一张卡上（比如重新导入的同一个人）：保留它自己的 id、记忆和窗口；
+ * 那张卡如果已经有人格，把它有内容的窗口和记忆并进来，再去掉那个空壳。
+ */
+export function reattachPersona(state: PersonaWindowState, personaId: string, characterId: string): PersonaWindowState {
+  const orphan = state.personas.find((item) => item.id === personaId)
+  if (!orphan || orphan.characterId === characterId) return state
+  const target = state.personas.find((item) => item.characterId === characterId && item.id !== personaId)
+  const extraThreads = target ? target.threads.filter((thread) => thread.messages.length > 0) : []
+  const merged: PersonaWindow = {
+    ...orphan,
+    characterId,
+    enabled: true,
+    updatedAt: Date.now(),
+    threads: [...orphan.threads, ...extraThreads],
+    memories: target ? [...orphan.memories, ...target.memories.filter((entry) => !orphan.memories.some((item) => item.id === entry.id))] : orphan.memories,
+  }
+  const personas = state.personas.filter((item) => item.id !== target?.id).map((item) => item.id === personaId ? merged : item)
+  return { ...state, activeId: personaId, personas }
+}
+
 /** Hide a persona from the window. Its chat and memory are kept for when it is added back. */
 export function disablePersona(state: PersonaWindowState, personaId: string): PersonaWindowState {
   const personas = state.personas.map((item) => item.id === personaId ? { ...item, enabled: false } : item)

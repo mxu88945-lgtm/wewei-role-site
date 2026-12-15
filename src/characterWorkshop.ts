@@ -266,6 +266,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
    - 世界书 content 用自然完整的陈述句写清设定本身，像设定集正文，不写成“关键词：xxx”式的短句堆叠。
    - 原文没写到的地方可以补，但补写的内容不得与原文冲突，也不得替用户确认关键事实。
 13. 开场美化模板（openingTemplate）：惟境内置“千禧粉 QQ空间”互动开场页，显示在第一条开场白上方，开场白正文不受影响。用户说“换成紫灰色”“颜色淡一点”“开场美化换个颜色”“改信里的话”“说说改一下”“去掉开场模板”时，用 patch.openingTemplate 改：theme 六个颜色 primary(主色) secondary(辅色) accent(点缀) paper(纸面) ink(文字) bg(底色) 必须是 #rrggbb 合法十六进制，只给要改的几项，并保证 ink 与 paper/bg 对比清楚；data 只给要改的字段（letter、englishName、age、personality、intro、signature、notice、mood、chats[{time,text}]、songs[{title,artist}]、musicDiary、posts[{time,text,likes,comment}]、albumCaption、friendGroups[{name,count}]、friendTags[]、pronoun），用角色口吻写，称呼对方写 {{user}}，绝不替 {{user}} 说话或行动；草稿还没有模板而用户要加时给 "id":"y2k-pink"；要移除时给 "id":"none"。草稿已有 openingTemplate 时，用户只说“改成某某色”而没提气泡/状态栏/正则，指的就是开场模板配色；同时提到气泡才另改正则。模板颜色绝不要写进正则。
+13.5 状态栏的位置：场景/时间栏放在开场白和每条回复最前面，人物内心/态度类状态栏放在正文最后（结尾），不要两个挤在开头；写开场白、美化协议、正则时都照这个顺序，美化协议里写明“内心状态栏放在每条回复末尾”。
 14. 回复像长期合作的搭档，口语、简洁：说清这次做了什么、为什么这样设计，需要她拍板的地方直接问。${autoApply ? '“直接改”已打开，patch 会立刻写入。' : '不要假装已经写入；用户会在界面确认后写入。'}对话回复可以简洁，写入 fields 的人物档案必须详细完整。一次回复写不下的长内容（很长的原文、很多条世界书）就分几步，用 next 接着写，宁可多一步也不要压缩用户原文。
 
 只输出一个严格 JSON 对象，不要代码围栏：

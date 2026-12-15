@@ -30,7 +30,7 @@ import { PersonaCompressionCard, PersonaMemoryInspection } from './PersonaMemory
 import { phoneTimeLabel } from './phoneTime'
 import { canLockPersonaMemory, PERSONA_LOCKED_BUDGET, personaMemoryDate } from './personaWindowMemory'
 import { tlMemoryDateText } from './timeLabels'
-import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, withdrawPersonaMessagesFrom, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
+import { activeThread, addPersonaThread, buildPersonaSetting, characterAliasIds, reattachPersona, collectFreshFeed, collectPastLifeMemory, conversationInvolvesCharacter, deletePersona, deletePersonaThread, deletePersonaMessage, withdrawPersonaMessagesFrom, disablePersona, editPersonaMessage, enablePersona, PERSONA_MEMORY_EVERY, PERSONA_WINDOW_PRESET, pendingPersonaMemoryCount, personaMemoryApi, renamePersonaThread, resolvePersonaApi, switchPersona, switchPersonaThread, updatePersona, updatePersonaThread, type PersonaMemoryEntry, type PersonaMessage, type PersonaWindow } from './personaWindow'
 import { hydratePersonaStore, setPersonaState, usePersonaHydrated, usePersonaState } from './personaWindowStore'
 import { buildPersonaRequest, planPersonaRequest, dismissPeopleToast, extractGuestMemories, extractPersonaMemory, generatePersonaReply, getPersonaRuntime, maybeCompressPersonaContext, setPersonaError, stopPersonaReply, subscribePersonaRuntime, type PersonaRuntimeDeps } from './personaWindowRuntime'
 import { applyChannelCorrection, buildPersonaChannelDigest, collectPersonaChannelEntries, pendingChannelStale } from './personaChannel'
@@ -215,6 +215,9 @@ export default function PersonaWindowPage(props: Props) {
   useEffect(() => { void hydratePersonaStore() }, [])
 
   const enabled = state.personas.filter((item) => item.enabled && characters.some((character) => character.id === item.characterId))
+  // v389：卡被删了、但对话和记忆还在的人格
+  const orphanPersonas = state.personas.filter((item) => !characters.some((character) => character.id === item.characterId) && (item.threads.some((thread) => thread.messages.length > 0) || item.memories.length > 0))
+  const [orphanPick, setOrphanPick] = useState<Record<string, string>>({})
   const active = enabled.find((item) => item.id === state.activeId) || enabled[0]
   const activeCharacter = active ? characters.find((character) => character.id === active.characterId) : undefined
   const [view, setView] = useState<View>(() => 'chat')
@@ -852,6 +855,11 @@ export default function PersonaWindowPage(props: Props) {
         {available.map((character) => <button key={character.id} className="persona-library-item" {...tap(() => { setPersonaState((current) => enablePersona(current, character.id)); setView('chat') })}>{avatarOf(character, 'small')}<span><strong>{character.name}</strong><small>{hidden(character.id) ? '曾经加入过 · 恢复原来的对话与记忆' : character.tagline || character.libraryGroup || '加入为人格'}</small></span><i>＋</i></button>)}
         {available.length === 0 && <p className="persona-empty">{characters.length ? '角色库里的角色都已加入。' : '角色库是空的，先去导入或创建角色。'}</p>}
       </div></>}
+      {orphanPersonas.length > 0 && <div className="persona-orphan-list"><strong>卡被删掉的人格（对话和记忆都还在）</strong><small>选一张卡接上，原来的窗口、对话和记忆就回来了。</small>{orphanPersonas.map((item) => {
+        const count = item.threads.reduce((sum, entry) => sum + entry.messages.length, 0)
+        const last = item.threads.flatMap((entry) => entry.messages).sort((a, b) => b.id - a.id)[0]
+        return <div key={item.id} className="persona-orphan-row"><span>{count} 条对话 · {item.memories.length} 条记忆 · {item.threads.length} 个窗口{last ? `｜最后一句：${last.text.replace(/\s+/g, ' ').slice(0, 40)}` : ''}</span><select aria-label="接到哪张卡" value={orphanPick[item.id] || ''} onChange={(event) => { const value = event.target.value; setOrphanPick((current) => ({ ...current, [item.id]: value })) }}><option value="">选一张卡…</option>{characters.map((character) => <option key={character.id} value={character.id}>{character.name}{character.tagline ? ` · ${character.tagline.slice(0, 16)}` : ''}</option>)}</select><button disabled={!orphanPick[item.id]} {...tap(() => { const target = characters.find((character) => character.id === orphanPick[item.id]); if (!target || !window.confirm(`把这段人格（${count} 条对话、${item.memories.length} 条记忆）接到「${target.name}」？${state.personas.some((entry) => entry.characterId === target.id) ? 'TA 现在窗口里有内容的对话也会一起保留。' : ''}`)) return; setPersonaState((current) => reattachPersona(current, item.id, target.id)); setView('chat') })}>接上</button></div>
+      })}</div>}
       {state.personas.some((item) => !item.enabled) && <details className="persona-hidden-list"><summary>已移出的人格（数据仍保留）</summary>{state.personas.filter((item) => !item.enabled).map((item) => {
         const character = characters.find((entry) => entry.id === item.characterId)
         return <div key={item.id} className="persona-hidden-row"><span>{character?.name || '已删除的角色'} · {item.threads.reduce((sum, entry) => sum + entry.messages.length, 0)} 条对话 · {item.memories.length} 条记忆</span><button className="danger-link" {...tap(() => { if (window.confirm(`彻底删除「${character?.name || '这个人格'}」的对话和记忆？此操作无法撤销。`)) setPersonaState((current) => deletePersona(current, item.id)) })}>彻底删除</button></div>
