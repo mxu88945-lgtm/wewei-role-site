@@ -106,6 +106,7 @@ import WallpaperSettings, { WallpaperLayers } from './WallpaperSettings'
 import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, themeWallpaperWithFallback, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, isLightWallpaper, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
 import { buildStoryVariablesPrompt, runStoryScript } from './storyScripts'
 import { addConversationParticipant, createFreshConversationFrom, removeConversationParticipant, removeConversationParticipants, restartConversationInPlace, type Conversation, type ConversationContextSnapshot, type Message } from './conversationLifecycle'
+import { healOrphanCharacterData, remapCharacterIdInConversation } from './characterRemap'
 import { createConversationTrashEntry, restoreConversationTrashEntry, type ConversationTrashEntry } from './conversationTrash'
 import { appendReplyAlternative, captureConversationContext, contextAtMessage, forkConversationAtMessage, projectContextFromSnapshot, replyAlternatives, restoreConversationContext, selectReplyAlternative, storeContextSnapshot } from './conversationBranches'
 import { memoriesForConversationCharacter, mergeConversationCharacterMemories, migrateCardMemoriesToConversations, setConversationCharacterMemories } from './conversationCharacterMemory'
@@ -818,6 +819,13 @@ function App() {
     window.setTimeout(() => window.alert(`已从聊天记录找回开场白：${restored.join('、')}`), 300)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistenceReady])
+  // v390：删卡后留在群聊里的幕后手记/对话记忆，导入同名新卡后自动改挂过去（只有一张同名卡时）。
+  useEffect(() => {
+    if (!persistenceReady) return
+    const { conversations: healed, moved } = healOrphanCharacterData(conversations, characters)
+    if (moved) setConversations(healed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistenceReady, characters])
   const [storageUsage, setStorageUsage] = useState('正在计算…')
   const [appDataUsage, setAppDataUsage] = useState('正在计算…')
   const [compressingContext, setCompressingContext] = useState(false)
@@ -2213,6 +2221,11 @@ function App() {
     const deletedConversationIds = new Set(singleConversations.map((conversation) => conversation.id))
     const preservedGroupConversationIds = new Set<string>()
     ;[...singleConversations, ...affectedGroups].forEach((conversation) => abortConversation(conversation.id))
+    // v390：删卡时单聊先进回收站（带上旧卡快照），不再直接永久删除；重新导入同名卡后可恢复并接回。
+    if (singleConversations.length) {
+      const trashed = singleConversations.map((conversation) => createConversationTrashEntry({ ...conversation, archivedCharacters: { ...(conversation.archivedCharacters || {}), ...(snapshots.get(conversation.characterId) ? { [conversation.characterId]: snapshots.get(conversation.characterId)! } : {}) } }, memoryEntries[conversation.id] || [], storyProjects.filter((project) => project.conversationIds.includes(conversation.id)).map((project) => project.id)))
+      setConversationTrash((current) => [...trashed, ...current.filter((item) => !trashed.some((entry) => entry.conversation.id === item.conversation.id))].slice(0, 50))
+    }
 
     const nextConversations = conversations.flatMap((conversation) => {
       if (deletedConversationIds.has(conversation.id)) return []
@@ -2277,13 +2290,24 @@ function App() {
       setActiveConversationId(nextConversation?.id || '')
     }
   }
+  const remapCharacterId = (oldId: string, newId: string) => {
+    if (!oldId || !newId || oldId === newId) return
+    setConversations((current) => current.map((conversation) => remapCharacterIdInConversation(conversation, oldId, newId)))
+    setConversationTrash((current) => current.map((entry) => ({ ...entry, conversation: remapCharacterIdInConversation(entry.conversation, oldId, newId) })))
+    setMemoryEntries((current) => {
+      if (!current[oldId]) return current
+      const next = { ...current, [newId]: [...(current[newId] || []), ...current[oldId]] }
+      delete next[oldId]
+      return next
+    })
+  }
   const deleteCharacter = (character: Character) => {
     if (characters.length <= 1) { window.alert('至少保留一个角色。'); return }
     const singleCount = conversations.filter((conversation) => conversation.kind !== 'group' && conversation.characterId === character.id).length
     const groupCount = conversations.filter((conversation) => conversation.kind === 'group' && conversation.participantIds?.includes(character.id)).length
     const prompt = groupCount
-      ? `删除角色“${character.name}”？\n\n会删除角色卡、专属记忆和 ${singleCount} 段单聊；${groupCount} 个群聊会保留全部消息与群聊记忆，仅移出这个旧角色实例。之后可重新导入新版角色卡并拉回群聊。`
-      : `删除角色“${character.name}”以及他的 ${singleCount} 段单聊和专属记忆？`
+      ? `删除角色“${character.name}”？\n\n会删除角色卡和专属记忆，${singleCount} 段单聊移进回收站（重新导入同名卡后可恢复）；${groupCount} 个群聊会保留全部消息与群聊记忆，仅移出这个旧角色实例。之后可重新导入新版角色卡并拉回群聊。`
+      : `删除角色“${character.name}”和专属记忆？\n\n他的 ${singleCount} 段单聊会移进回收站，重新导入同名卡后可以恢复。`
     if (!window.confirm(prompt)) return
     removeCharacters([character.id])
   }
@@ -2727,7 +2751,15 @@ function App() {
 
   const restoreConversationFromTrash = (entry: ConversationTrashEntry<MemoryEntry>) => {
     if (conversations.some((item) => item.id === entry.conversation.id)) { window.alert('这段对话已经在当前聊天列表中。'); return }
-    const restored = restoreConversationTrashEntry(entry)
+    let restored = restoreConversationTrashEntry(entry)
+    // v390：原卡已删时，找库里同名的卡接回（单聊归属、幕后手记、对话记忆一起改挂）。
+    const lostIds = [restored.conversation.characterId, ...(restored.conversation.participantIds || [])].filter((id, index, all) => all.indexOf(id) === index && !characters.some((character) => character.id === id))
+    for (const lostId of lostIds) {
+      const name = restored.conversation.archivedCharacters?.[lostId]?.name?.trim()
+      const target = name ? characters.filter((character) => character.name.trim() === name) : []
+      if (target.length === 1) restored = { ...restored, conversation: remapCharacterIdInConversation(restored.conversation, lostId, target[0].id) }
+      else if (restored.conversation.kind !== 'group' && lostId === restored.conversation.characterId) { window.alert(name ? `“${name}”这张卡不在库里${target.length > 1 ? '（同名卡有好几张）' : ''}，先导入或只留一张同名卡，再来恢复。` : '这段对话的角色卡已不在库里，先导入角色卡再恢复。'); return }
+    }
     setConversations((current) => [...current, restored.conversation])
     setMemoryEntries((current) => ({ ...current, [restored.conversation.id]: restored.memories }))
     setStoryProjects((current) => current.map((project) => entry.storyProjectIds.includes(project.id) && !project.conversationIds.includes(restored.conversation.id)
@@ -4892,7 +4924,7 @@ function App() {
     {backstageNotice && page === 'chat' && activeConversation?.id === backstageNotice.conversationId && <div className="persona-task-toast backstage-toast" role="status"><div><strong>📓 {backstageNotice.name}偷偷写了一篇幕后手记</strong></div><button {...taskToastTap(() => openBackstageNotes(backstageNotice.conversationId))}>去看看</button><button aria-label="关闭手记提示" {...taskToastTap(() => setBackstageNotice(null))}>×</button></div>}
     {taskDueNotices.length > 0 && <div className="persona-task-toast" role="status"><div><strong>⏰ 任务时间到了{taskDueNotices.length > 1 ? ` · 还有 ${taskDueNotices.length - 1} 项` : ''}</strong><small>{taskDueNotices[0].text}</small></div><button {...taskToastTap(() => { const due = taskDueNotices[0]; const persona = getPersonaState().personas.find((item) => item.id === due.personaId && item.enabled); if (persona && characters.some((item) => item.id === persona.characterId) && persona.threads.some((item) => item.id === due.threadId)) { setPersonaState((current) => switchPersonaThread(switchPersona(current, due.personaId), due.personaId, due.threadId)); if (page !== 'persona-window') navigate('persona-window') } setTaskDueNotices((current) => current.slice(1)) })}>查看</button><button aria-label="关闭任务到期提示" {...taskToastTap(() => setTaskDueNotices((current) => current.slice(1)))}>×</button></div>}
     <input ref={conversationTxtInputRef} className="hidden-file-input" type="file" accept="text/plain,.txt" onChange={(event) => { void importConversationTxt(event.target.files?.[0]) }} />
-    {page === 'persona-window' && <PersonaWindowPage characters={characters} conversations={conversations} memoryEntries={memoryEntries} identity={phoneIdentity} api={api} apiChannels={apiChannels} memoryApiFor={(characterId) => { const config = memoryConfigs[characterId] || defaultMemoryConfig(); return config.useGlobalApi === false ? config.api : globalMemoryApi }} temperature={temperature} topP={topP} maxTokens={maxTokens} streaming={streaming} memoryLength={memoryLength} historyTokenBudget={historyTokenBudget} globalWorldbook={worldbook} storyProjects={storyProjects} appearanceControls={{ values: displayAppearance, themes: allThemes, wallpaper: displayWallpaper, ready: persistenceReady && wallpaperHydrationReady, upload: wallpaperUploads[wallpaperEditKey], error: wallpaperStorageError, onWallpaperChange: updateChatWallpaper, onWallpaperUpload: (file) => { void uploadChatWallpaper(file) }, onWallpaperReset: resetChatWallpaper }} themeMode={displayAppearance.theme.mode} chatLayout={chatLayout} onBack={goBack} />}
+    {page === 'persona-window' && <PersonaWindowPage onRemapCharacterId={remapCharacterId} characters={characters} conversations={conversations} memoryEntries={memoryEntries} identity={phoneIdentity} api={api} apiChannels={apiChannels} memoryApiFor={(characterId) => { const config = memoryConfigs[characterId] || defaultMemoryConfig(); return config.useGlobalApi === false ? config.api : globalMemoryApi }} temperature={temperature} topP={topP} maxTokens={maxTokens} streaming={streaming} memoryLength={memoryLength} historyTokenBudget={historyTokenBudget} globalWorldbook={worldbook} storyProjects={storyProjects} appearanceControls={{ values: displayAppearance, themes: allThemes, wallpaper: displayWallpaper, ready: persistenceReady && wallpaperHydrationReady, upload: wallpaperUploads[wallpaperEditKey], error: wallpaperStorageError, onWallpaperChange: updateChatWallpaper, onWallpaperUpload: (file) => { void uploadChatWallpaper(file) }, onWallpaperReset: resetChatWallpaper }} themeMode={displayAppearance.theme.mode} chatLayout={chatLayout} onBack={goBack} />}
     {page === 'story-projects' && <StoryProjectManager projects={storyProjects} characters={characters} conversations={conversations} identities={identities} api={api} apiChannels={apiChannels} onBack={goBack} onChange={setStoryProjects} />}
     {(page === 'chat' || page === 'persona-window') && <WallpaperLayers key={wallpaperEditKey} wallpaper={displayWallpaper} avatar={displayAvatar} themeColor={displayAppearance.baseColor} />}
     {page === 'home' && <section className="home-dashboard">
@@ -5372,7 +5404,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v389 · 2026.12.15 删了卡的人格窗口能接回新卡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v390 · 2026.12.15 删卡单聊进回收站，幕后手记接回新卡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

@@ -77,6 +77,8 @@ import { resolvePersonaLatestScrollTop } from './personaScroll'
 type Props = {
   characters: Character[]
   conversations: Conversation[]
+  /** v390：孤儿人格接到新卡时，把旧卡 id 的幕后手记、对话记忆一起改挂。 */
+  onRemapCharacterId?: (oldId: string, newId: string) => void
   memoryEntries: LongMemoryMap
   identity: { name: string; description: string; avatar?: string }
   /** Main chat's current channel (the default for every persona). */
@@ -858,7 +860,7 @@ export default function PersonaWindowPage(props: Props) {
       {orphanPersonas.length > 0 && <div className="persona-orphan-list"><strong>卡被删掉的人格（对话和记忆都还在）</strong><small>选一张卡接上，原来的窗口、对话和记忆就回来了。</small>{orphanPersonas.map((item) => {
         const count = item.threads.reduce((sum, entry) => sum + entry.messages.length, 0)
         const last = item.threads.flatMap((entry) => entry.messages).sort((a, b) => b.id - a.id)[0]
-        return <div key={item.id} className="persona-orphan-row"><span>{count} 条对话 · {item.memories.length} 条记忆 · {item.threads.length} 个窗口{last ? `｜最后一句：${last.text.replace(/\s+/g, ' ').slice(0, 40)}` : ''}</span><select aria-label="接到哪张卡" value={orphanPick[item.id] || ''} onChange={(event) => { const value = event.target.value; setOrphanPick((current) => ({ ...current, [item.id]: value })) }}><option value="">选一张卡…</option>{characters.map((character) => <option key={character.id} value={character.id}>{character.name}{character.tagline ? ` · ${character.tagline.slice(0, 16)}` : ''}</option>)}</select><button disabled={!orphanPick[item.id]} {...tap(() => { const target = characters.find((character) => character.id === orphanPick[item.id]); if (!target || !window.confirm(`把这段人格（${count} 条对话、${item.memories.length} 条记忆）接到「${target.name}」？${state.personas.some((entry) => entry.characterId === target.id) ? 'TA 现在窗口里有内容的对话也会一起保留。' : ''}`)) return; setPersonaState((current) => reattachPersona(current, item.id, target.id)); setView('chat') })}>接上</button></div>
+        return <div key={item.id} className="persona-orphan-row"><span>{count} 条对话 · {item.memories.length} 条记忆 · {item.threads.length} 个窗口{last ? `｜最后一句：${last.text.replace(/\s+/g, ' ').slice(0, 40)}` : ''}</span><select aria-label="接到哪张卡" value={orphanPick[item.id] || ''} onChange={(event) => { const value = event.target.value; setOrphanPick((current) => ({ ...current, [item.id]: value })) }}><option value="">选一张卡…</option>{characters.map((character) => <option key={character.id} value={character.id}>{character.name}{character.tagline ? ` · ${character.tagline.slice(0, 16)}` : ''}</option>)}</select><button disabled={!orphanPick[item.id]} {...tap(() => { const target = characters.find((character) => character.id === orphanPick[item.id]); if (!target || !window.confirm(`把这段人格（${count} 条对话、${item.memories.length} 条记忆）接到「${target.name}」？${state.personas.some((entry) => entry.characterId === target.id) ? 'TA 现在窗口里有内容的对话也会一起保留。' : ''}`)) return; setPersonaState((current) => reattachPersona(current, item.id, target.id)); props.onRemapCharacterId?.(item.characterId, target.id); setView('chat') })}>接上</button></div>
       })}</div>}
       {state.personas.some((item) => !item.enabled) && <details className="persona-hidden-list"><summary>已移出的人格（数据仍保留）</summary>{state.personas.filter((item) => !item.enabled).map((item) => {
         const character = characters.find((entry) => entry.id === item.characterId)
