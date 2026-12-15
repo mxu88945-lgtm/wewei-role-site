@@ -82,6 +82,7 @@ import DirectorTemplateEditor from './DirectorTemplateEditor'
 import { recoverConversationDirector } from './directorRecovery'
 import { buildSharedTheaterBackground, createDirectorCharacter, createDirectorTemplateConfig, saveDirectorLibraryCard, instantiateLibraryDirector, DIRECTOR_OUTPUT_GUARD, directorRuntimeBoundary, type DirectorTemplateConfig } from './directorTemplate'
 import CharacterWorkshop from './CharacterWorkshop'
+import { recoverGreetingsFromConversations } from './greetingRecovery'
 import StoryProjectManager from './StoryProjectManager'
 import PersonaWindowPage from './PersonaWindowPage'
 import { getPersonaState, hydratePersonaStore, isPersonaStoreHydrated, setPersonaState, subscribePersonaStore, usePersonaAppearanceScope } from './personaWindowStore'
@@ -805,6 +806,18 @@ function App() {
   })
   const [composerCanExpand, setComposerCanExpand] = useState(false)
   const [persistenceReady, setPersistenceReady] = useState(false)
+  // v388：工坊「更新原卡」曾把开场白清空——从这张卡的单聊第一条消息里找回（只修开场白为空的卡）
+  const greetingRecoveryRanRef = useRef(false)
+  useEffect(() => {
+    if (!persistenceReady || greetingRecoveryRanRef.current) return
+    greetingRecoveryRanRef.current = true
+    const pool = [...conversations, ...conversationTrash.map((entry) => entry.conversation)]
+    const { characters: fixed, restored } = recoverGreetingsFromConversations(characters, pool)
+    if (!restored.length) return
+    setCharacters(fixed)
+    window.setTimeout(() => window.alert(`已从聊天记录找回开场白：${restored.join('、')}`), 300)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistenceReady])
   const [storageUsage, setStorageUsage] = useState('正在计算…')
   const [appDataUsage, setAppDataUsage] = useState('正在计算…')
   const [compressingContext, setCompressingContext] = useState(false)
@@ -5359,7 +5372,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v387 · 2026.12.15 工坊助手能直接改角色库里的原卡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v388 · 2026.12.15 更新原卡不再清空开场白</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

@@ -14,8 +14,8 @@ export type RuntimeDiagnosticInput = {
   dataUpdatedAt?: number
 }
 
-export const APP_VERSION = 'v387'
-export const SERVICE_WORKER_VERSION = 'weijing-shell-v387'
+export const APP_VERSION = 'v388'
+export const SERVICE_WORKER_VERSION = 'weijing-shell-v388'
 
 const safe = (value: string | undefined) => value?.trim() || '未设置'
 const time = (value?: number) => value ? new Date(value).toLocaleString() : '未知'

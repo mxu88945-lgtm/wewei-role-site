@@ -734,9 +734,9 @@ export function applyCardEnhancement(draft: CharacterWorkshopDraft, enhancement:
  * v363：把工坊草稿写回原卡（同一个 id），角色库分组、核心记忆等原卡数据都保留；
  * 世界书条目按标题对上原条目，没对上的新增。
  */
-export function updatedCharacterFromDraft(base: Character, draft: CharacterWorkshopDraft, avatar?: string): Character {
+export function updatedCharacterFromDraft(base: Character, draft: CharacterWorkshopDraft, avatar?: string, options: { merge?: boolean } = {}): Character {
   const originalEntries = base.characterBook?.entries || []
-  const entries: WorldBookEntry[] = draft.worldbook.map((entry, index) => {
+  const drafted: WorldBookEntry[] = draft.worldbook.map((entry, index) => {
     const original = originalEntries.find((item) => (item.comment || '') === entry.title)
     if (original) return { ...original, keys: [...entry.keywords], content: entry.content, constant: entry.constant === true }
     return {
@@ -745,15 +745,35 @@ export function updatedCharacterFromDraft(base: Character, draft: CharacterWorks
       position: 'before_char', use_regex: false, extensions: { position: 0, probability: 100, useProbability: true, depth: 4 },
     }
   })
+  // v388：merge（草稿不是从这张卡整张载入的）时，原卡里草稿没有的世界书条目和正则都留着
+  const entries = options.merge ? [...drafted, ...originalEntries.filter((item) => !draft.worldbook.some((entry) => entry.title === (item.comment || '')))] : drafted
+  // v388：草稿里是空的栏目一律保留原卡的，绝不拿空值覆盖（开场白、备选开场白、世界书、正则、美化…）
+  // 整张载入的草稿（非 merge）里删空是她自己删的，照删；只有主开场白永远不允许被清空
+  const keep = (value: string, original: string | undefined) => value.trim() || !options.merge ? value : (original || '')
+  const keptBook = entries.length ? { ...(base.characterBook || { name: `${draft.name} · 世界书` }), entries } : options.merge ? base.characterBook : undefined
+  const draftedRegex = draft.regexScripts.map(normalizeWorkshopRegexScript)
+  const regex = !draftedRegex.length ? (options.merge ? (base.regexScripts || []) : []) : options.merge ? [...draftedRegex, ...(base.regexScripts || []).filter((item) => !draftedRegex.some((script) => script.id === item.id || script.scriptName === item.scriptName))] : draftedRegex
   return normalizeStoredCharacter({
     ...base,
     ...draft,
     id: base.id,
+    name: keep(draft.name, base.name),
+    tagline: keep(draft.tagline, base.tagline),
+    description: keep(draft.description, base.description),
+    personality: keep(draft.personality, base.personality),
+    scenario: keep(draft.scenario, base.scenario),
+    greeting: draft.greeting.trim() ? draft.greeting : (base.greeting || ''),
+    alternateGreetings: draft.alternateGreetings.some((item) => item.trim()) || !options.merge ? draft.alternateGreetings : [...(base.alternateGreetings || [])],
+    mesExample: keep(draft.mesExample, base.mesExample),
+    creatorNotes: keep(draft.creatorNotes, base.creatorNotes),
+    systemPrompt: keep(draft.systemPrompt, base.systemPrompt),
+    postHistoryInstructions: keep(draft.postHistoryInstructions, base.postHistoryInstructions),
+    tags: draft.tags.length || !options.merge ? draft.tags : [...(base.tags || [])],
     avatar: avatar || base.avatar,
-    characterBook: entries.length ? { ...(base.characterBook || { name: `${draft.name} · 世界书` }), entries } : undefined,
-    beautificationProtocol: draft.beautificationProtocol,
-    regexScripts: draft.regexScripts.map(normalizeWorkshopRegexScript),
-    openingTemplate: draft.openingTemplate,
+    characterBook: keptBook,
+    beautificationProtocol: keep(draft.beautificationProtocol, base.beautificationProtocol),
+    regexScripts: regex,
+    openingTemplate: options.merge ? (draft.openingTemplate || base.openingTemplate) : draft.openingTemplate,
     rawCard: undefined,
   })
 }

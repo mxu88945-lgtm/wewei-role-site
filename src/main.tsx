@@ -33,7 +33,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-15-workshop-edit-original-v387'
+const SERVICE_WORKER_RELEASE = '2026-12-15-keep-greetings-v388'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

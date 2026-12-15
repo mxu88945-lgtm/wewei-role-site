@@ -183,7 +183,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     if (!result || !updateTarget || !onUpdate) return
     if (!window.confirm(`用工坊草稿覆盖角色库里的「${updateTarget.name}」？聊天记录和记忆不受影响。`)) return
     localStorage.removeItem(WORKSHOP_STORAGE_KEY)
-    onUpdate(updatedCharacterFromDraft(updateTarget, result, avatar || updateTarget.avatar))
+    onUpdate(updatedCharacterFromDraft(updateTarget, result, avatar || updateTarget.avatar, { merge: !baseCharacter }))
   }
   const [enhanceState, setEnhanceState] = useState<'idle' | 'loading' | 'enhancing'>('idle')
   const [pickCharacterId, setPickCharacterId] = useState('')
