@@ -48,9 +48,10 @@ export function remapCharacterIdInConversation(conversation: Conversation, oldId
  * v390：启动自愈。卡删掉后留在群聊/长剧情里的幕后手记和对话记忆还挂着旧 id；
  * 库里有且只有一张同名卡时，把这些记忆改挂过去（不把人拉回群，成员不动）。
  */
-export function healOrphanCharacterData(conversations: Conversation[], characters: readonly { id: string; name: string }[]): { conversations: Conversation[]; moved: number } {
+export function healOrphanCharacterData(conversations: Conversation[], characters: readonly { id: string; name: string }[]): { conversations: Conversation[]; moved: number; links: Array<{ conversationId: string; characterId: string }> } {
   const known = new Set(characters.map((character) => character.id))
   let moved = 0
+  const links: Array<{ conversationId: string; characterId: string }> = []
   const next = conversations.map((conversation) => {
     let current = conversation
     for (const [oldId, snapshot] of Object.entries(conversation.archivedCharacters || {})) {
@@ -62,8 +63,22 @@ export function healOrphanCharacterData(conversations: Conversation[], character
       if (!hasData) continue
       current = remapCharacterIdInConversation(current, oldId, matches[0].id, { membership: false })
       moved += 1
+      links.push({ conversationId: conversation.id, characterId: matches[0].id })
     }
     return current
   })
-  return { conversations: moved ? next : conversations, moved }
+  return { conversations: moved ? next : conversations, moved, links }
+}
+
+/** v390：被接回的新卡重新挂进这些对话所属的剧本项目（删卡时被从项目里摘掉了）。 */
+export function relinkStoryProjects<T extends { conversationIds: string[]; characterIds: string[]; updatedAt?: number }>(projects: T[], links: Array<{ conversationId: string; characterId: string }>): T[] {
+  if (!links.length) return projects
+  let changed = false
+  const next = projects.map((project) => {
+    const add = links.filter((link) => project.conversationIds.includes(link.conversationId) && !project.characterIds.includes(link.characterId)).map((link) => link.characterId)
+    if (!add.length) return project
+    changed = true
+    return { ...project, characterIds: [...new Set([...project.characterIds, ...add])], updatedAt: Date.now() }
+  })
+  return changed ? next : projects
 }

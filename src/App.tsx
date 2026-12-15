@@ -106,7 +106,7 @@ import WallpaperSettings, { WallpaperLayers } from './WallpaperSettings'
 import { migrateLegacyWallpaper, migrateThemeWallpapers, themeWallpaperKey, themeWallpaperWithFallback, normalizeWallpaper, normalizeWallpapers, readWallpaperImage, sampleImageTopColor, isLightWallpaper, WALLPAPERS_KEY, WallpaperUploadTickets, wallpaperImage, wallpaperScopeKey, wallpaperTopColor, type ChatWallpaper, type ChatWallpapers } from './chatWallpaper'
 import { buildStoryVariablesPrompt, runStoryScript } from './storyScripts'
 import { addConversationParticipant, createFreshConversationFrom, removeConversationParticipant, removeConversationParticipants, restartConversationInPlace, type Conversation, type ConversationContextSnapshot, type Message } from './conversationLifecycle'
-import { healOrphanCharacterData, remapCharacterIdInConversation } from './characterRemap'
+import { healOrphanCharacterData, relinkStoryProjects, remapCharacterIdInConversation } from './characterRemap'
 import { createConversationTrashEntry, restoreConversationTrashEntry, type ConversationTrashEntry } from './conversationTrash'
 import { appendReplyAlternative, captureConversationContext, contextAtMessage, forkConversationAtMessage, projectContextFromSnapshot, replyAlternatives, restoreConversationContext, selectReplyAlternative, storeContextSnapshot } from './conversationBranches'
 import { memoriesForConversationCharacter, mergeConversationCharacterMemories, migrateCardMemoriesToConversations, setConversationCharacterMemories } from './conversationCharacterMemory'
@@ -822,8 +822,11 @@ function App() {
   // v390：删卡后留在群聊里的幕后手记/对话记忆，导入同名新卡后自动改挂过去（只有一张同名卡时）。
   useEffect(() => {
     if (!persistenceReady) return
-    const { conversations: healed, moved } = healOrphanCharacterData(conversations, characters)
-    if (moved) setConversations(healed)
+    const { conversations: healed, moved, links } = healOrphanCharacterData(conversations, characters)
+    if (!moved) return
+    setConversations(healed)
+    setStoryProjects((current) => relinkStoryProjects(current, links))
+    window.setTimeout(() => window.alert(`已把旧卡留下的幕后手记和记忆接到新卡上（${moved} 段对话）。`), 400)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistenceReady, characters])
   const [storageUsage, setStorageUsage] = useState('正在计算…')
@@ -5404,7 +5407,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v390 · 2026.12.15 删卡单聊进回收站，幕后手记接回新卡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v391 · 2026.12.15 旧卡记忆接回新卡，剧本项目也挂回</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

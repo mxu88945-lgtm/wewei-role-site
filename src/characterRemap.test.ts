@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { healOrphanCharacterData, remapCharacterIdInConversation } from './characterRemap'
+import { healOrphanCharacterData, relinkStoryProjects, remapCharacterIdInConversation } from './characterRemap'
 import type { Conversation } from './conversationLifecycle'
 
 describe('v390 旧卡 id 改挂新卡', () => {
@@ -28,5 +28,11 @@ describe('v390 旧卡 id 改挂新卡', () => {
     expect(moved).toBe(1)
     expect(conversations[0].participantIds).toEqual(['a'])
     expect(conversations[0].backstageNotebook?.notes[0].characterId).toBe('new')
+  })
+  it('relinks story projects that hold the healed conversation', () => {
+    const projects = [{ conversationIds: ['g'], characterIds: ['a'] }, { conversationIds: ['z'], characterIds: [] }]
+    const next = relinkStoryProjects(projects, [{ conversationId: 'g', characterId: 'new' }])
+    expect(next[0].characterIds).toEqual(['a', 'new'])
+    expect(next[1]).toBe(projects[1])
   })
 })
