@@ -3,7 +3,7 @@ import { ChatApiError, completeChat, type ChatApiContentPart } from './chatApi'
 import type { ApiChannel } from './apiChannels'
 import { createCharacterCardPng, importCharacterCard, type Character, type RegexScript } from './characterCard'
 import {
-  applyWorkshopCopilotPatch, buildCharacterWorkshopPrompt, buildWorkshopLibraryCatalog, searchWorkshopLibrary, buildWorkshopCopilotCompressionPrompt, buildWorkshopCopilotMemoryDistillPrompt, buildWorkshopReferenceCards,
+  applyWorkshopCopilotPatch, buildCharacterWorkshopPrompt, buildWorkshopLibraryCatalog, searchWorkshopLibrary, matchLibraryCardByName, buildWorkshopCopilotCompressionPrompt, buildWorkshopCopilotMemoryDistillPrompt, buildWorkshopReferenceCards,
   buildWorkshopCopilotPrompt, characterFromWorkshopDraft, createEmptyCharacterWorkshopDraft,
   describeWorkshopCopilotPatch, normalizeWorkshopRegexScript, workshopDraftFromCharacter, buildCardEnhancePrompt, parseCardEnhanceResponse, applyCardEnhancement, enhancedCopyFromDraft, updatedCharacterFromDraft, parseCharacterWorkshopDraft, parseWorkshopCopilotResponse,
   type CharacterWorkshopBrief, type CharacterWorkshopDraft, type WorkshopCopilotMessage, type WorkshopCopilotPatch,
@@ -176,6 +176,15 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const [avatar, setAvatar] = useState(saved.avatar || '')
   const [baseCharacter, setBaseCharacter] = useState<Character | null>(saved.baseCharacter || null)
   const [enhanceNote, setEnhanceNote] = useState(saved.enhanceNote || '')
+  // v387：草稿没绑原卡但名字跟角色库里唯一一张卡相同 → 也能「更新原卡」
+  const nameMatchedBase = useMemo(() => baseCharacter ? null : matchLibraryCardByName(characters, result?.name), [baseCharacter, characters, result?.name])
+  const updateTarget = baseCharacter ? (characters.find((card) => card.id === baseCharacter.id) || baseCharacter) : nameMatchedBase
+  const updateOriginalCard = () => {
+    if (!result || !updateTarget || !onUpdate) return
+    if (!window.confirm(`用工坊草稿覆盖角色库里的「${updateTarget.name}」？聊天记录和记忆不受影响。`)) return
+    localStorage.removeItem(WORKSHOP_STORAGE_KEY)
+    onUpdate(updatedCharacterFromDraft(updateTarget, result, avatar || updateTarget.avatar))
+  }
   const [enhanceState, setEnhanceState] = useState<'idle' | 'loading' | 'enhancing'>('idle')
   const [pickCharacterId, setPickCharacterId] = useState('')
   const enhanceControllerRef = useRef<AbortController | null>(null)
@@ -495,7 +504,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     try {
       const recalled = await recallMemoryBlock(request, history)
       if (controller.signal.aborted) throw new DOMException('aborted', 'AbortError')
-      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep })
+      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
       const content: ChatApiContentPart[] = [
         { type: 'text', text: prompt },
         ...images.map((image): ChatApiContentPart => ({ type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } })),
@@ -530,6 +539,28 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         setCopilotLookup({ request, note })
         return
       }
+      // v387：她要改的是角色库里那张卡本身 → 整张载入草稿并绑定原卡，接着改（之后「更新原卡」覆盖）
+      let editLoadedNote = ''
+      if (response.editCard) {
+        const { ids, missing } = searchWorkshopLibrary(characters, [response.editCard], 1)
+        const target = ids.length ? characters.find((card) => card.id === ids[0]) : undefined
+        if (target && baseCharacter?.id !== target.id) {
+          const loaded = workshopDraftFromCharacter(target)
+          if (resultRef.current) pushCopilotUndo(resultRef.current)
+          resultRef.current = loaded
+          setResult(loaded); setBaseCharacter(target); setAvatar(target.avatar || ''); setCardImage(''); setPendingCopilotPatch(null); setEnhanceNote('')
+          editLoadedNote = `\n\n📝 已把「${target.name}」整张调进草稿，绑定原卡——改完点「更新原卡」就覆盖角色库里那张。`
+          if (!response.patch && copilotLookupRef.current < 1) {
+            copilotLookupRef.current += 1
+            appendCopilotMessage('assistant', `${response.reply}${editLoadedNote}`)
+            setCopilotState('idle')
+            setCopilotLookup({ request, note: `已把「${target.name}」整张载入当前草稿并绑定原卡，现在直接按她的话改草稿（patch），改完提醒她点「更新原卡」。` })
+            return
+          }
+        } else if (!target) {
+          editLoadedNote = `\n\n（角色库里没找到「${missing[0] || response.editCard}」，草稿没换）`
+        }
+      }
       if (response.patch && copilotAutoApply) {
         const before = resultRef.current || createEmptyCharacterWorkshopDraft()
         const after = applyWorkshopCopilotPatch(before, response.patch)
@@ -537,9 +568,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         resultRef.current = after
         setResult(after)
         setPendingCopilotPatch(null)
-        appendCopilotMessage('assistant', `${response.reply}\n\n✓ 已写入：${describeWorkshopCopilotPatch(response.patch).join('、') || response.patch.summary}`)
+        appendCopilotMessage('assistant', `${response.reply}${editLoadedNote}\n\n✓ 已写入：${describeWorkshopCopilotPatch(response.patch).join('、') || response.patch.summary}`)
       } else {
-        appendCopilotMessage('assistant', response.reply)
+        appendCopilotMessage('assistant', `${response.reply}${editLoadedNote}`)
         if (response.patch) setPendingCopilotPatch(response.patch)
       }
       if (response.next) {
@@ -901,7 +932,8 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const composerEl = <WorkshopCopilotComposer ref={composerRef} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} disabled={copilotState !== 'idle'} thinking={copilotState === 'thinking'} imageBusy={copilotImageBusy} imageCount={copilotImages.length} onSend={sendFromComposer} onStop={stopCopilot} onPickImage={pickCopilotImage} onFocus={onComposerFocus} />
 
   if (isWindow) {
-    const hasStatus = Boolean(refCards.length || pendingCopilotPatch || (copilotNext && copilotIdle) || copilotUndoSnapshot)
+    const showUpdateOriginal = Boolean(updateTarget && onUpdate && result && copilotUndoStack.length)
+    const hasStatus = Boolean(refCards.length || pendingCopilotPatch || (copilotNext && copilotIdle) || copilotUndoSnapshot || showUpdateOriginal)
     return <div className="workshop-window-page">
       <div className={`workshop-window${copilotFullBox?.keyboard ? ' kb-open' : ''}`} style={windowStyle}>
         <header className="ww-header">
@@ -917,6 +949,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
           {proposalEl}
           {nextEl}
           {undoEl}
+          {showUpdateOriginal && updateTarget && <div className="copilot-undo ww-update-original"><span>草稿改的是「{updateTarget.name}」</span><button disabled={copilotState !== 'idle'} onClick={updateOriginalCard}>更新原卡</button></div>}
         </div>}
         <div ref={copilotChatRef} className="copilot-chat ww-chat" aria-live="polite">
           {copilotMessages.length === 0 && copilotState !== 'thinking' && <>{welcomeEl}{quickPrompts}</>}
@@ -937,7 +970,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
             {sessionMemoryEl}
             {copilotMessages.length > 0 && <div className="ww-sheet-section"><small>快捷说法</small>{quickPrompts}</div>}
             {previewEl && <div className="ww-sheet-section">{previewEl}</div>}
-            <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后点右上角「草稿」进工坊页加入角色库{baseCharacter ? '或更新原卡' : ''}。</div>
+            <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后点右上角「草稿」进工坊页加入角色库{updateTarget ? '或更新原卡' : ''}。</div>
           </div>
         </div>}
       </div>
@@ -976,7 +1009,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         {imagePreviewEl}
         {imageInputEl}
         {composerEl}
-        <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后在页面最下面加入角色库{baseCharacter ? '或更新原卡' : ''}。压缩上下文后仅保留截图结论，不保留旧图片。</div>
+        <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后在页面最下面加入角色库{updateTarget ? '或更新原卡' : ''}。压缩上下文后仅保留截图结论，不保留旧图片。</div>
       </div>
 
       <div className="workshop-card enhance-card">
@@ -1061,7 +1094,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
             <button className="workshop-delete" onClick={() => patchResult({ regexScripts: result.regexScripts.filter((item) => item.id !== script.id) })}>删除这条美化</button>
           </details>)}
         </div>
-        <div className="workshop-export-block"><div className="workshop-actions"><button onClick={() => { const character = makeCharacter(); if (character) onExport(character) }}>导出 V3 JSON</button><button disabled={!avatar || pngExporting} onClick={exportPng}>{pngExporting ? '正在生成并自检…' : avatar ? '导出／分享元数据 PNG' : '上传立绘后导出 PNG'}</button>{baseCharacter && onUpdate && <button className="primary" onClick={() => { if (!result || !window.confirm(`用工坊草稿覆盖角色库里的「${baseCharacter.name}」？聊天记录和记忆不受影响。`)) return; localStorage.removeItem(WORKSHOP_STORAGE_KEY); onUpdate(updatedCharacterFromDraft(baseCharacter, result, avatar)) }}>更新原卡</button>}<button className={baseCharacter && onUpdate ? '' : 'primary'} onClick={() => { const character = makeCharacter(); if (character) onSave(character) }}>{baseCharacter ? '另存为新卡' : '加入角色库'}</button></div>{exportNotice && <div className="workshop-export-notice">✓ {exportNotice}</div>}<div className="workshop-export-tip">iPhone：请选择“存储到文件”，再从文件 App 导入。存进相册会被系统洗掉角色卡元数据。</div></div>
+        <div className="workshop-export-block"><div className="workshop-actions"><button onClick={() => { const character = makeCharacter(); if (character) onExport(character) }}>导出 V3 JSON</button><button disabled={!avatar || pngExporting} onClick={exportPng}>{pngExporting ? '正在生成并自检…' : avatar ? '导出／分享元数据 PNG' : '上传立绘后导出 PNG'}</button>{updateTarget && onUpdate && <button className="primary" onClick={updateOriginalCard}>更新原卡{baseCharacter ? '' : `「${updateTarget.name}」`}</button>}<button className={updateTarget && onUpdate ? '' : 'primary'} onClick={() => { const character = makeCharacter(); if (character) onSave(character) }}>{updateTarget ? '另存为新卡' : '加入角色库'}</button></div>{exportNotice && <div className="workshop-export-notice">✓ {exportNotice}</div>}<div className="workshop-export-tip">iPhone：请选择“存储到文件”，再从文件 App 导入。存进相册会被系统洗掉角色卡元数据。</div></div>
       </>}
     </section>
   </div>

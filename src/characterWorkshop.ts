@@ -71,6 +71,8 @@ export type WorkshopCopilotResponse = {
   next: string
   /** v385：助手想翻角色库里的哪几张卡（名字/故事/关键词），系统读完会让它接着答 */
   readCards?: string[]
+  /** v387：她要直接改角色库里已有的哪张卡（卡名）——系统把那张卡整张载入草稿并绑定原卡，改完一点「更新原卡」就覆盖原卡 */
+  editCard?: string
 }
 
 export const createEmptyCharacterWorkshopDraft = (): CharacterWorkshopDraft => ({
@@ -196,7 +198,9 @@ export function isWorkshopDraftBlank(draft: CharacterWorkshopDraft) {
   return !draft.name.trim() && !draft.description.trim() && !draft.greeting.trim() && !draft.personality.trim()
 }
 
-export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, library, pendingPatch, autoApply = false, autoStep = 0, now }: {
+export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, profile, references, library, pendingPatch, autoApply = false, autoStep = 0, now, boundCard }: {
+  /** v387：草稿绑定的角色库原卡名（有 = 改完可「更新原卡」） */
+  boundCard?: string
   /** v386：此刻时间（给了才写「此刻」一行，记忆里的今天/昨天按它算） */
   now?: number
   draft: CharacterWorkshopDraft
@@ -269,6 +273,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   "reply":"给用户看的自然回复",
   "next":"紧接着要自己去做的下一步；没有就写空字符串",
   "readCards":[],
+  "editCard":"",
   "patch": null 或 {
     "summary":"本次改动摘要",
     "fields":{"greeting":"只放确实要修改的完整新值"},
@@ -285,6 +290,12 @@ ${library?.trim() ? `
 - 这一轮 reply 只写一句“我去翻一下××的卡”，patch 为 null，next 留空；
 - 系统会把整张卡（人物档案、世界书、正则名称）读进参考卡，再让你接着回答她刚才那句话。
 已经在参考卡里的不用再读；跟角色库无关的问题 readCards 留空数组。
+
+直接改原卡（editCard）：
+参考卡只读，只适合“照着它做新卡/副卡”。她要改的就是角色库里那张卡本身——“改一下谢聿衡的开场白”“给XX加条世界书”“把XX的状态栏换个颜色”“XX那张卡人设再改改”——而当前草稿还不是那张卡时：
+- 在 editCard 写那张卡的名字（照目录写），readCards 留空，patch 为 null，reply 只写一句“我把××的卡调进草稿”；
+- 系统会把整张卡载入草稿并绑定原卡，再让你接着改；改完提醒她点「更新原卡」（会覆盖角色库里那张，聊天记录和记忆不受影响）。
+- 要做的是新角色、副卡、NPC，或她说“另存一张”，不要用 editCard。草稿已经是那张卡时也不用再写。
 
 角色库目录：
 ${library.trim()}
@@ -313,6 +324,7 @@ ${recent}
 当前尚未写入的提案：
 ${pendingPatch ? JSON.stringify(pendingPatch) : '暂无'}
 
+${boundCard ? `当前草稿绑定的是角色库里的原卡「${boundCard}」：patch 改的就是它，改完提醒她点「更新原卡」覆盖原卡。` : '当前草稿没有绑定角色库里的卡（保存时会加成一张新卡）。'}
 当前工坊草稿：
 ${JSON.stringify(copilotDraftView(draft))}
 
@@ -385,7 +397,8 @@ export function parseWorkshopCopilotResponse(raw: string): WorkshopCopilotRespon
   const reply = tlStripDayMarker(text(source.reply)) || '我已经整理好这次建议。'
   const next = text(source.next)
   const readCards = texts(source.readCards).map((item) => item.trim()).filter(Boolean).slice(0, 3)
-  const extra = readCards.length ? { readCards } : {}
+  const editCard = text(source.editCard).trim()
+  const extra = { ...(readCards.length ? { readCards } : {}), ...(editCard ? { editCard } : {}) }
   if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null, next, ...extra }
   const patchSource = source.patch as Record<string, unknown>
   const fields = parseCopilotFields(patchSource.fields)
@@ -905,6 +918,14 @@ export function buildWorkshopLibraryCatalog(cards: Character[], budget = 9000): 
   const lines: string[] = []; let room = budget
   for (const card of sorted) { const l = line(card, 0); if (l.length + 1 > room) break; lines.push(l); room -= l.length + 1 }
   return `${lines.join('\n')}\n（还有 ${sorted.length - lines.length} 张没列出，可直接写名字或关键词去翻）`
+}
+
+/** v387：草稿还没绑定原卡、但名字和角色库里某张卡完全一样时，认它为原卡（只认唯一同名） */
+export function matchLibraryCardByName(cards: Character[], name: string | undefined): Character | null {
+  const n = (name || '').trim()
+  if (!n) return null
+  const hits = cards.filter((card) => (card.name || '').trim() === n)
+  return hits.length === 1 ? hits[0] : null
 }
 
 /** v385：按助手给的名字/故事/关键词在角色库里找卡。名字精确 > 名字包含 > 故事名 > 标签/简介 > 档案/世界书全文。 */
