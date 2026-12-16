@@ -39,6 +39,8 @@ export type WorkshopCopilotMessage = {
   role: 'user' | 'assistant'
   content: string
   images?: Array<{ id: string; name: string; dataUrl: string }>
+  /** v397：她随消息发的文字文件（只存名字和大小用来显示；内容只在那一轮发给模型） */
+  files?: Array<{ name: string; size: number }>
   /** v386：发送时间（毫秒）。每天她的第一句在请求里标〔12月15日 周二 19:09〕，记忆提炼分得清哪天做了什么。旧消息没有。 */
   createdAt?: number
 }
@@ -220,7 +222,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   autoStep?: number
 }) {
   const blank = isWorkshopDraftBlank(draft)
-  const recent = workshopTranscriptLines(messages.slice(-10), ({ role, content, images }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? `\n[本轮附有 ${images.length} 张截图；视觉细节以助手随后写出的文字结论为准]` : ''}`).join('\n') || '暂无'
+  const recent = workshopTranscriptLines(messages.slice(-10), ({ role, content, images, files }) => `${role === 'user' ? '用户' : '助手'}：${content}${images?.length ? `\n[本轮附有 ${images.length} 张截图；视觉细节以助手随后写出的文字结论为准]` : ''}${files?.length ? `\n[本轮附了文件：${files.map((file) => file.name).join('、')}；内容只在那一轮给过，以助手当时的回复为准]` : ''}`).join('\n') || '暂无'
   return `你是“惟境 AI 角色卡工坊助手”，是用户长期合作的角色卡搭档。你可以和她自由聊天、讨论设定、给出自己的判断和建议，也可以用下面的“工具”（patch）亲手把整张 Character Card V3 做出来或改好。你不是只会套模板的生成器：每张卡按这个角色和用户的意思来设计。
 
 你的工具（都写在 patch 里，一次可以用多个）：

@@ -18,6 +18,7 @@ import OpeningTemplateEditor from './OpeningTemplateEditor'
 import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
+import { attachmentPromptText, attachmentSizeLabel, isReadableAttachment, prepareChatAttachment, type ChatAttachment } from './chatAttachments'
 import WorkshopCopilotDrawer, { type WorkshopDrawerPanel } from './WorkshopCopilotDrawer'
 import { copilotDisplayName, loadCopilotIdentity, saveCopilotIdentity, withCopilotName, type CopilotIdentity } from './workshopCopilotIdentity'
 import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, recallOldTranscript, loadCopilotPersona, withCopilotPersona, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
@@ -308,6 +309,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const copilotCardRef = useRef<HTMLDivElement | null>(null)
   const pageScrollRef = useRef(0)
   const [copilotImages, setCopilotImages] = useState<PendingCopilotImage[]>([])
+  // v397：「＋ → 文件」：txt / md / json 角色卡等文字文件，最多 3 个，只在发出的那一轮把内容给模型
+  const [copilotFiles, setCopilotFiles] = useState<ChatAttachment[]>([])
+  const copilotFileInputRef = useRef<HTMLInputElement | null>(null)
   const [copilotImageBusy, setCopilotImageBusy] = useState(false)
   const [copilotState, setCopilotState] = useState<'idle' | 'thinking' | 'compressing'>('idle')
   const [copilotError, setCopilotError] = useState('')
@@ -504,8 +508,8 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     }
   }
 
-  const appendCopilotMessage = (role: WorkshopCopilotMessage['role'], content: string, images?: WorkshopCopilotMessage['images']) => {
-    const message = { id: crypto.randomUUID(), role, content, createdAt: Date.now(), ...(images?.length ? { images } : {}) }
+  const appendCopilotMessage = (role: WorkshopCopilotMessage['role'], content: string, images?: WorkshopCopilotMessage['images'], files?: WorkshopCopilotMessage['files']) => {
+    const message = { id: crypto.randomUUID(), role, content, createdAt: Date.now(), ...(images?.length ? { images } : {}), ...(files?.length ? { files } : {}) }
     setCopilotMessages((current) => [...current, message])
     return message
   }
@@ -515,7 +519,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     const lookupNote = options.lookupNote || ''
     if (!lookupNote) copilotLookupRef.current = 0
     const typedRequest = (quickRequest ?? composerRef.current?.getText() ?? '').trim()
-    const request = typedRequest || (copilotImages.length ? '请查看我附上的截图，结合当前工坊草稿和已有正则，指出画面里不对的地方，并给出可以写入工坊的修正方案。' : '')
+    const request = typedRequest || (copilotImages.length ? '请查看我附上的截图，结合当前工坊草稿和已有正则，指出画面里不对的地方，并给出可以写入工坊的修正方案。' : copilotFiles.length ? '我发了文件给你，先读一下，说说里面是什么、可以怎么用到这张卡上。' : '')
     if (!request || copilotState !== 'idle' || copilotImageBusy) return
     if (!channel?.apiKey.trim() || !channel.modelName.trim()) { setCopilotError('当前 API 渠道还没有可用的密钥或模型，请先去 API 设置。'); return }
     if (!autoStep) copilotAutoStepRef.current = 0
@@ -527,15 +531,17 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     copilotControllerRef.current = controller
     const { older: olderHistory, live: history } = splitCopilotHistory(copilotMessages)
     const images = copilotImages
+    const files = lookupNote || autoStep ? [] : copilotFiles
+    const fileBlock = files.length ? attachmentPromptText(files, true, 24_000) : ''
     const displayImages = images.map(({ id, name, thumbnailUrl }) => ({ id, name, dataUrl: thumbnailUrl }))
     // 翻卡后的接续轮不再重复显示她的话
-    const userMessage = lookupNote ? null : appendCopilotMessage('user', autoStep ? `▸ 接着做：${request}` : request, displayImages)
-    setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('thinking')
+    const userMessage = lookupNote ? null : appendCopilotMessage('user', autoStep ? `▸ 接着做：${request}` : request, displayImages, files.map(({ name, size }) => ({ name, size })))
+    setCopilotInput(''); setCopilotImages([]); if (files.length) setCopilotFiles([]); setCopilotError(''); setCopilotState('thinking')
     let raw = ''
     try {
       const recalled = [await recallMemoryBlock(request, history), recallOldTranscript(request, olderHistory)].filter(Boolean).join('\n')
       if (controller.signal.aborted) throw new DOMException('aborted', 'AbortError')
-      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
+      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : fileBlock ? `${request}\n\n${fileBlock}` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
       const content: ChatApiContentPart[] = [
         { type: 'text', text: prompt },
         ...images.map((image): ChatApiContentPart => ({ type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } })),
@@ -614,6 +620,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       if (userMessage) setCopilotMessages((current) => current.filter((message) => message.id !== userMessage.id))
       setCopilotInput(typedRequest)
       setCopilotImages(images)
+      if (files.length) setCopilotFiles(files)
       if (autoStep) { setCopilotInput(''); setCopilotNext(typedRequest) }
       if (controller.signal.aborted) { setCopilotState('idle'); return }
       setCopilotError(workshopRequestError(cause, channel, '工坊助手暂时没接住，请重试。'))
@@ -759,7 +766,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     void distillCopilotProfile({ messages: copilotMessages, sessionMemory: copilotMemory, draftName: currentDraftName() })
     copilotControllerRef.current?.abort()
     setCopilotMessages([]); setCopilotMemory(''); setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue('')
-    setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('idle')
+    setCopilotInput(''); setCopilotImages([]); setCopilotFiles([]); setCopilotError(''); setCopilotState('idle')
   }
 
   const addCopilotImages = async (files: FileList | null) => {
@@ -777,6 +784,25 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     } finally {
       setCopilotImageBusy(false)
       if (copilotImageInputRef.current) copilotImageInputRef.current.value = ''
+    }
+  }
+
+  const addCopilotFiles = async (list: FileList | null) => {
+    if (!list?.length) return
+    const room = 3 - copilotFiles.length
+    if (room <= 0) { setCopilotError('一次最多附 3 个文件，先删掉一个再选。'); return }
+    setCopilotError('')
+    const picked = Array.from(list)
+    const readable = picked.filter(isReadableAttachment)
+    try {
+      const prepared = await Promise.all(readable.slice(0, room).map(prepareChatAttachment))
+      setCopilotFiles((current) => [...current, ...prepared].slice(0, 3))
+      if (readable.length < picked.length) setCopilotError('有的文件读不了，只能发 TXT、Markdown、JSON、CSV、XML、YAML 这类文字文件；图片请点「图片」。')
+      else if (readable.length > room) setCopilotError(`一次最多附 3 个文件，已保留前 ${room} 个。`)
+    } catch (cause) {
+      setCopilotError(cause instanceof Error ? cause.message : '文件没读进来，换一个试试。')
+    } finally {
+      if (copilotFileInputRef.current) copilotFileInputRef.current.value = ''
     }
   }
 
@@ -912,6 +938,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const sendFromComposer = useCallback((text: string) => { void askCopilotRef.current(text) }, [])
   const stopCopilot = useCallback(() => { setCopilotContinue(''); copilotControllerRef.current?.abort() }, [])
   const pickCopilotImage = useCallback(() => copilotImageInputRef.current?.click(), [])
+  const pickCopilotFile = useCallback(() => copilotFileInputRef.current?.click(), [])
   const isWindow = mode === 'window'
   const [windowSheetOpen, setWindowSheetOpen] = useState(false)
   // v395：右侧抽屉 + 助手的头像/名字
@@ -970,6 +997,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     {copilotMessages.map((message) => <Fragment key={message.id}>{dayMarkers.has(message) && <div className="copilot-day-marker" role="separator">{tlAbsDate(message.createdAt, { time: true })}</div>}<div className={`copilot-message ${message.role}`}>
       {withAvatar && message.role === 'assistant' && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}
       <span>{message.role === 'user' ? '你' : '工坊助手'}</span>
+      {!!message.files?.length && <div className="copilot-message-files">{message.files.map((file, index) => <span key={`${file.name}-${index}`}>📄 {file.name}</span>)}</div>}
       {!!message.images?.length && <div className="copilot-message-images">{message.images.map((image) => <img key={image.id} src={image.dataUrl} alt={image.name || '用户截图'} />)}</div>}
       <p>{message.content}</p>
     </div></Fragment>)}
@@ -984,11 +1012,15 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const nextEl = copilotNext && copilotState === 'idle' && <div className="copilot-undo copilot-next"><span>下一步：{copilotNext}</span><button disabled={Boolean(pendingCopilotPatch)} onClick={() => { const step = copilotNext; copilotAutoStepRef.current += 1; setCopilotNext(''); void askCopilot(step, { autoStep: copilotAutoStepRef.current }) }}>{pendingCopilotPatch ? '先写入再继续' : '继续'}</button></div>
   const undoEl = copilotUndoSnapshot && <div className="copilot-undo"><span>{copilotUndoStack.length > 1 ? `改动已写入草稿 · 可退 ${copilotUndoStack.length} 步` : '上一次改动已写入草稿'}</span><button disabled={copilotState !== 'idle'} onClick={undoCopilotApply}>撤销上一步</button></div>
   const errorEl = copilotError && <div className="workshop-error">{copilotError}</div>
+  const filePreviewEl = !!copilotFiles.length && <div className="copilot-file-preview">
+    {copilotFiles.map((file) => <div key={file.id}><span aria-hidden="true">📄</span><span><b>{file.name}</b><small>{attachmentSizeLabel(file.size)}{file.truncated ? ' · 太长，只读前 20 万字' : ''}</small></span><button type="button" aria-label={`移除 ${file.name}`} onClick={() => setCopilotFiles((current) => current.filter((item) => item.id !== file.id))}>×</button></div>)}
+  </div>
   const imagePreviewEl = !!copilotImages.length && <div className="copilot-image-preview">
     {copilotImages.map((image) => <div key={image.id}><img src={image.thumbnailUrl} alt={image.name} /><button type="button" aria-label={`移除 ${image.name}`} onClick={() => setCopilotImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}
   </div>
-  const imageInputEl = <input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} />
-  const composerEl = <WorkshopCopilotComposer ref={composerRef} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} disabled={copilotState !== 'idle'} thinking={copilotState === 'thinking'} imageBusy={copilotImageBusy} imageCount={copilotImages.length} onSend={sendFromComposer} onStop={stopCopilot} onPickImage={pickCopilotImage} onFocus={onComposerFocus} />
+  // 文件选择不加 accept：iOS 遇到不认识的扩展名会把文件全变灰，改在代码里按名字/类型筛。
+  const imageInputEl = <><input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} /><input ref={copilotFileInputRef} className="copilot-image-input" type="file" multiple onChange={(event) => void addCopilotFiles(event.currentTarget.files)} /></>
+  const composerEl = <WorkshopCopilotComposer ref={composerRef} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} disabled={copilotState !== 'idle'} thinking={copilotState === 'thinking'} imageBusy={copilotImageBusy} imageCount={copilotImages.length} fileCount={copilotFiles.length} onSend={sendFromComposer} onStop={stopCopilot} onPickImage={pickCopilotImage} onPickFile={pickCopilotFile} onFocus={onComposerFocus} />
 
   if (isWindow) {
     const showUpdateOriginal = Boolean(updateTarget && onUpdate && result && copilotUndoStack.length)
@@ -1016,6 +1048,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
           <div ref={copilotEndRef} />
         </div>
         {errorEl}
+        {filePreviewEl}
         {imagePreviewEl}
         {imageInputEl}
         <div className="ww-composer">{composerEl}</div>
@@ -1063,6 +1096,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         {nextEl}
         {undoEl}
         {errorEl}
+        {filePreviewEl}
         {imagePreviewEl}
         {imageInputEl}
         {composerEl}

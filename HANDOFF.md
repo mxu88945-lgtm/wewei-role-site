@@ -4,11 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-16 17:20 CST，Hark 写）
-- 线上版本：**v395**，全量测试 1327 过，`npm run build` 过。v386–v395 都**没真机测**，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v397**，全量测试 1328 过，`npm run build` 过。v386–v397 都**没真机测**，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。
 - 等她反馈的：
-  0. 工坊窗口（v395）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。
+  0. 工坊窗口（v395）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。v396 修抽屉被 .workshop-window(118) 盖住。v397 输入框改圆形＋（图片 / 文件，文件用 chatAttachments，只在发出那一轮给模型，24k 字预算）+ 小圆箭头。
   1. 工坊助手（v394）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
   2. 全局记忆模型她选了 Mistral Large 4（海获 `nv/mistral-large-4-1t-a52b`），约好聊几轮去记忆库看有没有新条目。
   3. 谢聿衡卡（v393 状态栏顺序）：已开的聊天要编辑或重开才显示对。

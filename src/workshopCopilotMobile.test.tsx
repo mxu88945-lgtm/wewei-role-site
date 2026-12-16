@@ -97,8 +97,9 @@ describe('v366 回车键', () => {
   it('输入框带 enterkeyhint', () => {
     const html = renderToStaticMarkup(<WorkshopCopilotComposer placeholder="先聊角色构想" disabled={false} thinking={false} imageBusy={false} imageCount={0} onSend={() => {}} onStop={() => {}} onPickImage={() => {}} />)
     expect(html).toMatch(/enterKeyHint="(enter|send)"|enterkeyhint="(enter|send)"/i)
-    expect(html).toContain('＋ 图片')
-    expect(html).toContain('发送')
+    // v397：圆形「＋」（图片 / 文件）+ 小圆箭头发送
+    expect(html).toContain('copilot-plus')
+    expect(html).toContain('aria-label="发送"')
   })
 })
 
