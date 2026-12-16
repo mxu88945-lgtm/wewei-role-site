@@ -411,3 +411,10 @@ button.ww-avatar { padding: 0; border: 0; overflow: hidden; font: inherit; }
 .copilot-image-actions button:disabled { opacity: .45; }
 .copilot-draw-stop { margin-left: 8px; padding: 2px 9px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--theme-accent) 12%, transparent); color: var(--theme-accent-text); font: inherit; font-size: 11px; }
 .copilot-cover-notice { margin: 4px 12px; color: #9a8fa0; font-size: 11px; text-align: center; }
+/* v399.1：生图模型获取列表 */
+.ww-drawer-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ww-drawer-fetch { padding: 5px 12px; border: 0; border-radius: 999px; background: var(--theme-accent-soft); color: var(--theme-accent-text); font: inherit; font-size: 12px; font-weight: 700; }
+.ww-drawer-fetch:disabled { opacity: .45; }
+.ww-drawer-model-list { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
+.ww-drawer-model-list button { padding: 10px 12px; border: 1px solid rgba(125,104,141,.14); border-radius: 12px; background: rgba(255,255,255,.82); color: #51435e; font: inherit; font-size: 13px; text-align: left; word-break: break-all; }
+.ww-drawer-model-list button.active { border-color: var(--theme-accent); background: var(--theme-accent-soft); color: var(--theme-accent-text); font-weight: 700; }

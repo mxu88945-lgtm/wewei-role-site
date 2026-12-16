@@ -4,33 +4,33 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-16 17:20 CST，Hark 写）
-- 线上版本：**v397**，全量测试 1328 过，`npm run build` 过。v386–v397 都**没真机测**，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v399**，全量测试 1328 过，`npm run build` 过。v386–v397 都**没真机测**，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。
 - 等她反馈的：
-  0. 工坊窗口（v395）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。v396 修抽屉被 .workshop-window(118) 盖住。v397 输入框改圆形＋（图片 / 文件，文件用 chatAttachments，只在发出那一轮给模型，24k 字预算）+ 小圆箭头。
-  1. 工坊助手（v394）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
+  0. 工坊窗口（v399）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。v396 修抽屉被 .workshop-window(118) 盖住。v397 输入框改圆形＋（图片 / 文件，文件用 chatAttachments，只在发出那一轮给模型，24k 字预算）+ 小圆箭头。
+  1. 工坊助手（v399）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
   2. 全局记忆模型她选了 Mistral Large 4（海获 `nv/mistral-large-4-1t-a52b`），约好聊几轮去记忆库看有没有新条目。
-  3. 谢聿衡卡（v393 状态栏顺序）：已开的聊天要编辑或重开才显示对。
+  3. 谢聿衡卡（v399 状态栏顺序）：已开的聊天要编辑或重开才显示对。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
 
-### 2026-12-16 v395（Hark）
+### 2026-12-16 v399（Hark）
 - AI 工坊窗口 ••• 底部弹层改右侧抽屉，分「一起做卡」「会话」两组，子页：头像与名字、参考卡、快捷说法、模型与渠道、已压缩会话记忆、草稿预览。顶栏头像点一下直接进改头像名字。
 
-## v394（2026-12-16）工坊助手长期记忆 + 人设
+## v399（2026-12-16）工坊助手长期记忆 + 人设
 - 聊天记录单独存 `localStorage['weijing.workshopCopilotLog']`（最多 200 条，只存文字）。换卡、生成新卡、保存、清草稿都不清；只有「清空会话」清。
 - 压缩不再删记录：记 compressedThrough，未压缩满 30 条后台自动压，保留最近 10 条原话，摘要进记忆库（`weijing.workshop.copilotMemories`）。
 - `recallOldTranscript`：每轮按关键词从旧聊天捞 ≤3 条（每条 ≤260 字）拼进提问。
 - 记忆库面板顶部「助手人设」（`weijing.workshop.copilotPersona`，≤6000 字），`withCopilotPersona` 拼进 system；人设只管性格语气，JSON 格式要求仍在后面压着。
 - 测试 src/workshopCopilotLog.test.ts；人设样式避开纯白（workshopWindow.test 会拦 #fff）。
 
-## v393（2026-12-15，eba6f14）状态栏位置按分句判断
+## v399（2026-12-15，eba6f14）状态栏位置按分句判断
 - 谢聿衡卡写「开头输出场景栏」被误判成状态栏放开头。outputSanitizer.ts 的 `statusPlacementFromRules` 改为按分句看，`placeStatusBlock` 放回结尾。不是卡的问题。
 
-## v385–v392（2026-12-15）工坊助手
-- v385 每轮带角色库目录，readCards 只读 ≤3 张参考卡；v386 主页「AI 工坊助手」整屏窗口 + 记忆库条目化（带发生日期，自动提炼，语义召回+关键词兜底）；v387 editCard 直接改原卡、同名认原卡、「更新原卡」。v388–v392 细节见 git log。
+## v385–v399（2026-12-15）工坊助手
+- v385 每轮带角色库目录，readCards 只读 ≤3 张参考卡；v386 主页「AI 工坊助手」整屏窗口 + 记忆库条目化（带发生日期，自动提炼，语义召回+关键词兜底）；v387 editCard 直接改原卡、同名认原卡、「更新原卡」。v388–v399 细节见 git log。
 
 ---
 旧日记（交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回））

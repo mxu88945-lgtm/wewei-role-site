@@ -17,23 +17,45 @@ export const WORKSHOP_IMAGE_SIZES: Array<{ value: WorkshopImageGenConfig['size']
 
 const storage = () => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
 
+type Profile = Pick<WorkshopImageGenConfig, 'baseUrl' | 'apiKey' | 'model'>
+type Stored = { kind?: WorkshopImageGenKind; size?: string; profiles?: Partial<Record<WorkshopImageGenKind, Partial<Profile>>> } & Partial<Profile>
+
+function readStored(): Stored {
+  try { return JSON.parse(storage()?.getItem(WORKSHOP_IMAGE_GEN_KEY) || '{}') || {} } catch { return {} }
+}
+
+// v400.1：两种接口各存各的地址、密钥、模型，切换不串
+function profileFor(stored: Stored, kind: WorkshopImageGenKind): Profile {
+  const saved = stored.profiles?.[kind]
+  const legacy = !stored.profiles && (stored.kind || 'images') === kind ? stored : undefined
+  const source = saved || legacy
+  const plot = kind === 'images' ? readPlotImageGenerationConfig() : { baseUrl: '', apiKey: '', model: '' }
+  const pick = (key: keyof Profile) => typeof source?.[key] === 'string' ? String(source[key]) : plot[key]
+  return { baseUrl: pick('baseUrl'), apiKey: pick('apiKey'), model: pick('model') }
+}
+
 export function loadWorkshopImageGen(): WorkshopImageGenConfig {
-  let value: Partial<WorkshopImageGenConfig> = {}
-  try { value = JSON.parse(storage()?.getItem(WORKSHOP_IMAGE_GEN_KEY) || '{}') || {} } catch { value = {} }
-  const plot = readPlotImageGenerationConfig()
-  const has = (key: keyof WorkshopImageGenConfig) => typeof value[key] === 'string'
-  return {
-    kind: value.kind === 'chat' ? 'chat' : 'images',
-    // 没单独设过就先借用「幕后配图」那套接口
-    baseUrl: has('baseUrl') ? String(value.baseUrl) : plot.baseUrl,
-    apiKey: has('apiKey') ? String(value.apiKey) : plot.apiKey,
-    model: has('model') ? String(value.model) : plot.model,
-    size: value.size === '1024x1024' || value.size === '1536x1024' ? value.size : '1024x1536',
-  }
+  const stored = readStored()
+  const kind: WorkshopImageGenKind = stored.kind === 'chat' ? 'chat' : 'images'
+  const size = stored.size === '1024x1024' || stored.size === '1536x1024' ? stored.size : '1024x1536'
+  return { kind, size, ...profileFor(stored, kind) }
 }
 
 export function saveWorkshopImageGen(config: WorkshopImageGenConfig) {
-  try { storage()?.setItem(WORKSHOP_IMAGE_GEN_KEY, JSON.stringify(config)) } catch { /* 私密模式 */ }
+  const stored = readStored()
+  const profiles: Partial<Record<WorkshopImageGenKind, Profile>> = {
+    images: profileFor(stored, 'images'),
+    chat: profileFor(stored, 'chat'),
+    [config.kind]: { baseUrl: config.baseUrl, apiKey: config.apiKey, model: config.model },
+  }
+  try { storage()?.setItem(WORKSHOP_IMAGE_GEN_KEY, JSON.stringify({ kind: config.kind, size: config.size, profiles })) } catch { /* 私密模式 */ }
+}
+
+/** 切到另一种接口：带出那一种自己存的地址、密钥、模型 */
+export function switchWorkshopImageGenKind(config: WorkshopImageGenConfig, kind: WorkshopImageGenKind): WorkshopImageGenConfig {
+  if (config.kind === kind) return config
+  saveWorkshopImageGen(config)
+  return { kind, size: config.size, ...profileFor(readStored(), kind) }
 }
 
 export const workshopImageGenReady = (config: WorkshopImageGenConfig) => Boolean(config.baseUrl.trim() && config.apiKey.trim() && config.model.trim())

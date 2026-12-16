@@ -17,3 +17,20 @@ describe('v399 工坊生图', () => {
     expect(parseWorkshopCopilotResponse('{"reply":"好","drawImage":""}').drawImage).toBeUndefined()
   })
 })
+
+describe('v400.1 两种接口各存各的', () => {
+  it('切到聊天出图不带专门接口的地址，切回来还在', async () => {
+    const { loadWorkshopImageGen, saveWorkshopImageGen, switchWorkshopImageGenKind } = await import('./workshopImageGen')
+    const map = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v) }, removeItem: (k: string) => { map.delete(k) }, clear: () => map.clear() } })
+    const images = { ...loadWorkshopImageGen(), kind: 'images' as const, baseUrl: 'https://a/v1', apiKey: 'ka', model: 'gpt-image-1' }
+    saveWorkshopImageGen(images)
+    const chat = switchWorkshopImageGenKind(images, 'chat')
+    expect(chat.baseUrl).toBe('')
+    expect(chat.model).toBe('')
+    saveWorkshopImageGen({ ...chat, baseUrl: 'https://g/v1', apiKey: 'kg', model: 'gemini-2.5-flash-image' })
+    const back = switchWorkshopImageGenKind(loadWorkshopImageGen(), 'images')
+    expect(back).toMatchObject({ baseUrl: 'https://a/v1', model: 'gpt-image-1' })
+    expect(switchWorkshopImageGenKind(back, 'chat')).toMatchObject({ baseUrl: 'https://g/v1', model: 'gemini-2.5-flash-image' })
+  })
+})

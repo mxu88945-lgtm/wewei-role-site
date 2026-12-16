@@ -1,7 +1,8 @@
+import { fetchApiModels } from './chatApi'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { MAX_COPILOT_NAME } from './workshopCopilotIdentity'
 import { loadCopilotPersona, saveCopilotPersona } from './workshopCopilotMemory'
-import { WORKSHOP_IMAGE_SIZES, type WorkshopImageGenConfig } from './workshopImageGen'
+import { WORKSHOP_IMAGE_SIZES, switchWorkshopImageGenKind, type WorkshopImageGenConfig } from './workshopImageGen'
 
 // v395：AI 工坊窗口 ••• 改成右侧抽屉，样式与人格窗口的「窗口与设置」同一套（persona-* 类）。
 type Tap = (action: () => void) => { onPointerUp: (event: PointerEvent) => void; onClick: () => void }
@@ -120,11 +121,11 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
         </div>}
         {panel === 'imagegen' && <div className="ww-drawer-imagegen">
           <div className="ww-drawer-seg" role="radiogroup" aria-label="接口类型">
-            {([['images', '专门生图接口', 'gpt-image、dall-e 这类'], ['chat', '聊天里出图', 'gemini image 这类']] as const).map(([kind, label, sub]) => <button type="button" key={kind} role="radio" aria-checked={imageGen.kind === kind} className={imageGen.kind === kind ? 'active' : ''} {...tap(() => onImageGen({ ...imageGen, kind }))}><b>{label}</b><small>{sub}</small></button>)}
+            {([['images', '专门生图接口', 'gpt-image、dall-e 这类'], ['chat', '聊天里出图', 'gemini image 这类']] as const).map(([kind, label, sub]) => <button type="button" key={kind} role="radio" aria-checked={imageGen.kind === kind} className={imageGen.kind === kind ? 'active' : ''} {...tap(() => onImageGen(switchWorkshopImageGenKind(imageGen, kind)))}><b>{label}</b><small>{sub}</small></button>)}
           </div>
           <label className="ww-drawer-field"><span>接口地址 Base URL</span><input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.baseUrl} placeholder="https://…/v1" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, baseUrl: event.target.value })} /></label>
           <label className="ww-drawer-field"><span>密钥</span><input type="password" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.apiKey} placeholder="sk-…" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, apiKey: event.target.value })} /></label>
-          <label className="ww-drawer-field"><span>模型名</span><input type="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.model} placeholder={imageGen.kind === 'chat' ? 'gemini-2.5-flash-image' : 'gpt-image-1'} onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, model: event.target.value })} /></label>
+<ImageModelField key={imageGen.kind} config={imageGen} onChange={onImageGen} onFocusField={scrollField} tap={tap} />
           <div className="ww-drawer-field"><span>画幅</span><div className="ww-drawer-chips">{WORKSHOP_IMAGE_SIZES.map((size) => <button type="button" key={size.value} className={imageGen.size === size.value ? 'active' : ''} aria-pressed={imageGen.size === size.value} {...tap(() => onImageGen({ ...imageGen, size: size.value }))}>{size.label}</button>)}</div></div>
           <small className="ww-drawer-note">填好就能用：聊天里说「给他画张形象图」，它会照卡里的外貌写提示词去画。图下面可以「设为卡面」或直接「下载角色卡 PNG」（带元数据）。密钥只存在这台手机上。</small>
         </div>}
@@ -135,5 +136,36 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
         {panel === 'preview' && preview}
       </div>
     </aside>
+  </div>
+}
+
+// v399.1：生图模型也能「获取模型」，能画图的排前面
+const IMAGE_MODEL_PATTERN = /image|dall|imagen|flux|seedream|kolors|banana|midjourney|mj[-_]|stable|sdxl|\bsd\d|cogview|wanx|hidream|recraft|ideogram|qwen-image/i
+function ImageModelField({ config, onChange, onFocusField, tap }: { config: WorkshopImageGenConfig; onChange: (next: WorkshopImageGenConfig) => void; onFocusField: (element: HTMLElement) => void; tap: Tap }) {
+  const [models, setModels] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [onlyImage, setOnlyImage] = useState(true)
+  const load = async () => {
+    setLoading(true); setError('')
+    try {
+      const list = (await fetchApiModels({ baseUrl: config.baseUrl, apiKey: config.apiKey, protocol: 'openai' })).map((model) => model.id)
+      setModels(list)
+      if (!list.length) setError('这个接口没返回模型列表，手动填模型名也行。')
+      setOnlyImage(list.some((id) => IMAGE_MODEL_PATTERN.test(id)))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '获取失败，手动填模型名也行。')
+    } finally { setLoading(false) }
+  }
+  const imageCount = models.filter((id) => IMAGE_MODEL_PATTERN.test(id)).length
+  const shown = onlyImage && imageCount ? models.filter((id) => IMAGE_MODEL_PATTERN.test(id)) : models
+  return <div className="ww-drawer-field">
+    <span className="ww-drawer-field-head">模型名<button type="button" className="ww-drawer-fetch" disabled={loading || !config.baseUrl.trim() || !config.apiKey.trim()} {...tap(() => { void load() })}>{loading ? '获取中…' : models.length ? '重新获取' : '获取模型'}</button></span>
+    <input type="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={config.model} placeholder={config.kind === 'chat' ? 'gemini-2.5-flash-image' : 'gpt-image-1'} onFocus={(event) => onFocusField(event.currentTarget)} onChange={(event) => onChange({ ...config, model: event.target.value })} />
+    {error && <small className="ww-drawer-note">{error}</small>}
+    {!!models.length && <>
+      {!!imageCount && imageCount < models.length && <div className="ww-drawer-chips"><button type="button" className={onlyImage ? 'active' : ''} {...tap(() => setOnlyImage(true))}>能画图的 {imageCount}</button><button type="button" className={onlyImage ? '' : 'active'} {...tap(() => setOnlyImage(false))}>全部 {models.length}</button></div>}
+      <div className="ww-drawer-model-list">{shown.map((id) => <button type="button" key={id} className={config.model === id ? 'active' : ''} aria-pressed={config.model === id} {...tap(() => onChange({ ...config, model: id }))}>{config.model === id ? '✓ ' : ''}{id}</button>)}</div>
+    </>}
   </div>
 }
