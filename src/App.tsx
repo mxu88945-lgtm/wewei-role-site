@@ -535,6 +535,8 @@ function HomeGlyph({ kind, children }: { kind: HomeGlyphKind; children?: React.R
   return <span className="home-icon" data-home-icon={kind}><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">{paths[kind]}</svg>{children}</span>
 }
 
+const storyWakeOn = () => { try { return localStorage.getItem('weijing.storyWake') === '1' } catch { return false } }
+
 function App() {
   const [page, setPage] = useState<Page>('home')
   const [taskDueNotices, setTaskDueNotices] = useState<PersonaTaskDue[]>([])
@@ -722,7 +724,7 @@ function App() {
   useEffect(() => {
     writeRoleWakeConfig(roleWake)
     const pull = async () => {
-      if (!roleWake.enabled || !roleWake.url || !roleWake.key) return
+      if (!roleWake.enabled || !roleWake.url || !roleWake.key || !storyWakeOn()) return
       const target = conversationsRef.current.filter((item) => !item.phone && item.kind !== 'group' && item.characterId === activeId).sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (!target) return
       const incoming = await pullRoleWakeInbox(activeId, roleWake)
@@ -4264,7 +4266,8 @@ function App() {
     const userMessage = { id: nextMessageId(sourceMessages), role: 'user' as const, text, ...(images.length ? { images } : {}) }
     const baseMessages: Message[] = [...sourceMessages, userMessage]
     await generateAssistant(conversation, baseMessages)
-    if (roleWake.enabled && !conversation.phone) {
+    // v401：长剧情不再定时唤醒（她说「长剧情这个提醒可以不要」）；人格窗口的照旧。localStorage weijing.storyWake=1 可恢复。
+    if (roleWake.enabled && !conversation.phone && storyWakeOn()) {
       const latest = conversationsRef.current.find((item) => item.id === conversation!.id) || { ...conversation, messages: baseMessages }
       const character = characters.find((item) => item.id === conversation!.characterId) || activeCharacter
       const deviceId = pushOn() ? pushDeviceId() : ''
@@ -5408,7 +5411,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v400 · 2026.12.16 生图模型可以「获取模型」；两种接口各存各的地址和密钥</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v401 · 2026.12.16 长剧情不再主动发唤醒消息，人格窗口照旧</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
