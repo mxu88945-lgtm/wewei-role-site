@@ -18,7 +18,7 @@ import OpeningTemplateEditor from './OpeningTemplateEditor'
 import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
-import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
+import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, recallOldTranscript, loadCopilotPersona, withCopilotPersona, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
 import { DEFAULT_EMBED_MODEL, getSemanticState, semanticChannel, subscribeSemantic } from './semanticRuntime'
 import { embedTexts } from './semanticEmbeddings'
 import { tlAbsDate, tlHistoryDayMarkers } from './timeLabels'
@@ -65,10 +65,20 @@ const readDistilledThrough = () => { try { return localStorage.getItem(DISTILLED
 const writeDistilledThrough = (id: string) => { try { localStorage.setItem(DISTILLED_THROUGH_KEY, id) } catch { /* best effort */ } }
 /** 上次记到之后她又说了这么多句，就自动记一次 */
 const AUTO_DISTILL_USER_TURNS = 8
+const AUTO_COMPRESS_AT = 30
 /** 同一时间只跑一个提炼（离开页面后还在跑的也算） */
 let distillInFlight = false
 const loadCopilotSemantic = () => { try { return localStorage.getItem(COPILOT_SEMANTIC_KEY) !== '0' } catch { return true } }
-const MAX_PERSISTED_COPILOT_MESSAGES = 30
+const MAX_PERSISTED_COPILOT_MESSAGES = 200
+/** v394：助手聊天记录单独存一份，不跟草稿（头像/整张卡）挤同一个存储额度；换卡、保存、生成新卡都不再清掉，只有「清空会话」才清。 */
+const COPILOT_LOG_KEY = 'weijing.workshopCopilotLog'
+const loadCopilotLog = (): { messages: WorkshopCopilotMessage[]; memory: string; compressedThrough?: string } | null => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(COPILOT_LOG_KEY) || 'null') as { messages?: WorkshopCopilotMessage[]; memory?: string; compressedThrough?: string } | null
+    if (!parsed || !Array.isArray(parsed.messages)) return null
+    return { messages: parsed.messages, memory: typeof parsed.memory === 'string' ? parsed.memory : '', compressedThrough: typeof parsed.compressedThrough === 'string' ? parsed.compressedThrough : '' }
+  } catch { return null }
+}
 const MAX_COPILOT_UNDO = 12
 /** v363：助手分步建卡时自己接着做的最多步数（防止模型一直 next 停不下来） */
 const MAX_COPILOT_AUTO_STEPS = 6
@@ -165,7 +175,11 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   onExport: (character: Character) => void
   onAvatar: (file: File) => Promise<string>
 }) {
-  const saved = useRef(loadSaved()).current
+  const saved = useRef((() => {
+    const draft = loadSaved()
+    const log = loadCopilotLog()
+    return log ? { ...draft, copilotMessages: log.messages, copilotMemory: log.memory || draft.copilotMemory || '', compressedThrough: log.compressedThrough || '' } : { ...draft, compressedThrough: '' }
+  })()).current
   const [brief, setBrief] = useState(normalizeSavedBrief(saved.brief))
   const [result, setResult] = useState<CharacterWorkshopDraft | null>(saved.result ? {
     ...saved.result,
@@ -201,6 +215,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const [exportNotice, setExportNotice] = useState('')
   const [copilotMessages, setCopilotMessages] = useState<WorkshopCopilotMessage[]>(saved.copilotMessages || [])
   const [copilotMemory, setCopilotMemory] = useState(saved.copilotMemory || '')
+  /** v394：压缩只记到哪一条为止，聊天记录本身不删；助手只看这条之后的原话 + 压缩摘要 + 记忆库 + 翻旧聊天 */
+  const compressingRef = useRef(false)
+  const [compressedThrough, setCompressedThrough] = useState<string>(saved.compressedThrough || '')
   // v386：记忆库（一条条记忆）+ 语义召回
   const [copilotMemories, setCopilotMemories] = useState<CopilotMemoryEntry[]>(() => loadCopilotMemories().entries)
   const [copilotProfileBusy, setCopilotProfileBusy] = useState(false)
@@ -338,21 +355,31 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
 
   useEffect(() => {
     const persistedMessages = copilotMessages.slice(-MAX_PERSISTED_COPILOT_MESSAGES).map(({ images: _images, ...message }) => message)
+    for (const keep of [persistedMessages.length, 80, 30, 10]) {
+      try {
+        localStorage.setItem(COPILOT_LOG_KEY, JSON.stringify({ messages: persistedMessages.slice(-keep), memory: copilotMemory.slice(-12000), compressedThrough }))
+        break
+      } catch { /* 额度不够就少存几条 */ }
+    }
+  }, [copilotMessages, copilotMemory, compressedThrough])
+  const splitCopilotHistory = (messages: WorkshopCopilotMessage[]) => {
+    const index = compressedThrough ? messages.findIndex((message) => message.id === compressedThrough) : -1
+    return { older: index >= 0 ? messages.slice(0, index + 1) : [], live: index >= 0 ? messages.slice(index + 1) : messages }
+  }
+
+  useEffect(() => {
     const persistedBase = baseCharacter ? { ...baseCharacter, rawCard: undefined, characterMemory: undefined } : null
-    const payload = { brief, result, avatar, copilotMessages: persistedMessages, copilotMemory, copilotRefIds, pendingCopilotPatch, copilotUndoSnapshot, baseCharacter: persistedBase, enhanceNote }
+    const payload = { brief, result, avatar, copilotRefIds, pendingCopilotPatch, copilotUndoSnapshot, baseCharacter: persistedBase, enhanceNote }
     try {
       localStorage.setItem(WORKSHOP_STORAGE_KEY, JSON.stringify(payload))
     } catch {
-      // Screenshots are useful in the live conversation but too large for many
-      // mobile localStorage quotas. Keep the draft even if the full transcript
-      // cannot fit, then retry with only the latest text turns.
       try {
-        localStorage.setItem(WORKSHOP_STORAGE_KEY, JSON.stringify({ ...payload, copilotMessages: persistedMessages.slice(-8), copilotMemory: copilotMemory.slice(-6000) }))
+        localStorage.setItem(WORKSHOP_STORAGE_KEY, JSON.stringify({ ...payload, copilotUndoSnapshot: null, baseCharacter: null }))
       } catch {
         // The workshop remains usable when storage is unavailable; this draft is best-effort.
       }
     }
-  }, [brief, result, avatar, copilotMessages, copilotMemory, copilotRefIds, pendingCopilotPatch, copilotUndoSnapshot, baseCharacter, enhanceNote])
+  }, [brief, result, avatar, copilotRefIds, pendingCopilotPatch, copilotUndoSnapshot, baseCharacter, enhanceNote])
 
   const previewDraft = useMemo(() => pendingCopilotPatch ? applyWorkshopCopilotPatch(result || createEmptyCharacterWorkshopDraft(), pendingCopilotPatch) : result, [result, pendingCopilotPatch])
   useEffect(() => { resultRef.current = result }, [result])
@@ -462,9 +489,11 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       if (completion.finishReason === 'length' || completion.finishReason === 'max_tokens') {
         throw new Error('角色卡输出达到当前模型的长度上限，未写入半张卡。请换输出上限更高的模型，或把设定再精简一点后重试。')
       }
-      setResult(parseCharacterWorkshopDraft(raw))
+      const generated = parseCharacterWorkshopDraft(raw)
+      setResult(generated)
       setBaseCharacter(null); setEnhanceNote('')
-      setCopilotMessages([]); setCopilotMemory(''); setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('idle')
+      setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotError(''); setCopilotState('idle')
+      markCopilotSwitch(`生成了新卡「${generated.name || '未命名'}」`)
       setState('idle')
     } catch (cause) {
       if (controller.signal.aborted) { setState('idle'); return }
@@ -494,7 +523,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     copilotControllerRef.current?.abort()
     const controller = new AbortController()
     copilotControllerRef.current = controller
-    const history = copilotMessages
+    const { older: olderHistory, live: history } = splitCopilotHistory(copilotMessages)
     const images = copilotImages
     const displayImages = images.map(({ id, name, thumbnailUrl }) => ({ id, name, dataUrl: thumbnailUrl }))
     // 翻卡后的接续轮不再重复显示她的话
@@ -502,7 +531,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('thinking')
     let raw = ''
     try {
-      const recalled = await recallMemoryBlock(request, history)
+      const recalled = [await recallMemoryBlock(request, history), recallOldTranscript(request, olderHistory)].filter(Boolean).join('\n')
       if (controller.signal.aborted) throw new DOMException('aborted', 'AbortError')
       const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
       const content: ChatApiContentPart[] = [
@@ -512,7 +541,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       const completion = await completeChat({
         api: channel,
         messages: [
-          { role: 'system', content: '你是惟境 AI 角色卡工坊助手，用户长期合作的角色卡搭档：可以自由聊天、给意见，也能用 patch 工具亲手做卡改卡。严格按用户提示输出单个 JSON 对象，不要 Markdown。' },
+          { role: 'system', content: withCopilotPersona('你是惟境 AI 角色卡工坊助手，用户长期合作的角色卡搭档：可以自由聊天、给意见，也能用 patch 工具亲手做卡改卡。严格按用户提示输出单个 JSON 对象，不要 Markdown。', loadCopilotPersona()) },
           { role: 'user', content },
         ],
         // Copilot replies are a compact JSON patch, not a full card. Keeping
@@ -658,14 +687,17 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   }, [])
   const currentDraftName = () => (resultRef.current || result)?.name || ''
 
-  const compressCopilotContext = async () => {
-    if (copilotState !== 'idle' || copilotMessages.length < 6) { setCopilotError('至少聊满 6 条消息后再压缩，短对话不用压。'); return }
-    if (!channel?.apiKey.trim() || !channel.modelName.trim()) { setCopilotError('当前 API 渠道还没有可用的密钥或模型。'); return }
-    const keep = copilotMessages.slice(-4)
-    const compress = copilotMessages.slice(0, -4)
+  const compressCopilotContext = async (auto = false) => {
+    const { live } = splitCopilotHistory(copilotMessages)
+    const keepCount = auto ? 10 : 4
+    if (copilotState !== 'idle' || live.length < keepCount + 2) { if (!auto) setCopilotError('至少聊满 6 条消息后再压缩，短对话不用压。'); return }
+    if (!channel?.apiKey.trim() || !channel.modelName.trim()) { if (!auto) setCopilotError('当前 API 渠道还没有可用的密钥或模型。'); return }
+    const keep = live.slice(-keepCount)
+    const compress = live.slice(0, -keepCount)
     const controller = new AbortController()
-    copilotControllerRef.current = controller
-    setCopilotError(''); setCopilotState('compressing')
+    if (!auto) copilotControllerRef.current = controller
+    if (!auto) { setCopilotError(''); setCopilotState('compressing') }
+    compressingRef.current = true
     let raw = ''
     try {
       await completeChat({
@@ -680,15 +712,26 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       const memory = raw.trim().replace(/^```\w*\s*/i, '').replace(/\s*```$/i, '')
       if (!memory) throw new Error('模型没有返回摘要。')
       setCopilotMemory(memory)
-      setCopilotMessages(keep.map(({ images: _images, ...message }) => message))
-      setCopilotState('idle')
+      setCompressedThrough(compress[compress.length - 1].id)
+      if (!auto) setCopilotState('idle')
       void distillCopilotProfile({ messages: [...compress, ...keep], sessionMemory: memory, draftName: currentDraftName() })
     } catch (cause) {
+      if (auto) return
       if (controller.signal.aborted) { setCopilotState('idle'); return }
       setCopilotError(workshopRequestError(cause, channel, '压缩失败，请重试。'))
       setCopilotState('idle')
+    } finally {
+      compressingRef.current = false
     }
   }
+  // v394：没压缩的原话攒到 AUTO_COMPRESS_AT 条，后台自动压一次（保留最近 10 条原话，聊天记录不删）
+  const compressRef = useRef(compressCopilotContext)
+  compressRef.current = compressCopilotContext
+  useEffect(() => {
+    if (copilotState !== 'idle' || compressingRef.current) return
+    if (splitCopilotHistory(copilotMessages).live.length >= AUTO_COMPRESS_AT) void compressRef.current(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copilotMessages, copilotState])
 
   const applyCopilotProposal = () => {
     if (!pendingCopilotPatch) return
@@ -735,9 +778,13 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     }
   }
 
+  /** v394：换卡/生成新卡只清这张卡的待写入和撤销，聊天记录留着，并记一行分隔，助手也知道换卡了。 */
   const resetCopilot = () => {
     copilotControllerRef.current?.abort()
-    setCopilotMessages([]); setCopilotMemory(''); setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotInput(''); setCopilotImages([]); setCopilotError(''); setCopilotState('idle')
+    setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotError(''); setCopilotState('idle')
+  }
+  function markCopilotSwitch(what: string) {
+    setCopilotMessages((current) => current.length ? [...current, { id: crypto.randomUUID(), role: 'assistant', content: `—— ${what}，前面的聊天都还在，可以接着说 ——`, createdAt: Date.now() }] : current)
   }
 
   const loadExistingCharacter = (character: Character) => {
@@ -745,6 +792,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     controllerRef.current?.abort()
     enhanceControllerRef.current?.abort()
     resetCopilot()
+    markCopilotSwitch(`已把「${character.name}」读进工坊`)
     setBaseCharacter(character)
     setResult(workshopDraftFromCharacter(character))
     setAvatar(character.avatar || ''); setCardImage('')
@@ -850,10 +898,10 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     controllerRef.current?.abort()
     copilotControllerRef.current?.abort()
     enhanceControllerRef.current?.abort()
-    void distillCopilotProfile({ messages: copilotMessages, sessionMemory: copilotMemory, draftName: currentDraftName() })
     setBaseCharacter(null); setEnhanceNote(''); setEnhanceState('idle')
     setBrief(initialBrief); setResult(null); setAvatar(''); setCardImage(''); setError(''); setExportNotice(''); setState('idle')
-    setCopilotMessages([]); setCopilotMemory(''); setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotInput(''); setCopilotError(''); setCopilotState('idle')
+    setPendingCopilotPatch(null); setCopilotUndoStack([]); setCopilotNext(''); setCopilotContinue(''); setCopilotError(''); setCopilotState('idle')
+    markCopilotSwitch('草稿已清空')
     localStorage.removeItem(WORKSHOP_STORAGE_KEY)
   }
 
@@ -873,7 +921,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const apiPopover = apiPickerOpen && <div className="copilot-api-popover"><WorkshopApiPicker compact channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} /><small>{isWindow ? '和工坊页「生成所用渠道」是同一个设置。' : '和页面下方「生成所用渠道」是同一个设置。'}</small></div>
   const toolbarButtons = <>
     <button className={copilotAutoApply ? 'active' : ''} aria-pressed={copilotAutoApply} onClick={() => setCopilotAutoApply((value) => !value)}>{copilotAutoApply ? '直接改：开' : '直接改：关（先确认）'}</button>
-    <button disabled={copilotState !== 'idle' || copilotMessages.length < 6} onClick={compressCopilotContext}>{copilotState === 'compressing' ? '压缩中…' : '压缩上下文'}</button>
+    <button disabled={copilotState !== 'idle' || copilotMessages.length < 6} onClick={() => void compressCopilotContext()}>{copilotState === 'compressing' ? '压缩中…' : '压缩上下文'}</button>
     <button disabled={!copilotMessages.length && !copilotMemory && !pendingCopilotPatch} onClick={clearCopilotConversation}>清空会话</button>
     <button className={copilotRefIds.length ? 'active' : ''} aria-expanded={refPickerOpen} onClick={() => setRefPickerOpen((open) => !open)}>{copilotRefIds.length ? `参考卡 · ${refCards.map((card) => card.name).join('、')}` : '＋参考卡'}</button>
   </>

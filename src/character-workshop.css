@@ -331,3 +331,12 @@ button.copilot-memory-entry { display: flex; align-items: center; justify-conten
 .wm-editor-actions button.primary { color: #fbf9fc; background: var(--theme-accent); }
 .wm-editor-actions button:disabled, .wm-footer button:disabled { opacity: .45; }
 .wm-footer { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+
+/* v394 助手人设 */
+.wm-persona { margin: 0 0 12px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--theme-accent) 6%, #fdfcfb); border: 1px solid color-mix(in srgb, var(--theme-accent) 14%, transparent); }
+.wm-persona-head { width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 8px; align-items: center; background: none; border: 0; padding: 0; text-align: left; color: inherit; }
+.wm-persona-head small { color: #978d9b; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wm-persona-head span { color: var(--theme-accent); font-size: 13px; }
+.wm-persona textarea { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--theme-accent) 18%, transparent); font: inherit; font-size: 15px; line-height: 1.7; resize: vertical; background: #fdfcfb; }
+.wm-persona-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+.wm-persona-actions button { padding: 7px 18px; border-radius: 999px; border: 0; background: var(--theme-accent); color: #fdfcfb; font-size: 14px; }

@@ -445,3 +445,34 @@ export function recallReadCardsHint(picks: RecallPick[], libraryNames: string[],
   if (!names.length) return ''
   return `（上面的记忆提到角色库里的：${names.slice(0, 6).join('、')}。她这轮要改/要配 NPC/要对照的如果是其中某张而它还不在参考卡里，先用 readCards 把它翻出来再做，别让她重讲设定；记忆里定下的世界观、状态栏/美化、她否掉的东西和已配的 NPC 照着延续。）`
 }
+
+/**
+ * v394：从已经压缩掉的旧聊天里按关键词捞回几句，助手能“翻”以前说过的话。
+ * 只看比最近窗口更早的消息；返回最多 limit 条，每条截 260 字。
+ */
+export function recallOldTranscript(request: string, older: Array<{ role: string; content: string; createdAt?: number }>, limit = 3): string {
+  const query = request.trim()
+  if (!query || !older.length) return ''
+  const scored = older
+    .map((message, index) => ({ message, index, score: keywordScore(message.content.slice(0, 1500), [query]) }))
+    .filter((item) => item.score >= 0.34 && item.message.content.trim().length >= 6)
+    .sort((a, b) => b.score - a.score || b.index - a.index)
+    .slice(0, limit)
+    .sort((a, b) => a.index - b.index)
+  if (!scored.length) return ''
+  const lines = scored.map(({ message }) => {
+    const date = message.createdAt ? new Date(message.createdAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : ''
+    return `- ${date ? `${date} ` : ''}${message.role === 'user' ? '她' : '你'}：${message.content.replace(/\s+/g, ' ').slice(0, 260)}`
+  })
+  return `【翻到的旧聊天（较早的原话，供参考）】\n${lines.join('\n')}`
+}
+
+/** v394：她给工坊助手写的人设/系统提示词，长期生效 */
+export const COPILOT_PERSONA_KEY = 'weijing.workshop.copilotPersona'
+export const loadCopilotPersona = () => { try { return localStorage.getItem(COPILOT_PERSONA_KEY) || '' } catch { return '' } }
+export const saveCopilotPersona = (text: string) => { try { localStorage.setItem(COPILOT_PERSONA_KEY, text) } catch { /* best effort */ } }
+export function withCopilotPersona(baseSystem: string, persona: string) {
+  const text = persona.trim()
+  if (!text) return baseSystem
+  return `${baseSystem}\n\n【她给你定的人设与工作方式（长期保持，优先于默认语气）】\n${text.slice(0, 6000)}\n\n（人设只管性格、语气和做事方式；输出格式仍严格按用户提示的 JSON 要求。）`
+}

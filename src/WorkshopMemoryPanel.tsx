@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { COPILOT_MEMORY_KINDS, createCopilotMemory, normalizeMemoryText, type CopilotMemoryEntry, type CopilotMemoryKind } from './workshopCopilotMemory'
+import { loadCopilotPersona, saveCopilotPersona, COPILOT_MEMORY_KINDS, createCopilotMemory, normalizeMemoryText, type CopilotMemoryEntry, type CopilotMemoryKind } from './workshopCopilotMemory'
 import { tlAbsDate, tlRelativeDay } from './timeLabels'
 
 type Props = {
@@ -29,6 +29,8 @@ export default function WorkshopMemoryPanel({ entries, onChange, semanticOn, sem
   const [query, setQuery] = useState('')
   const [kindFilter, setKindFilter] = useState<CopilotMemoryKind | ''>('')
   const [editing, setEditing] = useState<Editing | null>(null)
+  const [persona, setPersona] = useState(loadCopilotPersona)
+  const [personaOpen, setPersonaOpen] = useState(false)
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return entries.filter((entry) => (!kindFilter || entry.kind === kindFilter) && (!q || `${entry.kind} ${entry.text} ${(entry.cards || []).join(' ')}`.toLowerCase().includes(q)))
@@ -67,6 +69,10 @@ export default function WorkshopMemoryPanel({ entries, onChange, semanticOn, sem
       <button type="button" className="wm-add" disabled={Boolean(editing && !editing.id)} onClick={() => setEditing({ id: null, text: '', kind: '偏好', date: '', cards: '' })}>＋ 新增</button>
     </header>
     <div className="wm-body">
+      <div className="wm-persona">
+        <button type="button" className="wm-persona-head" onClick={() => setPersonaOpen((open) => !open)}><strong>助手人设</strong><small>{persona.trim() ? `已写 ${persona.trim().length} 字，每轮都带上` : '给他写性格、说话方式和做卡习惯'}</small><span>{personaOpen ? '收起' : '编辑'}</span></button>
+        {personaOpen && <><textarea rows={12} value={persona} placeholder="比如：你叫……，是我长期合作的角色卡搭档……" onChange={(event) => setPersona(event.target.value)} /><div className="wm-persona-actions"><button type="button" onClick={() => { saveCopilotPersona(persona); setPersonaOpen(false) }}>保存</button></div></>}
+      </div>
       <div className="wm-toggle">
         <div><strong>语义召回</strong><small>{!semanticAvailable ? '还没配向量模型（设置 › 语义召回），现在按关键词挑' : semanticOn ? '每轮按意思挑最相关的几条，置顶的总会带上' : '关着：按关键词挑最相关的几条'}</small></div>
         <button type="button" role="switch" aria-checked={semanticOn && semanticAvailable} disabled={!semanticAvailable} className={`wm-switch${semanticOn && semanticAvailable ? ' on' : ''}`} onClick={onToggleSemantic}>{semanticOn && semanticAvailable ? '开' : '关'}</button>
