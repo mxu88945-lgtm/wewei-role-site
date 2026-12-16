@@ -142,7 +142,7 @@ describe('v366 工坊渠道 + 拉取模型', () => {
 
   it('表单和助手徽章用的是同一个选择器、同一份状态，不是两套设置', () => {
     const uses = workshopSource.match(/<WorkshopApiPicker [^>]*channelId=\{baseChannel\?\.id \|\| ''\} pickedModel=\{pickedModel\} onChannelChange=\{setChannelId\} onModelChange=\{setPickedModel\}/g) || []
-    expect(uses.length).toBe(2)
+    expect(uses.length).toBe(3) // v395：工坊抽屉「模型与渠道」也是同一个
     expect(workshopSource).toContain('setApiPickerOpen((open) => !open)')
     expect(workshopSource).toContain('workshopEffectiveChannel(baseChannel, pickedModel)')
   })

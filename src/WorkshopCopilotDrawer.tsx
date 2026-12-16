@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { MAX_COPILOT_NAME } from './workshopCopilotIdentity'
+
+// v395：AI 工坊窗口 ••• 改成右侧抽屉，样式与人格窗口的「窗口与设置」同一套（persona-* 类）。
+type Tap = (action: () => void) => { onPointerUp: (event: PointerEvent) => void; onClick: () => void }
+export type WorkshopDrawerPanel = 'home' | 'identity' | 'refs' | 'quick' | 'model' | 'session' | 'preview'
+type IconName = 'auto' | 'memory' | 'refs' | 'quick' | 'compress' | 'model' | 'session' | 'preview' | 'clear' | 'person'
+const ICONS: Record<IconName, string> = {
+  auto: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+  memory: 'm12 3 8 9-8 9-8-9 8-9Z',
+  refs: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15Z',
+  quick: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z',
+  compress: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
+  model: 'M8 3v3m8-3v3M8 18v3m8-3v3M3 8h3m-3 8h3m12-8h3m-3 8h3M6 6h12v12H6V6Zm4 4h4v4h-4v-4Z',
+  session: 'M3 11a9 9 0 1 1 3 8M3 5v6h6m3-4v5l3 2',
+  preview: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  clear: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14',
+  person: 'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+}
+const TITLES: Record<Exclude<WorkshopDrawerPanel, 'home'>, string> = { identity: '头像与名字', refs: '参考卡', quick: '快捷说法', model: '模型与渠道', session: '已压缩的会话记忆', preview: '草稿预览' }
+
+function Icon({ name }: { name: IconName }) {
+  return <span className="persona-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg></span>
+}
+
+function Row({ icon, title, description, value, disabled, danger, chevron = true, onSelect, tap }: { icon: IconName; title: string; description: string; value?: string; disabled?: boolean; danger?: boolean; chevron?: boolean; onSelect: () => void; tap: Tap }) {
+  return <button type="button" className={`persona-settings-row${danger ? ' ww-drawer-danger' : ''}`} disabled={disabled} {...tap(() => { if (!disabled) onSelect() })}>
+    <Icon name={icon} /><span className="persona-settings-copy"><strong>{title}</strong><small>{description}</small></span>
+    {value && <span className="persona-settings-value" title={value}>{value}</span>}{chevron && <span className="persona-settings-chevron" aria-hidden="true">›</span>}
+  </button>
+}
+
+export function CopilotAvatar({ avatar, size = '' }: { avatar: string; size?: string }) {
+  return <span className={`persona-avatar ww-copilot-avatar ${size}`}>{avatar ? <img src={avatar} alt="" /> : '✦'}</span>
+}
+
+export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, tap, name, avatar, customName, onRename, onAvatarFile, onResetAvatar, autoApply, onToggleAutoApply, memoryCount, memoryHint, onMemory, refLabel, refPicker, quickPrompts, compressing, canCompress, onCompress, sessionMemory, preview, modelLabel, apiPicker, canClear, onClear, hint }: {
+  open: boolean; panel: WorkshopDrawerPanel; onPanel: (panel: WorkshopDrawerPanel) => void; onClose: () => void; tap: Tap
+  name: string; avatar: string; customName: string; onRename: (name: string) => void; onAvatarFile: (file: File) => void; onResetAvatar: () => void
+  autoApply: boolean; onToggleAutoApply: () => void
+  memoryCount: number; memoryHint: string; onMemory: () => void
+  refLabel: string; refPicker: ReactNode; quickPrompts: ReactNode
+  compressing: boolean; canCompress: boolean; onCompress: () => void
+  sessionMemory: string; preview: ReactNode
+  modelLabel: string; apiPicker: ReactNode
+  canClear: boolean; onClear: () => void; hint: string
+}) {
+  const asideRef = useRef<HTMLElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [clearArmed, setClearArmed] = useState(false)
+  const [draftName, setDraftName] = useState(customName)
+  useEffect(() => { if (panel === 'identity') setDraftName(customName) }, [panel, customName])
+  useEffect(() => { if (!open) setClearArmed(false) }, [open])
+  useEffect(() => {
+    if (!open) return
+    ;(window as Window & { __weijingApplyAppHeight?: () => void }).__weijingApplyAppHeight?.()
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+  if (!open) return null
+  const scrollField = (target: HTMLElement) => window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320)
+  const commitName = () => { const next = draftName.replace(/\s+/g, ' ').trim().slice(0, MAX_COPILOT_NAME); if (next !== customName) onRename(next) }
+
+  return <div className="drawer-layer persona-drawer-layer ww-drawer-layer" role="presentation">
+    <button type="button" className="drawer-backdrop" aria-label="关闭侧栏" {...tap(onClose)} />
+    <aside ref={asideRef} className="app-drawer persona-drawer right-drawer ww-drawer" role="dialog" aria-modal="true" aria-label="工坊助手设置">
+      <header className={`persona-settings-header ${panel === 'home' ? 'is-home' : ''}`}>
+        {panel !== 'home' && <button type="button" className="persona-settings-back" aria-label="返回设置" {...tap(() => { if (panel === 'identity') commitName(); onPanel('home') })}>‹</button>}
+        {panel === 'home' && <button type="button" className="ww-drawer-avatar-button" aria-label="改头像和名字" {...tap(() => onPanel('identity'))}><CopilotAvatar avatar={avatar} size="large" /></button>}
+        <div><small>{panel === 'home' ? 'AI 工坊' : name}</small><h2>{panel === 'home' ? name : TITLES[panel]}</h2>{panel === 'home' && <p>陪你一起捏卡、改卡，想到什么就说。</p>}</div>
+        <button type="button" className="persona-settings-close" aria-label="关闭" {...tap(() => { if (panel === 'identity') commitName(); onClose() })}>×</button>
+      </header>
+      <div className="right-drawer-scroll">
+        {panel === 'home' && <div className="persona-settings-home">
+          <p className="persona-settings-caption">一起做卡</p>
+          <section className="persona-settings-group" aria-label="一起做卡">
+            <div className="persona-settings-row persona-settings-toggle">
+              <Icon name="auto" /><span className="persona-settings-copy"><strong>直接改</strong><small>{autoApply ? '改完立刻写进草稿，不满意点「撤销上一步」' : '每次先给你看，点「写入整个工坊」才生效'}</small></span>
+              <button type="button" className={`switch ${autoApply ? 'on' : ''}`} aria-label="直接改" aria-pressed={autoApply} {...tap(onToggleAutoApply)}><span /></button>
+            </div>
+            <Row icon="memory" title="记忆库" description={memoryHint} value={`${memoryCount} 条`} onSelect={onMemory} tap={tap} />
+            <Row icon="refs" title="参考卡" description="从角色库选 1–3 张给它读，只读不改" value={refLabel || '没选'} onSelect={() => onPanel('refs')} tap={tap} />
+            <Row icon="quick" title="快捷说法" description="点一下就替你说出口" onSelect={() => onPanel('quick')} tap={tap} />
+            <Row icon="model" title="模型与渠道" description="和工坊页「生成所用渠道」是同一个设置" value={modelLabel} onSelect={() => onPanel('model')} tap={tap} />
+          </section>
+          <p className="persona-settings-caption">会话</p>
+          <section className="persona-settings-group" aria-label="会话">
+            <Row icon="compress" title="压缩上下文" description="聊太长时把早先的对话压成摘要，原记录不删" value={compressing ? '压缩中…' : ''} chevron={false} disabled={!canCompress} onSelect={onCompress} tap={tap} />
+            {sessionMemory && <Row icon="session" title="已压缩的会话记忆" description="这张卡之前聊过的摘要" onSelect={() => onPanel('session')} tap={tap} />}
+            {preview && <Row icon="preview" title="草稿预览" description="开场白和气泡现在的样子" onSelect={() => onPanel('preview')} tap={tap} />}
+            <Row icon="clear" danger title={clearArmed ? '再点一次，确认清空' : '清空会话'} description="清掉这段聊天，记忆库里记得的你不删" chevron={false} disabled={!canClear} onSelect={() => { if (!clearArmed) { setClearArmed(true); return } setClearArmed(false); onClear() }} tap={tap} />
+          </section>
+          <p className="persona-settings-footer">{hint}</p>
+        </div>}
+        {panel === 'identity' && <div className="ww-drawer-identity">
+          <button type="button" className="ww-drawer-avatar-pick" {...tap(() => fileRef.current?.click())}><CopilotAvatar avatar={avatar} size="large" /><span>换头像</span></button>
+          <input ref={fileRef} className="copilot-image-input" type="file" accept="image/*" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (file) onAvatarFile(file); event.currentTarget.value = '' }} />
+          {avatar && <button type="button" className="ww-drawer-link" {...tap(onResetAvatar)}>换回默认 ✦</button>}
+          <label className="ww-drawer-field"><span>名字</span>
+            <input type="text" value={draftName} maxLength={MAX_COPILOT_NAME} placeholder="工坊助手" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => setDraftName(event.target.value)} onBlur={commitName} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
+          </label>
+          <small className="ww-drawer-note">名字会告诉它，它以后就用这个名字自称。留空就叫「工坊助手」。</small>
+        </div>}
+        {panel === 'refs' && refPicker}
+        {panel === 'quick' && <div className="ww-drawer-quick">{quickPrompts}</div>}
+        {panel === 'model' && <div className="ww-drawer-model">{apiPicker}</div>}
+        {panel === 'session' && <div className="ww-drawer-session"><p>{sessionMemory}</p></div>}
+        {panel === 'preview' && preview}
+      </div>
+    </aside>
+  </div>
+}

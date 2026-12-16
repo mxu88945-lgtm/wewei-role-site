@@ -18,6 +18,8 @@ import OpeningTemplateEditor from './OpeningTemplateEditor'
 import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
+import WorkshopCopilotDrawer, { type WorkshopDrawerPanel } from './WorkshopCopilotDrawer'
+import { copilotDisplayName, loadCopilotIdentity, saveCopilotIdentity, withCopilotName, type CopilotIdentity } from './workshopCopilotIdentity'
 import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, recallOldTranscript, loadCopilotPersona, withCopilotPersona, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
 import { DEFAULT_EMBED_MODEL, getSemanticState, semanticChannel, subscribeSemantic } from './semanticRuntime'
 import { embedTexts } from './semanticEmbeddings'
@@ -541,7 +543,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       const completion = await completeChat({
         api: channel,
         messages: [
-          { role: 'system', content: withCopilotPersona('你是惟境 AI 角色卡工坊助手，用户长期合作的角色卡搭档：可以自由聊天、给意见，也能用 patch 工具亲手做卡改卡。严格按用户提示输出单个 JSON 对象，不要 Markdown。', loadCopilotPersona()) },
+          { role: 'system', content: withCopilotName(withCopilotPersona('你是惟境 AI 角色卡工坊助手，用户长期合作的角色卡搭档：可以自由聊天、给意见，也能用 patch 工具亲手做卡改卡。严格按用户提示输出单个 JSON 对象，不要 Markdown。', loadCopilotPersona()), loadCopilotIdentity()) },
           { role: 'user', content },
         ],
         // Copilot replies are a compact JSON patch, not a full card. Keeping
@@ -912,6 +914,13 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const pickCopilotImage = useCallback(() => copilotImageInputRef.current?.click(), [])
   const isWindow = mode === 'window'
   const [windowSheetOpen, setWindowSheetOpen] = useState(false)
+  // v395：右侧抽屉 + 助手的头像/名字
+  const [drawerPanel, setDrawerPanel] = useState<WorkshopDrawerPanel>('home')
+  const [copilotIdentity, setCopilotIdentity] = useState<CopilotIdentity>(loadCopilotIdentity)
+  const copilotName = copilotDisplayName(copilotIdentity)
+  const patchCopilotIdentity = (patch: Partial<CopilotIdentity>) => setCopilotIdentity((current) => saveCopilotIdentity({ ...current, ...patch }))
+  const closeDrawer = useCallback(() => { setWindowSheetOpen(false); setDrawerPanel('home'); setRefPickerOpen(false) }, [])
+  const openDrawer = (panel: WorkshopDrawerPanel = 'home') => { setApiPickerOpen(false); setDrawerPanel(panel); setWindowSheetOpen(true) }
   const fullStyle = copilotFull && copilotFullBox ? { top: `${copilotFullBox.top}px`, height: `${copilotFullBox.height}px` } : undefined
   const windowStyle = isWindow && copilotFullBox ? { top: `${copilotFullBox.top}px`, height: `${copilotFullBox.height}px` } : undefined
   const copilotIdle = copilotState === 'idle'
@@ -925,7 +934,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     <button disabled={!copilotMessages.length && !copilotMemory && !pendingCopilotPatch} onClick={clearCopilotConversation}>清空会话</button>
     <button className={copilotRefIds.length ? 'active' : ''} aria-expanded={refPickerOpen} onClick={() => setRefPickerOpen((open) => !open)}>{copilotRefIds.length ? `参考卡 · ${refCards.map((card) => card.name).join('、')}` : '＋参考卡'}</button>
   </>
-  const refPicker = refPickerOpen && <div className="copilot-ref-picker">
+  const refPickerBody = <div className="copilot-ref-picker">
     <small>从角色库选 1–3 张卡给助手读（只读，不会改它们）。比如选主角卡，再说“按这张卡捏 XX 的副卡”，它会延续那张卡的世界观和世界书。</small>
     <input type="search" value={refQuery} placeholder="搜卡名或故事名" onChange={(event) => setRefQuery(event.target.value)} />
     <div className="copilot-ref-list">
@@ -940,29 +949,31 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     </div>
     <div className="copilot-profile-actions">
       <button type="button" disabled={!copilotRefIds.length} onClick={() => setCopilotRefIds([])}>不用参考卡</button>
-      <button type="button" onClick={() => setRefPickerOpen(false)}>好了</button>
+      <button type="button" onClick={() => { setRefPickerOpen(false); setDrawerPanel('home') }}>好了</button>
     </div>
   </div>
+  const refPicker = refPickerOpen && refPickerBody
   const memoryEntry = <button type="button" className="copilot-memory copilot-memory-entry" onClick={() => setMemoryPanelOpen(true)}>
     <span><b>助手记得的你 · 记忆库 · {copilotMemories.length} 条</b><small>{copilotProfileBusy ? '正在记…' : semanticUse ? '每轮按意思挑相关的几条（语义召回）' : '每轮按关键词挑相关的几条'}</small></span><i>›</i>
   </button>
   const memoryPanel = memoryPanelOpen && <WorkshopMemoryPanel entries={copilotMemories} onChange={setCopilotMemories} semanticOn={copilotSemanticOn} semanticAvailable={semanticAvailable} onToggleSemantic={() => setCopilotSemanticOn((value) => !value)} distillBusy={copilotProfileBusy} distillDisabled={!copilotIdle} onDistill={() => void distillCopilotProfile({ messages: copilotMessages, sessionMemory: copilotMemory, draftName: currentDraftName() }, true)} onClose={() => setMemoryPanelOpen(false)} />
   const sessionMemoryEl = copilotMemory && <details className="copilot-memory"><summary>本张卡已压缩的会话记忆</summary><p>{copilotMemory}</p></details>
-  const quickPrompts = <div className="copilot-quick">
-    {(refCards.length && !result ? [`按${refCards[0].name}的世界观，捏一张里面某个 NPC 的副卡（先问我是谁）`, '先给我列一下参考卡里有哪些 NPC'] : result ? ['修改开场白与气泡', '状态栏按这个角色重新设计', '检查并修好现有正则', '把角色消息气泡换一种风格'] : ['我有个新人设，陪我从零做一张卡', '先问我几个问题再动手']).map((request) => <button key={request} disabled={copilotState !== 'idle'} onClick={() => askCopilot(request)}>{request}</button>)}
+  const renderQuickPrompts = (after?: () => void) => <div className="copilot-quick">
+    {(refCards.length && !result ? [`按${refCards[0].name}的世界观，捏一张里面某个 NPC 的副卡（先问我是谁）`, '先给我列一下参考卡里有哪些 NPC'] : result ? ['修改开场白与气泡', '状态栏按这个角色重新设计', '检查并修好现有正则', '把角色消息气泡换一种风格'] : ['我有个新人设，陪我从零做一张卡', '先问我几个问题再动手']).map((request) => <button key={request} disabled={copilotState !== 'idle'} onClick={() => { after?.(); void askCopilot(request) }}>{request}</button>)}
   </div>
+  const quickPrompts = renderQuickPrompts()
   const previewEl = previewDraft && <WorkshopPreview draft={previewDraft} avatar={avatar} userName={userName} pending={Boolean(pendingCopilotPatch)} />
   const welcomeEl = <div className="copilot-welcome"><strong>你可以像聊天一样慢慢说。</strong><p>{result ? '比如“状态栏不要了”“状态栏改成三栏：心情、伤势、对你”“把开场白和气泡一起改成紫灰色”“只改开场，不动正文剧情”。' : '把人设、脑洞或一段原文直接丢给我。我会先问清关键的地方，再按人物档案 → 开场白 → 世界书 → 状态栏与美化，一步步把整张卡做出来；状态栏要不要、长什么样，跟你商量着定。'}</p></div>
   // v386：每天她的第一句上面标日期（同人格窗口的〔日期〕标记；请求里也带）
   const dayMarkers = tlHistoryDayMarkers(copilotMessages)
   const renderMessages = (withAvatar: boolean) => <>
     {copilotMessages.map((message) => <Fragment key={message.id}>{dayMarkers.has(message) && <div className="copilot-day-marker" role="separator">{tlAbsDate(message.createdAt, { time: true })}</div>}<div className={`copilot-message ${message.role}`}>
-      {withAvatar && message.role === 'assistant' && <i className="ww-bubble-avatar" aria-hidden="true">✦</i>}
+      {withAvatar && message.role === 'assistant' && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}
       <span>{message.role === 'user' ? '你' : '工坊助手'}</span>
       {!!message.images?.length && <div className="copilot-message-images">{message.images.map((image) => <img key={image.id} src={image.dataUrl} alt={image.name || '用户截图'} />)}</div>}
       <p>{message.content}</p>
     </div></Fragment>)}
-    {copilotState === 'thinking' && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">✦</i>}<span>工坊助手</span><p>{copilotAutoStepRef.current ? `正在做第 ${copilotAutoStepRef.current + 1} 步` : '正在想'}<span className="copilot-dots">•••</span></p></div>}
+    {copilotState === 'thinking' && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}<span>{copilotName}</span><p>{copilotAutoStepRef.current ? `正在做第 ${copilotAutoStepRef.current + 1} 步` : '正在想'}<span className="copilot-dots">•••</span></p></div>}
   </>
   const proposalEl = pendingCopilotPatch && <div className="copilot-proposal">
     <div><small>待确认改动</small><strong>{pendingCopilotPatch.summary}</strong></div>
@@ -986,14 +997,14 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       <div className={`workshop-window${copilotFullBox?.keyboard ? ' kb-open' : ''}`} style={windowStyle}>
         <header className="ww-header">
           <button type="button" className="ww-icon ww-back" aria-label="返回" {...tap(onBack)}>‹</button>
-          <div className="ww-avatar" aria-hidden="true">✦</div>
-          <div className="ww-title"><strong>AI 工坊助手</strong>{modelChip}</div>
+          <button type="button" className="ww-avatar" aria-label="改头像和名字" {...tap(() => openDrawer('identity'))}>{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</button>
+          <div className="ww-title"><strong>{copilotIdentity.name || 'AI 工坊助手'}</strong>{modelChip}</div>
           <button type="button" className="ww-draft" title="打开工坊页看/改整张草稿" {...tap(() => onOpenDraft?.())}>{result ? `草稿·${result.name || '未命名'}` : '草稿'}</button>
-          <button type="button" className="ww-icon ww-more" aria-label="更多设置" aria-expanded={windowSheetOpen} {...tap(() => { setApiPickerOpen(false); setWindowSheetOpen(true) })}>⋯</button>
+          <button type="button" className="ww-icon ww-more" aria-label="更多设置" aria-expanded={windowSheetOpen} {...tap(() => openDrawer())}>⋯</button>
         </header>
         {apiPopover}
         {hasStatus && <div className="ww-status">
-          {!!refCards.length && <button type="button" className="ww-ref-chip" onClick={() => { setRefPickerOpen(true); setWindowSheetOpen(true) }}>参考卡 · {refCards.map((card) => card.name).join('、')}</button>}
+          {!!refCards.length && <button type="button" className="ww-ref-chip" onClick={() => openDrawer('refs')}>参考卡 · {refCards.map((card) => card.name).join('、')}</button>}
           {proposalEl}
           {nextEl}
           {undoEl}
@@ -1008,20 +1019,18 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         {imagePreviewEl}
         {imageInputEl}
         <div className="ww-composer">{composerEl}</div>
-        {windowSheetOpen && <div className="ww-sheet-layer">
-          <button type="button" className="ww-scrim" aria-label="关闭" onClick={() => setWindowSheetOpen(false)} />
-          <div className="ww-sheet" role="dialog" aria-label="工坊助手设置">
-            <div className="ww-sheet-head"><strong>工坊助手</strong><button type="button" onClick={() => setWindowSheetOpen(false)}>好了</button></div>
-            <div className="copilot-toolbar ww-sheet-tools">{toolbarButtons}</div>
-            {refPicker}
-            {memoryEntry}
-            {sessionMemoryEl}
-            {copilotMessages.length > 0 && <div className="ww-sheet-section"><small>快捷说法</small>{quickPrompts}</div>}
-            {previewEl && <div className="ww-sheet-section">{previewEl}</div>}
-            <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后点右上角「草稿」进工坊页加入角色库{updateTarget ? '或更新原卡' : ''}。</div>
-          </div>
-        </div>}
       </div>
+      <WorkshopCopilotDrawer open={windowSheetOpen} panel={drawerPanel} onPanel={(panel) => { setDrawerPanel(panel); setRefPickerOpen(panel === 'refs') }} onClose={closeDrawer} tap={tap}
+        name={copilotIdentity.name || 'AI 工坊助手'} avatar={copilotIdentity.avatar} customName={copilotIdentity.name} onRename={(name) => patchCopilotIdentity({ name })}
+        onAvatarFile={(file) => { void onAvatar(file).then((avatar) => patchCopilotIdentity({ avatar })).catch(() => setCopilotError('头像没读进来，换一张试试。')) }} onResetAvatar={() => patchCopilotIdentity({ avatar: '' })}
+        autoApply={copilotAutoApply} onToggleAutoApply={() => setCopilotAutoApply((value) => !value)}
+        memoryCount={copilotMemories.length} memoryHint={copilotProfileBusy ? '正在记…' : semanticUse ? '它记得的你 · 每轮按意思挑相关的几条' : '它记得的你 · 每轮按关键词挑相关的几条'} onMemory={() => { closeDrawer(); setMemoryPanelOpen(true) }}
+        refLabel={refCards.map((card) => card.name).join('、')} refPicker={refPickerBody} quickPrompts={renderQuickPrompts(closeDrawer)}
+        compressing={copilotState === 'compressing'} canCompress={copilotState === 'idle' && copilotMessages.length >= 6} onCompress={() => { closeDrawer(); void compressCopilotContext() }}
+        sessionMemory={copilotMemory} preview={previewEl || null}
+        modelLabel={channel?.modelName || '未选择'} apiPicker={<WorkshopApiPicker compact channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} />}
+        canClear={Boolean(copilotMessages.length || copilotMemory || pendingCopilotPatch)} onClear={() => { closeDrawer(); clearCopilotConversation() }}
+        hint={`可同时发送文字与最多 3 张截图。草稿做好后点右上角「草稿」进工坊页加入角色库${updateTarget ? '或更新原卡' : ''}。`} />
       {memoryPanel}
     </div>
   }
@@ -1033,8 +1042,8 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       <div className="workshop-intro"><span>✦</span><div><strong>把脑洞交给我</strong><p>两种做法：跟下面的工坊助手聊着做（它会问、会建议、会自己一步步把整张卡写出来）；或者往下翻填表一键生成。结果都先进草稿，不会覆盖角色库里的任何卡。</p></div></div>
       <div ref={copilotCardRef} className={`workshop-card workshop-copilot${copilotFull ? ' copilot-full' : ''}${copilotFull && copilotFullBox?.keyboard ? ' kb-open' : ''}`} style={fullStyle}>
         <div className="copilot-heading">
-          <div className="copilot-avatar">✦</div>
-          <div><strong>AI 工坊助手</strong><small>自由聊 · 从零建卡 · 改人设和美化</small></div>
+          <div className="copilot-avatar">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</div>
+          <div><strong>{copilotIdentity.name || 'AI 工坊助手'}</strong><small>自由聊 · 从零建卡 · 改人设和美化</small></div>
           {modelChip}
           <button type="button" className="copilot-full-toggle" aria-label={copilotFull ? '收起大窗口' : '放大成全屏聊天'} {...tap(() => copilotFull ? closeCopilotFull() : openCopilotFull())}>{copilotFull ? '收起' : '⤢ 放大'}</button>
         </div>

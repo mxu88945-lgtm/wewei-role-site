@@ -340,3 +340,24 @@ button.copilot-memory-entry { display: flex; align-items: center; justify-conten
 .wm-persona textarea { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--theme-accent) 18%, transparent); font: inherit; font-size: 15px; line-height: 1.7; resize: vertical; background: #fdfcfb; }
 .wm-persona-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
 .wm-persona-actions button { padding: 7px 18px; border-radius: 999px; border: 0; background: var(--theme-accent); color: #fdfcfb; font-size: 14px; }
+
+/* v395：工坊窗口 ••• 改右侧抽屉（复用人格窗口的 persona-drawer / persona-settings-*），助手头像与名字可改 */
+.ww-drawer-layer { z-index: 130; }
+button.ww-avatar { padding: 0; border: 0; overflow: hidden; font: inherit; }
+.ww-avatar img, .ww-bubble-avatar img, .copilot-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.ww-bubble-avatar, .copilot-avatar { overflow: hidden; }
+.ww-copilot-avatar { color: #fbf9fc; background: linear-gradient(145deg, var(--theme-accent-strong), var(--theme-accent-end)); }
+.ww-drawer-avatar-button { padding: 0; border: 0; border-radius: 20px; background: none; }
+.ww-drawer button.persona-settings-row:disabled { opacity: .45; }
+.ww-drawer-danger strong { color: #c4455b; }
+.ww-drawer-danger .persona-settings-icon { color: #c4455b; background: rgba(196,69,91,.10); }
+.ww-drawer-identity { display: grid; justify-items: center; gap: 14px; padding: 10px 4px 4px; }
+.ww-drawer-avatar-pick { display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--theme-accent-text); font: inherit; font-size: 12px; font-weight: 700; }
+.ww-drawer-link { border: 0; background: none; color: #9a8fa0; font: inherit; font-size: 12px; }
+.ww-drawer-field { display: grid; gap: 6px; width: 100%; color: #6d5b79; font-size: 12px; font-weight: 600; }
+.ww-drawer-field input { box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid rgba(125,104,141,.17); border-radius: 16px; outline-color: var(--theme-accent); color: #51435e; background: rgba(255,255,255,.82); font: inherit; font-size: 16px; }
+.ww-drawer-note { width: 100%; color: #a095a6; font-size: 11px; line-height: 1.7; }
+.ww-drawer .copilot-ref-picker { margin: 0; }
+.ww-drawer-quick .copilot-quick { padding: 0; flex-wrap: wrap; }
+.ww-drawer-session p { margin: 0; padding: 16px; border-radius: 18px; background: rgba(255,255,255,.7); color: #6f6275; font-size: 12px; line-height: 1.9; white-space: pre-wrap; }
+.ww-drawer .workshop-live-preview { margin: 0; }

@@ -35,8 +35,9 @@ describe('v386 AI 工坊助手主页窗口', () => {
     expect(workshop).toContain("const WORKSHOP_STORAGE_KEY = 'weijing.characterWorkshop'")
     expect(workshop.match(/<WorkshopCopilotComposer /g)?.length).toBe(1)
     expect(workshop).toContain("useCopilotFullViewport(copilotFull || mode === 'window')")
-    expect(windowBlock).toContain('{toolbarButtons}')
-    expect(windowBlock).toContain('{refPicker}')
+    // v395：窗口模式的设置改右侧抽屉，抽屉里用同一份 refPickerBody / 快捷说法
+    expect(windowBlock).toContain('<WorkshopCopilotDrawer')
+    expect(windowBlock).toContain('refPicker={refPickerBody}')
   })
   it('参考卡选择会从存档读回来', () => {
     expect(workshop).toContain('copilotRefIds: Array.isArray(parsed.copilotRefIds) ? parsed.copilotRefIds : []')

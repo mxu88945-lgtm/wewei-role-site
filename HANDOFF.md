@@ -3,17 +3,21 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-16 14:10 CST，顾凛写）
-- 线上版本：**v394**（e9467e3），全量测试 1323 过，`npm run build` 过。v386–v394 都**没真机测**，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-16 17:20 CST，Hark 写）
+- 线上版本：**v395**，全量测试 1327 过，`npm run build` 过。v386–v395 都**没真机测**，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。
 - 等她反馈的：
+  0. 工坊窗口（v395）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。
   1. 工坊助手（v394）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
   2. 全局记忆模型她选了 Mistral Large 4（海获 `nv/mistral-large-4-1t-a52b`），约好聊几轮去记忆库看有没有新条目。
   3. 谢聿衡卡（v393 状态栏顺序）：已开的聊天要编辑或重开才显示对。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-16 v395（Hark）
+- AI 工坊窗口 ••• 底部弹层改右侧抽屉，分「一起做卡」「会话」两组，子页：头像与名字、参考卡、快捷说法、模型与渠道、已压缩会话记忆、草稿预览。顶栏头像点一下直接进改头像名字。
 
 ## v394（2026-12-16）工坊助手长期记忆 + 人设
 - 聊天记录单独存 `localStorage['weijing.workshopCopilotLog']`（最多 200 条，只存文字）。换卡、生成新卡、保存、清草稿都不清；只有「清空会话」清。
