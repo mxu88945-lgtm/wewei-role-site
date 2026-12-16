@@ -33,3 +33,12 @@ describe('workshop copilot identity (v395)', () => {
     expect(drawer).toContain('right-drawer')
   })
 })
+
+describe('v396 drawer stacks above the workshop window', () => {
+  it('drawer layer z-index beats .workshop-window and is specific enough', () => {
+    const css = readFileSync(new URL('./character-workshop.css', import.meta.url), 'utf8')
+    const win = Number(css.match(/\.workshop-window \{[^}]*z-index: (\d+)/)?.[1])
+    const drawer = Number(css.match(/\.drawer-layer\.ww-drawer-layer \{ z-index: (\d+)/)?.[1])
+    expect(drawer).toBeGreaterThan(win)
+  })
+})

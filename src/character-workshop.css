@@ -342,7 +342,7 @@ button.copilot-memory-entry { display: flex; align-items: center; justify-conten
 .wm-persona-actions button { padding: 7px 18px; border-radius: 999px; border: 0; background: var(--theme-accent); color: #fdfcfb; font-size: 14px; }
 
 /* v395：工坊窗口 ••• 改右侧抽屉（复用人格窗口的 persona-drawer / persona-settings-*），助手头像与名字可改 */
-.ww-drawer-layer { z-index: 130; }
+.drawer-layer.ww-drawer-layer { z-index: 130; } /* 必须压过 navigation-shell 的 .drawer-layer{z-index:100}，否则藏在 .workshop-window(118) 下面 */
 button.ww-avatar { padding: 0; border: 0; overflow: hidden; font: inherit; }
 .ww-avatar img, .ww-bubble-avatar img, .copilot-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .ww-bubble-avatar, .copilot-avatar { overflow: hidden; }
