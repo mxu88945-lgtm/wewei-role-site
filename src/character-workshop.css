@@ -418,3 +418,10 @@ button.ww-avatar { padding: 0; border: 0; overflow: hidden; font: inherit; }
 .ww-drawer-model-list { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
 .ww-drawer-model-list button { padding: 10px 12px; border: 1px solid rgba(125,104,141,.14); border-radius: 12px; background: rgba(255,255,255,.82); color: #51435e; font: inherit; font-size: 13px; text-align: left; word-break: break-all; }
 .ww-drawer-model-list button.active { border-color: var(--theme-accent); background: var(--theme-accent-soft); color: var(--theme-accent-text); font-weight: 700; }
+/* v402：点图看大图 */
+.copilot-image-open { display: block; padding: 0; border: 0; background: none; border-radius: 11px; overflow: hidden; cursor: zoom-in; }
+.copilot-image-open:only-child { grid-column: 1 / -1; }
+.copilot-image-open:only-child img { max-height: 250px; object-fit: contain; background: rgba(255,255,255,.55); }
+.copilot-message-images.generated { display: inline-block; width: fit-content; max-width: 100%; padding: 0; background: none; }
+.copilot-message-images.generated .copilot-image-open img { width: min(240px, 100%); height: auto; max-height: 360px; object-fit: contain; background: none; border-radius: 16px; }
+.copilot-image-actions button.soft { opacity: .6; }

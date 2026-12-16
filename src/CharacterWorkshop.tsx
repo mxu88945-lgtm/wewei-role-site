@@ -20,6 +20,7 @@ import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemp
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
 import { attachmentPromptText, attachmentSizeLabel, isReadableAttachment, prepareChatAttachment, type ChatAttachment } from './chatAttachments'
 import { dataUrlToFile, generateWorkshopImage, loadWorkshopImageGen, saveWorkshopImageGen, workshopImageGenLabel, type WorkshopImageGenConfig } from './workshopImageGen'
+import ChatImageViewer, { type ViewerImage } from './ChatImageViewer'
 import WorkshopCopilotDrawer, { type WorkshopDrawerPanel } from './WorkshopCopilotDrawer'
 import { copilotDisplayName, loadCopilotIdentity, saveCopilotIdentity, withCopilotName, type CopilotIdentity } from './workshopCopilotIdentity'
 import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, recallOldTranscript, loadCopilotPersona, withCopilotPersona, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
@@ -320,6 +321,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const [drawing, setDrawing] = useState(false)
   const drawControllerRef = useRef<AbortController | null>(null)
   const [coverNotice, setCoverNotice] = useState('')
+  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number } | null>(null)
   const [copilotError, setCopilotError] = useState('')
   const controllerRef = useRef<AbortController | null>(null)
   const [generateActivity, setGenerateActivity] = useState<'' | 'retrying'>('')
@@ -1036,14 +1038,15 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       {withAvatar && message.role === 'assistant' && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}
       <span>{message.role === 'user' ? '你' : '工坊助手'}</span>
       {!!message.files?.length && <div className="copilot-message-files">{message.files.map((file, index) => <span key={`${file.name}-${index}`}>📄 {file.name}</span>)}</div>}
-      {!!message.images?.length && <div className={`copilot-message-images${message.generated ? ' generated' : ''}`}>{message.images.map((image) => <img key={image.id} src={image.dataUrl} alt={image.name || '用户截图'} />)}</div>}
+      {!!message.images?.length && <div className={`copilot-message-images${message.generated ? ' generated' : ''}`}>{message.images.map((image, index) => <button type="button" key={image.id} className="copilot-image-open" aria-label="看大图" onClick={() => setViewer({ images: message.images!.map((item) => ({ id: item.id, dataUrl: item.dataUrl })), index })}><img src={image.dataUrl} alt={image.name || '用户截图'} /></button>)}</div>}
       <p>{message.content}</p>
       {message.generated && message.images?.[0] && <div className="copilot-image-actions">
         <button type="button" onClick={() => void setAsCover(message.images![0].dataUrl)}>{(cardImage || avatar) === message.images[0].dataUrl || cardImage === message.images[0].dataUrl ? '✓ 已是卡面' : '设为卡面'}</button>
-        <button type="button" disabled={!result || pngExporting} onClick={() => { void setAsCover(message.images![0].dataUrl); void exportPng(message.images![0].dataUrl) }}>{pngExporting ? '导出中…' : '下载角色卡 PNG'}</button>
+        <button type="button" className={result ? '' : 'soft'} disabled={pngExporting} onClick={() => { if (!result) { setCopilotError('还没有草稿：先让它把卡建出来，或者把要用的卡调进草稿，再下载带元数据的 PNG。'); return } void setAsCover(message.images![0].dataUrl); void exportPng(message.images![0].dataUrl) }}>{pngExporting ? '导出中…' : '下载角色卡 PNG'}</button>
       </div>}
     </div></Fragment>)}
     {drawing && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}<span>{copilotName}</span><p>正在画<span className="copilot-dots">•••</span> <button type="button" className="copilot-draw-stop" onClick={() => drawControllerRef.current?.abort()}>停止</button></p></div>}
+    {viewer && <ChatImageViewer images={viewer.images} startIndex={viewer.index} onClose={() => setViewer(null)} />}
     {(coverNotice || exportNotice) && <p className="copilot-cover-notice" role="status">{exportNotice || coverNotice}</p>}
     {copilotState === 'thinking' && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}<span>{copilotName}</span><p>{copilotAutoStepRef.current ? `正在做第 ${copilotAutoStepRef.current + 1} 步` : '正在想'}<span className="copilot-dots">•••</span></p></div>}
   </>
