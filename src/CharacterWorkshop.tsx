@@ -769,7 +769,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     setCopilotInput(''); setCopilotImages([]); setCopilotFiles([]); setCopilotError(''); setCopilotState('idle')
   }
 
-  const addCopilotImages = async (files: FileList | null) => {
+  const addCopilotImages = async (files: FileList | File[] | null) => {
     if (!files?.length || copilotImageBusy) return
     const room = 3 - copilotImages.length
     if (room <= 0) { setCopilotError('一次最多附 3 张截图，先删掉一张再选。'); return }
@@ -787,7 +787,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     }
   }
 
-  const addCopilotFiles = async (list: FileList | null) => {
+  const addCopilotFiles = async (list: FileList | File[] | null) => {
     if (!list?.length) return
     const room = 3 - copilotFiles.length
     if (room <= 0) { setCopilotError('一次最多附 3 个文件，先删掉一个再选。'); return }
@@ -804,6 +804,15 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     } finally {
       if (copilotFileInputRef.current) copilotFileInputRef.current.value = ''
     }
+  }
+
+  const routeCopilotPicks = async (picked: File[]) => {
+    if (!picked.length) return
+    const isImage = (file: File) => file.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|heic|heif|avif)$/i.test(file.name)
+    const images = picked.filter(isImage)
+    const others = picked.filter((file) => !isImage(file))
+    if (images.length) await addCopilotImages(images)
+    if (others.length) await addCopilotFiles(others)
   }
 
   /** v394：换卡/生成新卡只清这张卡的待写入和撤销，聊天记录留着，并记一行分隔，助手也知道换卡了。 */
@@ -1018,8 +1027,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const imagePreviewEl = !!copilotImages.length && <div className="copilot-image-preview">
     {copilotImages.map((image) => <div key={image.id}><img src={image.thumbnailUrl} alt={image.name} /><button type="button" aria-label={`移除 ${image.name}`} onClick={() => setCopilotImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}
   </div>
-  // 文件选择不加 accept：iOS 遇到不认识的扩展名会把文件全变灰，改在代码里按名字/类型筛。
-  const imageInputEl = <><input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} /><input ref={copilotFileInputRef} className="copilot-image-input" type="file" multiple onChange={(event) => void addCopilotFiles(event.currentTarget.files)} /></>
+  // v398：「＋」只用这一个不带 accept 的选择框：iOS 会弹「照片图库 / 拍照 / 选取文件」，图片走截图、文字文件走附件。
+  // 不加 accept：iOS 遇到不认识的扩展名会把文件全变灰，改在代码里按名字/类型筛。
+  const imageInputEl = <><input ref={copilotImageInputRef} className="copilot-image-input" type="file" accept="image/*" multiple onChange={(event) => void addCopilotImages(event.currentTarget.files)} /><input ref={copilotFileInputRef} className="copilot-image-input" type="file" multiple onChange={(event) => { const picked = Array.from(event.currentTarget.files || []); event.currentTarget.value = ''; void routeCopilotPicks(picked) }} /></>
   const composerEl = <WorkshopCopilotComposer ref={composerRef} placeholder={result ? '说说哪里不满意，也可以附截图让它直接看…' : '先聊角色构想，或附参考图从零开始建立草稿…'} disabled={copilotState !== 'idle'} thinking={copilotState === 'thinking'} imageBusy={copilotImageBusy} imageCount={copilotImages.length} fileCount={copilotFiles.length} onSend={sendFromComposer} onStop={stopCopilot} onPickImage={pickCopilotImage} onPickFile={pickCopilotFile} onFocus={onComposerFocus} />
 
   if (isWindow) {
@@ -1063,7 +1073,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         sessionMemory={copilotMemory} preview={previewEl || null}
         modelLabel={channel?.modelName || '未选择'} apiPicker={<WorkshopApiPicker compact channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} />}
         canClear={Boolean(copilotMessages.length || copilotMemory || pendingCopilotPatch)} onClear={() => { closeDrawer(); clearCopilotConversation() }}
-        hint={`可同时发送文字与最多 3 张截图。草稿做好后点右上角「草稿」进工坊页加入角色库${updateTarget ? '或更新原卡' : ''}。`} />
+        hint={`可同时发送文字、最多 3 张截图和 3 个文字文件。草稿做好后点右上角「草稿」进工坊页加入角色库${updateTarget ? '或更新原卡' : ''}。`} />
       {memoryPanel}
     </div>
   }
@@ -1100,7 +1110,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         {imagePreviewEl}
         {imageInputEl}
         {composerEl}
-        <div className="copilot-hint">可同时发送文字与最多 3 张截图。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后在页面最下面加入角色库{updateTarget ? '或更新原卡' : ''}。压缩上下文后仅保留截图结论，不保留旧图片。</div>
+        <div className="copilot-hint">可同时发送文字、最多 3 张截图和 3 个文字文件。“直接改”开着时助手改完立刻写进草稿，不满意点“撤销上一步”；关掉则每次都要你点“写入整个工坊”。草稿做好后在页面最下面加入角色库{updateTarget ? '或更新原卡' : ''}。压缩上下文后仅保留截图结论，不保留旧图片。</div>
       </div>
 
       <div className="workshop-card enhance-card">

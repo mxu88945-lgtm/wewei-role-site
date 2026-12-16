@@ -388,3 +388,9 @@ button.ww-avatar { padding: 0; border: 0; overflow: hidden; font: inherit; }
 .copilot-message-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-top: 6px; }
 .copilot-message-files span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.28); font-size: 11px; }
 .copilot-message.assistant .copilot-message-files span { background: var(--theme-accent-soft); }
+
+/* v398：输入框跟顾祁砚一样平时一行、字多自己长高；人设单独一页 */
+.workshop-card .copilot-composer.has-plus textarea, .ww-composer .copilot-composer.has-plus textarea, .workshop-copilot.copilot-full .copilot-composer.has-plus textarea { min-height: 40px; max-height: 128px; padding: 10px 14px; border-radius: 20px; line-height: 1.45; overflow-y: auto; }
+.copilot-composer.has-plus .copilot-input-wrap { min-width: 0; }
+.ww-drawer-persona { display: grid; gap: 10px; padding: 6px 2px 4px; }
+.ww-drawer-persona textarea { width: 100%; min-height: 300px; padding: 14px; border: 1px solid color-mix(in srgb, var(--theme-accent) 16%, transparent); border-radius: 18px; outline: 0; resize: vertical; color: #403943; background: #fbfafc; font: inherit; font-size: 16px; line-height: 1.7; box-sizing: border-box; }

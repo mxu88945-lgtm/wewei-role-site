@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { MAX_COPILOT_NAME } from './workshopCopilotIdentity'
+import { loadCopilotPersona, saveCopilotPersona } from './workshopCopilotMemory'
 
 // v395：AI 工坊窗口 ••• 改成右侧抽屉，样式与人格窗口的「窗口与设置」同一套（persona-* 类）。
 type Tap = (action: () => void) => { onPointerUp: (event: PointerEvent) => void; onClick: () => void }
-export type WorkshopDrawerPanel = 'home' | 'identity' | 'refs' | 'quick' | 'model' | 'session' | 'preview'
+export type WorkshopDrawerPanel = 'home' | 'identity' | 'persona' | 'refs' | 'quick' | 'model' | 'session' | 'preview'
 type IconName = 'auto' | 'memory' | 'refs' | 'quick' | 'compress' | 'model' | 'session' | 'preview' | 'clear' | 'person'
 const ICONS: Record<IconName, string> = {
   auto: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
@@ -17,7 +18,7 @@ const ICONS: Record<IconName, string> = {
   clear: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14',
   person: 'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
 }
-const TITLES: Record<Exclude<WorkshopDrawerPanel, 'home'>, string> = { identity: '头像与名字', refs: '参考卡', quick: '快捷说法', model: '模型与渠道', session: '已压缩的会话记忆', preview: '草稿预览' }
+const TITLES: Record<Exclude<WorkshopDrawerPanel, 'home'>, string> = { identity: '头像与名字', persona: '人设', refs: '参考卡', quick: '快捷说法', model: '模型与渠道', session: '已压缩的会话记忆', preview: '草稿预览' }
 
 function Icon({ name }: { name: IconName }) {
   return <span className="persona-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg></span>
@@ -49,6 +50,10 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
   const fileRef = useRef<HTMLInputElement>(null)
   const [clearArmed, setClearArmed] = useState(false)
   const [draftName, setDraftName] = useState(customName)
+  // v398：人设从记忆库里搬出来，抽屉里单独一项；返回或关掉时自动保存。
+  const [persona, setPersona] = useState(loadCopilotPersona)
+  const [personaDraft, setPersonaDraft] = useState(persona)
+  useEffect(() => { if (panel === 'persona') setPersonaDraft(persona) }, [panel, persona])
   useEffect(() => { if (panel === 'identity') setDraftName(customName) }, [panel, customName])
   useEffect(() => { if (!open) setClearArmed(false) }, [open])
   useEffect(() => {
@@ -60,16 +65,18 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
   }, [open, onClose])
   if (!open) return null
   const scrollField = (target: HTMLElement) => window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320)
+  const commitPersona = () => { if (personaDraft !== persona) { saveCopilotPersona(personaDraft); setPersona(personaDraft) } }
+  const leave = () => { if (panel === 'identity') commitName(); if (panel === 'persona') commitPersona() }
   const commitName = () => { const next = draftName.replace(/\s+/g, ' ').trim().slice(0, MAX_COPILOT_NAME); if (next !== customName) onRename(next) }
 
   return <div className="drawer-layer persona-drawer-layer ww-drawer-layer" role="presentation">
     <button type="button" className="drawer-backdrop" aria-label="关闭侧栏" {...tap(onClose)} />
     <aside ref={asideRef} className="app-drawer persona-drawer right-drawer ww-drawer" role="dialog" aria-modal="true" aria-label="工坊助手设置">
       <header className={`persona-settings-header ${panel === 'home' ? 'is-home' : ''}`}>
-        {panel !== 'home' && <button type="button" className="persona-settings-back" aria-label="返回设置" {...tap(() => { if (panel === 'identity') commitName(); onPanel('home') })}>‹</button>}
+        {panel !== 'home' && <button type="button" className="persona-settings-back" aria-label="返回设置" {...tap(() => { leave(); onPanel('home') })}>‹</button>}
         {panel === 'home' && <button type="button" className="ww-drawer-avatar-button" aria-label="改头像和名字" {...tap(() => onPanel('identity'))}><CopilotAvatar avatar={avatar} size="large" /></button>}
         <div><small>{panel === 'home' ? 'AI 工坊' : name}</small><h2>{panel === 'home' ? name : TITLES[panel]}</h2>{panel === 'home' && <p>陪你一起捏卡、改卡，想到什么就说。</p>}</div>
-        <button type="button" className="persona-settings-close" aria-label="关闭" {...tap(() => { if (panel === 'identity') commitName(); onClose() })}>×</button>
+        <button type="button" className="persona-settings-close" aria-label="关闭" {...tap(() => { leave(); onClose() })}>×</button>
       </header>
       <div className="right-drawer-scroll">
         {panel === 'home' && <div className="persona-settings-home">
@@ -79,6 +86,7 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
               <Icon name="auto" /><span className="persona-settings-copy"><strong>直接改</strong><small>{autoApply ? '改完立刻写进草稿，不满意点「撤销上一步」' : '每次先给你看，点「写入整个工坊」才生效'}</small></span>
               <button type="button" className={`switch ${autoApply ? 'on' : ''}`} aria-label="直接改" aria-pressed={autoApply} {...tap(onToggleAutoApply)}><span /></button>
             </div>
+            <Row icon="person" title="人设" description="它的性格、说话方式和做卡习惯，每轮都带上" value={persona.trim() ? `${persona.trim().length} 字` : '没写'} onSelect={() => onPanel('persona')} tap={tap} />
             <Row icon="memory" title="记忆库" description={memoryHint} value={`${memoryCount} 条`} onSelect={onMemory} tap={tap} />
             <Row icon="refs" title="参考卡" description="从角色库选 1–3 张给它读，只读不改" value={refLabel || '没选'} onSelect={() => onPanel('refs')} tap={tap} />
             <Row icon="quick" title="快捷说法" description="点一下就替你说出口" onSelect={() => onPanel('quick')} tap={tap} />
@@ -101,6 +109,10 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
             <input type="text" value={draftName} maxLength={MAX_COPILOT_NAME} placeholder="工坊助手" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => setDraftName(event.target.value)} onBlur={commitName} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
           </label>
           <small className="ww-drawer-note">名字会告诉它，它以后就用这个名字自称。留空就叫「工坊助手」。</small>
+        </div>}
+        {panel === 'persona' && <div className="ww-drawer-persona">
+          <textarea rows={14} value={personaDraft} placeholder="比如：你叫……，是我长期合作的角色卡搭档，说话直接，审美偏清爽……" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => setPersonaDraft(event.target.value)} onBlur={commitPersona} />
+          <small className="ww-drawer-note">{personaDraft.trim() ? `${personaDraft.trim().length} 字 · ` : ''}写好返回就自动保存。头像和名字在顶上点头像改。</small>
         </div>}
         {panel === 'refs' && refPicker}
         {panel === 'quick' && <div className="ww-drawer-quick">{quickPrompts}</div>}
