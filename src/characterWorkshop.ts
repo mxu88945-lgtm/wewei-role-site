@@ -41,6 +41,8 @@ export type WorkshopCopilotMessage = {
   images?: Array<{ id: string; name: string; dataUrl: string }>
   /** v397：她随消息发的文字文件（只存名字和大小用来显示；内容只在那一轮发给模型） */
   files?: Array<{ name: string; size: number }>
+  /** v399：助手画的形象图（图在 images 里，只在本次打开时保留） */
+  generated?: boolean
   /** v386：发送时间（毫秒）。每天她的第一句在请求里标〔12月15日 周二 19:09〕，记忆提炼分得清哪天做了什么。旧消息没有。 */
   createdAt?: number
 }
@@ -68,6 +70,8 @@ export type WorkshopCopilotPatch = {
 
 export type WorkshopCopilotResponse = {
   reply: string
+  /** v399：她要画形象图时，助手写好的生图提示词 */
+  drawImage?: string
   patch: WorkshopCopilotPatch | null
   /** v363：助手打算紧接着自己做的下一步（分步建卡）；空串 = 这轮做完，等用户说话 */
   next: string
@@ -277,6 +281,7 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   "next":"紧接着要自己去做的下一步；没有就写空字符串",
   "readCards":[],
   "editCard":"",
+  "drawImage":"",
   "patch": null 或 {
     "summary":"本次改动摘要",
     "fields":{"greeting":"只放确实要修改的完整新值"},
@@ -286,6 +291,12 @@ export function buildWorkshopCopilotPrompt({ draft, request, messages, memory, p
   }
 }
 fields、worldbook、regexScripts、openingTemplate 中不需要的部分直接省略。
+
+画形象图（drawImage）：她说“画张形象图/立绘/头像”“给他画一张”“重画”“换个姿势/表情/衣服再画”时，在 drawImage 写一段完整的生图提示词，系统会拿去调生图模型，图会出现在聊天里，她可以点「设为卡面」。
+- 提示词照当前草稿里写的外貌、年龄、身份、气质、穿着来写，没写到的按人设合理补；写清人物、五官发型、服装、神态动作、构图（默认半身或全身立绘、单人、人物居中）、背景（简洁、贴合身份）、光线和画风（默认精致的二次元/半写实插画，除非她指定）。
+- 不要文字、水印、边框、多余的人；不要露骨或未成年人性化内容。
+- 她这轮对画面有具体要求，以她的话为准；“重画”就沿用上一张的设定只改她说的地方。
+- reply 只写一两句说你打算怎么画，patch 一般为 null（她同时要改卡才写 patch）；不画图时 drawImage 留空字符串。
 ${library?.trim() ? `
 翻角色库（readCards）：
 她角色库里的卡都列在下面的目录里（只有名字和简介）。只要这轮需要某张卡的具体内容——她提到某个角色或某个故事、要你按某张卡的世界观做、问某张卡里写了什么、要拿某张卡对照/借鉴——而它还不在“参考卡”里，就别凭印象编：
@@ -401,7 +412,8 @@ export function parseWorkshopCopilotResponse(raw: string): WorkshopCopilotRespon
   const next = text(source.next)
   const readCards = texts(source.readCards).map((item) => item.trim()).filter(Boolean).slice(0, 3)
   const editCard = text(source.editCard).trim()
-  const extra = { ...(readCards.length ? { readCards } : {}), ...(editCard ? { editCard } : {}) }
+  const drawImage = text(source.drawImage).trim()
+  const extra = { ...(readCards.length ? { readCards } : {}), ...(editCard ? { editCard } : {}), ...(drawImage ? { drawImage } : {}) }
   if (!source.patch || typeof source.patch !== 'object') return { reply, patch: null, next, ...extra }
   const patchSource = source.patch as Record<string, unknown>
   const fields = parseCopilotFields(patchSource.fields)

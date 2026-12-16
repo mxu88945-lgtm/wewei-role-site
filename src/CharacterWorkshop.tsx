@@ -19,6 +19,7 @@ import WorkshopPreview from './WorkshopPreview'
 import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemplateFill } from './openingTemplates'
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
 import { attachmentPromptText, attachmentSizeLabel, isReadableAttachment, prepareChatAttachment, type ChatAttachment } from './chatAttachments'
+import { dataUrlToFile, generateWorkshopImage, loadWorkshopImageGen, saveWorkshopImageGen, workshopImageGenLabel, type WorkshopImageGenConfig } from './workshopImageGen'
 import WorkshopCopilotDrawer, { type WorkshopDrawerPanel } from './WorkshopCopilotDrawer'
 import { copilotDisplayName, loadCopilotIdentity, saveCopilotIdentity, withCopilotName, type CopilotIdentity } from './workshopCopilotIdentity'
 import { COPILOT_SEMANTIC_KEY, recallReadCardsHint, applyDistilledMemory, listMemoriesForDistill, loadCopilotMemories, parseDistilledMemory, recallQueries, recallOldTranscript, loadCopilotPersona, withCopilotPersona, renderCopilotRecall, saveCopilotMemories, selectCopilotRecall, semanticMemoryScores, syncMemoryVectors, type CopilotMemoryEntry } from './workshopCopilotMemory'
@@ -314,6 +315,11 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   const copilotFileInputRef = useRef<HTMLInputElement | null>(null)
   const [copilotImageBusy, setCopilotImageBusy] = useState(false)
   const [copilotState, setCopilotState] = useState<'idle' | 'thinking' | 'compressing'>('idle')
+  // v399：生图（给卡画形象图）
+  const [imageGen, setImageGen] = useState<WorkshopImageGenConfig>(loadWorkshopImageGen)
+  const [drawing, setDrawing] = useState(false)
+  const drawControllerRef = useRef<AbortController | null>(null)
+  const [coverNotice, setCoverNotice] = useState('')
   const [copilotError, setCopilotError] = useState('')
   const controllerRef = useRef<AbortController | null>(null)
   const [generateActivity, setGenerateActivity] = useState<'' | 'retrying'>('')
@@ -610,6 +616,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         appendCopilotMessage('assistant', `${response.reply}${editLoadedNote}`)
         if (response.patch) setPendingCopilotPatch(response.patch)
       }
+      if (response.drawImage) void drawCopilotImage(response.drawImage)
       if (response.next) {
         const canChain = copilotAutoApply && copilotAutoStepRef.current < MAX_COPILOT_AUTO_STEPS
         if (canChain) { copilotAutoStepRef.current += 1; setCopilotContinue(response.next) }
@@ -626,6 +633,28 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       setCopilotError(workshopRequestError(cause, channel, '工坊助手暂时没接住，请重试。'))
       setCopilotState('idle')
     }
+  }
+
+  const drawCopilotImage = async (prompt: string) => {
+    drawControllerRef.current?.abort()
+    const controller = new AbortController()
+    drawControllerRef.current = controller
+    setDrawing(true); setCopilotError('')
+    try {
+      const dataUrl = await generateWorkshopImage(imageGen, prompt, controller.signal)
+      if (controller.signal.aborted) return
+      setCopilotMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: '画好了，喜欢就点「设为卡面」～', createdAt: Date.now(), generated: true, images: [{ id: crypto.randomUUID(), name: '形象图', dataUrl }] }])
+    } catch (cause) {
+      if (!controller.signal.aborted) setCopilotError(cause instanceof Error ? cause.message : '这张没画出来，再说一次试试。')
+    } finally {
+      if (drawControllerRef.current === controller) { drawControllerRef.current = null; setDrawing(false) }
+    }
+  }
+  const setAsCover = async (dataUrl: string) => {
+    setCardImage(dataUrl)
+    try { setAvatar(await onAvatar(await dataUrlToFile(dataUrl, currentDraftName() || '形象图'))) } catch { setAvatar(dataUrl) }
+    setCoverNotice('已设为卡面，进工坊页保存或更新原卡就会带上。')
+    window.setTimeout(() => setCoverNotice(''), 5000)
   }
 
   // v383：把这次会话记进跨卡长期记忆。后台跑，不挡界面；失败就保留旧记忆。
@@ -900,9 +929,9 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
   }
 
   const makeCharacter = () => result ? (baseCharacter ? enhancedCopyFromDraft(baseCharacter, result, avatar) : characterFromWorkshopDraft(result, avatar)) : null
-  const exportPng = async () => {
+  const exportPng = async (imageOverride?: string) => {
     const character = makeCharacter()
-    const imageSource = cardImage || avatar
+    const imageSource = imageOverride || cardImage || avatar
     if (!character || !imageSource) { setError('先点右侧头像位置，上传一张角色立绘。'); return }
     setPngExporting(true); setError(''); setExportNotice('')
     try {
@@ -1007,9 +1036,15 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
       {withAvatar && message.role === 'assistant' && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}
       <span>{message.role === 'user' ? '你' : '工坊助手'}</span>
       {!!message.files?.length && <div className="copilot-message-files">{message.files.map((file, index) => <span key={`${file.name}-${index}`}>📄 {file.name}</span>)}</div>}
-      {!!message.images?.length && <div className="copilot-message-images">{message.images.map((image) => <img key={image.id} src={image.dataUrl} alt={image.name || '用户截图'} />)}</div>}
+      {!!message.images?.length && <div className={`copilot-message-images${message.generated ? ' generated' : ''}`}>{message.images.map((image) => <img key={image.id} src={image.dataUrl} alt={image.name || '用户截图'} />)}</div>}
       <p>{message.content}</p>
+      {message.generated && message.images?.[0] && <div className="copilot-image-actions">
+        <button type="button" onClick={() => void setAsCover(message.images![0].dataUrl)}>{(cardImage || avatar) === message.images[0].dataUrl || cardImage === message.images[0].dataUrl ? '✓ 已是卡面' : '设为卡面'}</button>
+        <button type="button" disabled={!result || pngExporting} onClick={() => { void setAsCover(message.images![0].dataUrl); void exportPng(message.images![0].dataUrl) }}>{pngExporting ? '导出中…' : '下载角色卡 PNG'}</button>
+      </div>}
     </div></Fragment>)}
+    {drawing && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}<span>{copilotName}</span><p>正在画<span className="copilot-dots">•••</span> <button type="button" className="copilot-draw-stop" onClick={() => drawControllerRef.current?.abort()}>停止</button></p></div>}
+    {(coverNotice || exportNotice) && <p className="copilot-cover-notice" role="status">{exportNotice || coverNotice}</p>}
     {copilotState === 'thinking' && <div className="copilot-message assistant thinking">{withAvatar && <i className="ww-bubble-avatar" aria-hidden="true">{copilotIdentity.avatar ? <img src={copilotIdentity.avatar} alt="" /> : '✦'}</i>}<span>{copilotName}</span><p>{copilotAutoStepRef.current ? `正在做第 ${copilotAutoStepRef.current + 1} 步` : '正在想'}<span className="copilot-dots">•••</span></p></div>}
   </>
   const proposalEl = pendingCopilotPatch && <div className="copilot-proposal">
@@ -1071,6 +1106,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
         refLabel={refCards.map((card) => card.name).join('、')} refPicker={refPickerBody} quickPrompts={renderQuickPrompts(closeDrawer)}
         compressing={copilotState === 'compressing'} canCompress={copilotState === 'idle' && copilotMessages.length >= 6} onCompress={() => { closeDrawer(); void compressCopilotContext() }}
         sessionMemory={copilotMemory} preview={previewEl || null}
+        imageGen={imageGen} imageGenLabel={workshopImageGenLabel(imageGen)} onImageGen={(next) => { setImageGen(next); saveWorkshopImageGen(next) }}
         modelLabel={channel?.modelName || '未选择'} apiPicker={<WorkshopApiPicker compact channels={channels} channelId={baseChannel?.id || ''} pickedModel={pickedModel} onChannelChange={setChannelId} onModelChange={setPickedModel} />}
         canClear={Boolean(copilotMessages.length || copilotMemory || pendingCopilotPatch)} onClear={() => { closeDrawer(); clearCopilotConversation() }}
         hint={`可同时发送文字、最多 3 张截图和 3 个文字文件。草稿做好后点右上角「草稿」进工坊页加入角色库${updateTarget ? '或更新原卡' : ''}。`} />
@@ -1195,7 +1231,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
             <button className="workshop-delete" onClick={() => patchResult({ regexScripts: result.regexScripts.filter((item) => item.id !== script.id) })}>删除这条美化</button>
           </details>)}
         </div>
-        <div className="workshop-export-block"><div className="workshop-actions"><button onClick={() => { const character = makeCharacter(); if (character) onExport(character) }}>导出 V3 JSON</button><button disabled={!avatar || pngExporting} onClick={exportPng}>{pngExporting ? '正在生成并自检…' : avatar ? '导出／分享元数据 PNG' : '上传立绘后导出 PNG'}</button>{updateTarget && onUpdate && <button className="primary" onClick={updateOriginalCard}>更新原卡{baseCharacter ? '' : `「${updateTarget.name}」`}</button>}<button className={updateTarget && onUpdate ? '' : 'primary'} onClick={() => { const character = makeCharacter(); if (character) onSave(character) }}>{updateTarget ? '另存为新卡' : '加入角色库'}</button></div>{exportNotice && <div className="workshop-export-notice">✓ {exportNotice}</div>}<div className="workshop-export-tip">iPhone：请选择“存储到文件”，再从文件 App 导入。存进相册会被系统洗掉角色卡元数据。</div></div>
+        <div className="workshop-export-block"><div className="workshop-actions"><button onClick={() => { const character = makeCharacter(); if (character) onExport(character) }}>导出 V3 JSON</button><button disabled={!avatar || pngExporting} onClick={() => void exportPng()}>{pngExporting ? '正在生成并自检…' : avatar ? '导出／分享元数据 PNG' : '上传立绘后导出 PNG'}</button>{updateTarget && onUpdate && <button className="primary" onClick={updateOriginalCard}>更新原卡{baseCharacter ? '' : `「${updateTarget.name}」`}</button>}<button className={updateTarget && onUpdate ? '' : 'primary'} onClick={() => { const character = makeCharacter(); if (character) onSave(character) }}>{updateTarget ? '另存为新卡' : '加入角色库'}</button></div>{exportNotice && <div className="workshop-export-notice">✓ {exportNotice}</div>}<div className="workshop-export-tip">iPhone：请选择“存储到文件”，再从文件 App 导入。存进相册会被系统洗掉角色卡元数据。</div></div>
       </>}
     </section>
   </div>

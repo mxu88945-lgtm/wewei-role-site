@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { MAX_COPILOT_NAME } from './workshopCopilotIdentity'
 import { loadCopilotPersona, saveCopilotPersona } from './workshopCopilotMemory'
+import { WORKSHOP_IMAGE_SIZES, type WorkshopImageGenConfig } from './workshopImageGen'
 
 // v395：AI 工坊窗口 ••• 改成右侧抽屉，样式与人格窗口的「窗口与设置」同一套（persona-* 类）。
 type Tap = (action: () => void) => { onPointerUp: (event: PointerEvent) => void; onClick: () => void }
-export type WorkshopDrawerPanel = 'home' | 'identity' | 'persona' | 'refs' | 'quick' | 'model' | 'session' | 'preview'
-type IconName = 'auto' | 'memory' | 'refs' | 'quick' | 'compress' | 'model' | 'session' | 'preview' | 'clear' | 'person'
+export type WorkshopDrawerPanel = 'home' | 'identity' | 'persona' | 'imagegen' | 'refs' | 'quick' | 'model' | 'session' | 'preview'
+type IconName = 'brush' | 'auto' | 'memory' | 'refs' | 'quick' | 'compress' | 'model' | 'session' | 'preview' | 'clear' | 'person'
 const ICONS: Record<IconName, string> = {
+  brush: 'M4 5h16v14H4V5Zm0 11 4.5-4.5 3.5 3.5 2.5-2.5L20 18M15 9.5a1.5 1.5 0 1 0 0-.01',
   auto: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
   memory: 'm12 3 8 9-8 9-8-9 8-9Z',
   refs: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15Z',
@@ -18,7 +20,7 @@ const ICONS: Record<IconName, string> = {
   clear: 'M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14',
   person: 'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
 }
-const TITLES: Record<Exclude<WorkshopDrawerPanel, 'home'>, string> = { identity: '头像与名字', persona: '人设', refs: '参考卡', quick: '快捷说法', model: '模型与渠道', session: '已压缩的会话记忆', preview: '草稿预览' }
+const TITLES: Record<Exclude<WorkshopDrawerPanel, 'home'>, string> = { identity: '头像与名字', persona: '人设', imagegen: '生图模型', refs: '参考卡', quick: '快捷说法', model: '模型与渠道', session: '已压缩的会话记忆', preview: '草稿预览' }
 
 function Icon({ name }: { name: IconName }) {
   return <span className="persona-settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg></span>
@@ -35,7 +37,7 @@ export function CopilotAvatar({ avatar, size = '' }: { avatar: string; size?: st
   return <span className={`persona-avatar ww-copilot-avatar ${size}`}>{avatar ? <img src={avatar} alt="" /> : '✦'}</span>
 }
 
-export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, tap, name, avatar, customName, onRename, onAvatarFile, onResetAvatar, autoApply, onToggleAutoApply, memoryCount, memoryHint, onMemory, refLabel, refPicker, quickPrompts, compressing, canCompress, onCompress, sessionMemory, preview, modelLabel, apiPicker, canClear, onClear, hint }: {
+export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, tap, name, avatar, customName, onRename, onAvatarFile, onResetAvatar, autoApply, onToggleAutoApply, memoryCount, memoryHint, onMemory, refLabel, refPicker, quickPrompts, compressing, canCompress, onCompress, sessionMemory, preview, modelLabel, apiPicker, imageGen, imageGenLabel, onImageGen, canClear, onClear, hint }: {
   open: boolean; panel: WorkshopDrawerPanel; onPanel: (panel: WorkshopDrawerPanel) => void; onClose: () => void; tap: Tap
   name: string; avatar: string; customName: string; onRename: (name: string) => void; onAvatarFile: (file: File) => void; onResetAvatar: () => void
   autoApply: boolean; onToggleAutoApply: () => void
@@ -44,6 +46,7 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
   compressing: boolean; canCompress: boolean; onCompress: () => void
   sessionMemory: string; preview: ReactNode
   modelLabel: string; apiPicker: ReactNode
+  imageGen: WorkshopImageGenConfig; imageGenLabel: string; onImageGen: (next: WorkshopImageGenConfig) => void
   canClear: boolean; onClear: () => void; hint: string
 }) {
   const asideRef = useRef<HTMLElement>(null)
@@ -91,6 +94,7 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
             <Row icon="refs" title="参考卡" description="从角色库选 1–3 张给它读，只读不改" value={refLabel || '没选'} onSelect={() => onPanel('refs')} tap={tap} />
             <Row icon="quick" title="快捷说法" description="点一下就替你说出口" onSelect={() => onPanel('quick')} tap={tap} />
             <Row icon="model" title="模型与渠道" description="和工坊页「生成所用渠道」是同一个设置" value={modelLabel} onSelect={() => onPanel('model')} tap={tap} />
+            <Row icon="brush" title="生图模型" description="说「画张形象图」它就照卡画，能设为卡面" value={imageGenLabel} onSelect={() => onPanel('imagegen')} tap={tap} />
           </section>
           <p className="persona-settings-caption">会话</p>
           <section className="persona-settings-group" aria-label="会话">
@@ -113,6 +117,16 @@ export default function WorkshopCopilotDrawer({ open, panel, onPanel, onClose, t
         {panel === 'persona' && <div className="ww-drawer-persona">
           <textarea rows={14} value={personaDraft} placeholder="比如：你叫……，是我长期合作的角色卡搭档，说话直接，审美偏清爽……" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => setPersonaDraft(event.target.value)} onBlur={commitPersona} />
           <small className="ww-drawer-note">{personaDraft.trim() ? `${personaDraft.trim().length} 字 · ` : ''}写好返回就自动保存。头像和名字在顶上点头像改。</small>
+        </div>}
+        {panel === 'imagegen' && <div className="ww-drawer-imagegen">
+          <div className="ww-drawer-seg" role="radiogroup" aria-label="接口类型">
+            {([['images', '专门生图接口', 'gpt-image、dall-e 这类'], ['chat', '聊天里出图', 'gemini image 这类']] as const).map(([kind, label, sub]) => <button type="button" key={kind} role="radio" aria-checked={imageGen.kind === kind} className={imageGen.kind === kind ? 'active' : ''} {...tap(() => onImageGen({ ...imageGen, kind }))}><b>{label}</b><small>{sub}</small></button>)}
+          </div>
+          <label className="ww-drawer-field"><span>接口地址 Base URL</span><input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.baseUrl} placeholder="https://…/v1" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, baseUrl: event.target.value })} /></label>
+          <label className="ww-drawer-field"><span>密钥</span><input type="password" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.apiKey} placeholder="sk-…" onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, apiKey: event.target.value })} /></label>
+          <label className="ww-drawer-field"><span>模型名</span><input type="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} value={imageGen.model} placeholder={imageGen.kind === 'chat' ? 'gemini-2.5-flash-image' : 'gpt-image-1'} onFocus={(event) => scrollField(event.currentTarget)} onChange={(event) => onImageGen({ ...imageGen, model: event.target.value })} /></label>
+          <div className="ww-drawer-field"><span>画幅</span><div className="ww-drawer-chips">{WORKSHOP_IMAGE_SIZES.map((size) => <button type="button" key={size.value} className={imageGen.size === size.value ? 'active' : ''} aria-pressed={imageGen.size === size.value} {...tap(() => onImageGen({ ...imageGen, size: size.value }))}>{size.label}</button>)}</div></div>
+          <small className="ww-drawer-note">填好就能用：聊天里说「给他画张形象图」，它会照卡里的外貌写提示词去画。图下面可以「设为卡面」或直接「下载角色卡 PNG」（带元数据）。密钥只存在这台手机上。</small>
         </div>}
         {panel === 'refs' && refPicker}
         {panel === 'quick' && <div className="ww-drawer-quick">{quickPrompts}</div>}
