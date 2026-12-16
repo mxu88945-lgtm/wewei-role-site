@@ -1,4 +1,35 @@
-# 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
+# 惟境 交接日记（固定文件，以后都在这里更新）
+
+> 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
+> 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
+
+## 当前状态（2026-12-16 14:10 CST，顾凛写）
+- 线上版本：**v394**（e9467e3），全量测试 1323 过，`npm run build` 过。v386–v394 都**没真机测**，她测前要先 设置→应用更新 强刷。
+- 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
+- 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。
+- 等她反馈的：
+  1. 工坊助手（v394）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
+  2. 全局记忆模型她选了 Mistral Large 4（海获 `nv/mistral-large-4-1t-a52b`），约好聊几轮去记忆库看有没有新条目。
+  3. 谢聿衡卡（v393 状态栏顺序）：已开的聊天要编辑或重开才显示对。
+- 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
+
+## 改动记录（新的写最上面）
+
+## v394（2026-12-16）工坊助手长期记忆 + 人设
+- 聊天记录单独存 `localStorage['weijing.workshopCopilotLog']`（最多 200 条，只存文字）。换卡、生成新卡、保存、清草稿都不清；只有「清空会话」清。
+- 压缩不再删记录：记 compressedThrough，未压缩满 30 条后台自动压，保留最近 10 条原话，摘要进记忆库（`weijing.workshop.copilotMemories`）。
+- `recallOldTranscript`：每轮按关键词从旧聊天捞 ≤3 条（每条 ≤260 字）拼进提问。
+- 记忆库面板顶部「助手人设」（`weijing.workshop.copilotPersona`，≤6000 字），`withCopilotPersona` 拼进 system；人设只管性格语气，JSON 格式要求仍在后面压着。
+- 测试 src/workshopCopilotLog.test.ts；人设样式避开纯白（workshopWindow.test 会拦 #fff）。
+
+## v393（2026-12-15，eba6f14）状态栏位置按分句判断
+- 谢聿衡卡写「开头输出场景栏」被误判成状态栏放开头。outputSanitizer.ts 的 `statusPlacementFromRules` 改为按分句看，`placeStatusBlock` 放回结尾。不是卡的问题。
+
+## v385–v392（2026-12-15）工坊助手
+- v385 每轮带角色库目录，readCards 只读 ≤3 张参考卡；v386 主页「AI 工坊助手」整屏窗口 + 记忆库条目化（带发生日期，自动提炼，语义召回+关键词兜底）；v387 editCard 直接改原卡、同名认原卡、「更新原卡」。v388–v392 细节见 git log。
+
+---
+旧日记（交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回））
 
 ## v384（2026-12-13）人格窗口壁纸认回各自的
 - 症状：独立窗口里每个人格（虞山行等）都显示谢聿衡的形象图；v376 改回退顺序没修好。
