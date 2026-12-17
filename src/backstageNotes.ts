@@ -16,6 +16,8 @@ export type BackstageReply = { text: string; at: number; images?: string[]; from
 export const backstageReplyFrom = (reply: Pick<BackstageReply, 'from'>): 'user' | 'character' => reply.from === 'character' ? 'character' : 'user'
 
 export const BACKSTAGE_REPLY_IMAGE_LIMIT = 6
+/** 长剧情正文里他能看到的最近手记篇数 */
+export const BACKSTAGE_STORY_NOTE_COUNT = 10
 
 export type BackstageNote = {
   id: string
@@ -130,8 +132,9 @@ export function buildBackstagePrompt(input: {
     `用你在戏外群里的口吻写，不是戏里角色的口吻。找不到新的点就不写，宁可少写不凑数；不许照抄或换几个字重写你以前手记里的句子、比喻和结尾。`,
     `隔离：你和${input.userName}在戏外群里的关系、群聊内容，属于你演员本人的后台认知，绝不能写进剧情正文、状态栏，也不能让戏里的角色说出来；戏里发生的事只属于这本剧本，不要当成你和${input.userName}真实发生过的事。正文里不要提到手记。`,
   ]
-  const recent = mine.slice(-2).map((note) => `- ${clip(note.text.replace(/\s+/g, ' '), 160)}`)
-  if (recent.length) lines.push(`你最近写过的手记（别重复）：\n${recent.join('\n')}`)
+  // v407：她要正文里的他至少记得最近 10 篇手记（原来只有 2 篇）。
+  const recent = mine.slice(-BACKSTAGE_STORY_NOTE_COUNT).map((note) => `- ${clip(note.text.replace(/\s+/g, ' '), 160)}`)
+  if (recent.length) lines.push(`你最近写过的手记（从旧到新，心里有数就好，别重复，也别写进正文）：\n${recent.join('\n')}`)
   // v201：她在手记里回的话由他当场在手记里接，正文不再负责回她。这里只留最近一来一回当心里有数。
   const lastChat = latestBackstageExchange(mine)
   if (lastChat) lines.push(`【戏外私聊余温｜只在你心里，绝不写进正文】\n你们刚在手记里聊过：\n${lastChat}\n这是戏外的话：不许写进剧情正文、状态栏，不许让戏里的角色知道或说出来，也不许因此改变剧情走向。正文照常演戏，不需要回她这些话。`)
@@ -276,7 +279,7 @@ export type BackstageChatInput = {
   channelDigest?: string
 }
 
-export const BACKSTAGE_CHAT_LIMITS = { card: 2400, summary: 1600, memories: 1600, characterMemories: 900, storyLine: 220, storyLines: 14, story: 2400, otherNotes: 3, otherNote: 160, threadTurns: 24, turn: 700, personaMemories: 900, personaRecent: 1200, personaTurns: 8, system: 11000 }
+export const BACKSTAGE_CHAT_LIMITS = { card: 2400, summary: 1600, memories: 1600, characterMemories: 900, storyLine: 220, storyLines: 14, story: 2400, otherNotes: 10, otherNote: 160, threadTurns: 24, turn: 700, personaMemories: 900, personaRecent: 1200, personaTurns: 8, system: 11000 }
 
 const joinCapped = (items: string[], each: number, total: number) => {
   const out: string[] = []
