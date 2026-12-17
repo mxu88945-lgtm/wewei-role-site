@@ -20,6 +20,7 @@ import { buildOpeningTemplateFillPrompt, createOpeningTemplate, parseOpeningTemp
 import WorkshopMemoryPanel from './WorkshopMemoryPanel'
 import { attachmentPromptText, attachmentSizeLabel, isReadableAttachment, prepareChatAttachment, type ChatAttachment } from './chatAttachments'
 import { dataUrlToFile, generateWorkshopImage, loadWorkshopImageGen, saveWorkshopImageGen, workshopImageGenLabel, type WorkshopImageGenConfig } from './workshopImageGen'
+import { durableGet, durableSet } from './persistentStore'
 import ChatImageViewer, { type ViewerImage } from './ChatImageViewer'
 import WorkshopCopilotDrawer, { type WorkshopDrawerPanel } from './WorkshopCopilotDrawer'
 import { copilotDisplayName, loadCopilotIdentity, saveCopilotIdentity, withCopilotName, type CopilotIdentity } from './workshopCopilotIdentity'
@@ -84,6 +85,10 @@ const loadCopilotLog = (): { messages: WorkshopCopilotMessage[]; memory: string;
     return { messages: parsed.messages, memory: typeof parsed.memory === 'string' ? parsed.memory : '', compressedThrough: typeof parsed.compressedThrough === 'string' ? parsed.compressedThrough : '' }
   } catch { return null }
 }
+/** v403：聊天里的图（她发的截图、画出来的形象图）存进 IndexedDB，刷新/隔天再打开还在。只留最近 24 条带图的消息。 */
+const COPILOT_IMAGES_KEY = 'weijing.workshopCopilotImages'
+const MAX_PERSISTED_IMAGE_MESSAGES = 24
+type CopilotImageMap = Record<string, NonNullable<WorkshopCopilotMessage['images']>>
 const MAX_COPILOT_UNDO = 12
 /** v363：助手分步建卡时自己接着做的最多步数（防止模型一直 next 停不下来） */
 const MAX_COPILOT_AUTO_STEPS = 6
@@ -367,6 +372,22 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     }
   }
 
+  const copilotImagesHydratedRef = useRef(false)
+  useEffect(() => {
+    let cancelled = false
+    durableGet<CopilotImageMap>(COPILOT_IMAGES_KEY).then((map) => {
+      if (cancelled) return
+      copilotImagesHydratedRef.current = true
+      if (map && typeof map === 'object') setCopilotMessages((current) => current.map((message) => (!message.images?.length && map[message.id]?.length) ? { ...message, images: map[message.id] } : message))
+    }).catch(() => { if (!cancelled) copilotImagesHydratedRef.current = true })
+    return () => { cancelled = true }
+  }, [])
+  useEffect(() => {
+    if (!copilotImagesHydratedRef.current) return
+    const map: CopilotImageMap = {}
+    for (const message of copilotMessages.filter((item) => item.images?.length).slice(-MAX_PERSISTED_IMAGE_MESSAGES)) map[message.id] = message.images!
+    void Promise.resolve(durableSet(COPILOT_IMAGES_KEY, map)).catch(() => { /* 存不下就只丢图 */ })
+  }, [copilotMessages])
   useEffect(() => {
     const persistedMessages = copilotMessages.slice(-MAX_PERSISTED_COPILOT_MESSAGES).map(({ images: _images, ...message }) => message)
     for (const keep of [persistedMessages.length, 80, 30, 10]) {
