@@ -666,7 +666,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     try {
       const dataUrl = await generateWorkshopImage(imageGen, prompt, controller.signal)
       if (controller.signal.aborted) return
-      setCopilotMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: '画好了，喜欢就点「设为卡面」～', createdAt: Date.now(), generated: true, images: [{ id: crypto.randomUUID(), name: '形象图', dataUrl }] }])
+      setCopilotMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: `画好了（用的 ${imageGen.model.trim() || '生图模型'}），喜欢就点「设为卡面」～`, createdAt: Date.now(), generated: true, images: [{ id: crypto.randomUUID(), name: '形象图', dataUrl }] }])
     } catch (cause) {
       if (!controller.signal.aborted) setCopilotError(cause instanceof Error ? cause.message : '这张没画出来，再说一次试试。')
     } finally {
