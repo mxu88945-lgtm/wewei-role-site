@@ -1,3 +1,4 @@
+import { mergeLongMemoryLists } from './memoryCleanup'
 import type { Conversation } from './conversationLifecycle'
 
 /**
@@ -21,7 +22,8 @@ export function remapCharacterIdInConversation(conversation: Conversation, oldId
   }
   if (next.characterMemories?.[oldId]) {
     const memories = { ...next.characterMemories }
-    memories[newId] = [...(memories[newId] || []), ...memories[oldId]]
+    // v408：重新导入后接回，同一条不要再挂一次。
+    memories[newId] = mergeLongMemoryLists(memories[newId] || [], memories[oldId])
     delete memories[oldId]
     next.characterMemories = memories
     changed = true

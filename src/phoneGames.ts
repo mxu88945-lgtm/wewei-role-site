@@ -5,6 +5,33 @@ export type PhoneGameRound = {
   id: string; kind: PhoneGameKind; number: number; players: GamePlayer[]; truthMode: TruthMode
   targetId?: string; task?: string; taskId?: string; usedTaskIds: string[]
   cards?: Array<{ playerId: string; label: string; rank: number }>; winnerIds?: string[]
+  /** v408：这一轮抽签的时间（毫秒）。旧数据没有，从 id 前缀里读。 */
+  at?: number
+}
+/** v408：最后一轮过去 2 小时还没人点「下一轮」，就当这场游戏已经散了。 */
+export const PHONE_GAME_IDLE_MS = 2 * 60 * 60 * 1000
+/** 这一轮是什么时候抽的；读不出时间就返回 0（按早已结束处理）。 */
+export function phoneGameRoundAt(round: PhoneGameRound | undefined) {
+  if (!round) return 0
+  if (typeof round.at === 'number' && Number.isFinite(round.at) && round.at > 0) return round.at
+  const prefix = Number(String(round.id || '').split('-')[0])
+  return Number.isFinite(prefix) && prefix > 1e12 ? prefix : 0
+}
+type GameMessage = { role: string; phoneGame?: { id: string }; phoneNotice?: boolean }
+/**
+ * 当前这场游戏是否还在进行：最后一轮不超过 2 小时；或者她最新一条消息就是这一轮
+ * （刚发出、回复失败后重试）。超过 2 小时且她已经在聊别的，就不再提醒模型。
+ */
+export function isPhoneGameLive(round: PhoneGameRound | undefined, messages: GameMessage[] = [], now = Date.now()) {
+  if (!round) return false
+  const at = phoneGameRoundAt(round)
+  if (at && now - at <= PHONE_GAME_IDLE_MS) return true
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]
+    if (message.role !== 'user' || message.phoneNotice) continue
+    return message.phoneGame?.id === round.id
+  }
+  return false
 }
 export const GAME_NAMES: Record<PhoneGameKind, string> = { truth: '真心话大冒险', draw: '互动抽卡', poker: '扑克牌比大小' }
 const TRUTHS = [
@@ -46,7 +73,7 @@ export function nextPhoneGame(input: { kind: PhoneGameKind; players: GamePlayer[
   if (players.length < 2 || players.length > 54) throw new Error('请选择 2—54 位参与者（可以包括你）')
   const previous = input.previous?.kind === input.kind ? input.previous : undefined
   const round: PhoneGameRound = {
-    id: `${input.now ?? Date.now()}-${random().toString(36).slice(2, 10)}`, kind: input.kind,
+    id: `${input.now ?? Date.now()}-${random().toString(36).slice(2, 10)}`, at: input.now ?? Date.now(), kind: input.kind,
     number: (previous?.number || 0) + 1, players: players.map((player) => ({ ...player })),
     truthMode: input.truthMode || previous?.truthMode || 'random', usedTaskIds: [...(previous?.usedTaskIds || [])],
   }

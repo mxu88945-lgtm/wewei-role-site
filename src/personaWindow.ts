@@ -1,4 +1,5 @@
 import { tlParseExtractedDate } from './timeLabels'
+import { mergePersonaMemoryLists } from './memoryCleanup'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 import type { MemoryVersion } from './memoryVersions'
 /**
@@ -467,7 +468,8 @@ export function reattachPersona(state: PersonaWindowState, personaId: string, ch
     enabled: true,
     updatedAt: Date.now(),
     threads: [...orphan.threads, ...extraThreads],
-    memories: target ? [...orphan.memories, ...target.memories.filter((entry) => !orphan.memories.some((item) => item.id === entry.id))] : orphan.memories,
+    // v408：新卡上已有、内容几乎一样的记忆不再重复并进来。
+    memories: target ? mergePersonaMemoryLists(orphan.memories, target.memories) : orphan.memories,
   }
   const personas = state.personas.filter((item) => item.id !== target?.id).map((item) => item.id === personaId ? merged : item)
   return { ...state, activeId: personaId, personas }

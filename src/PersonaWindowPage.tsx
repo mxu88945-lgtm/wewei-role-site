@@ -36,7 +36,7 @@ import { buildPersonaRequest, planPersonaRequest, dismissPeopleToast, extractGue
 import { applyChannelCorrection, buildPersonaChannelDigest, collectPersonaChannelEntries, pendingChannelStale } from './personaChannel'
 import { buildMemoryHealthInput } from './memoryHealth'
 import { beginMemoryEdit, restoreMemoryVersion } from './memoryVersions'
-import { MemoryHealthCard } from './MemoryHealthCard'
+import { MemoryHealthCard, type MemoryCleanupControls } from './MemoryHealthCard'
 import { PersonaChannelStaleCard } from './PersonaChannelStaleCard'
 import { readPhoneDiary } from './phoneDiary'
 import { draftScopeKey, useScopedDraft } from './draftStore'
@@ -79,6 +79,8 @@ type Props = {
   conversations: Conversation[]
   /** v390：孤儿人格接到新卡时，把旧卡 id 的幕后手记、对话记忆一起改挂。 */
   onRemapCharacterId?: (oldId: string, newId: string) => void
+  /** v408 记忆健康：清理重复 / 孤儿 / 撤销。 */
+  memoryCleanup?: MemoryCleanupControls
   memoryEntries: LongMemoryMap
   identity: { name: string; description: string; avatar?: string }
   /** Main chat's current channel (the default for every persona). */
@@ -880,7 +882,7 @@ export default function PersonaWindowPage(props: Props) {
       <label className="persona-memory-field"><strong>关键词与别名</strong><textarea rows={2} maxLength={4000} value={active.memoryAliases || ''} onFocus={scrollFieldIntoView} placeholder="每行一组，例如：小米|米米|小鹦鹉" onChange={(event) => { const memoryAliases = event.target.value; setPersonaState((current) => updatePersona(current, active.id, (item) => ({ ...item, memoryAliases }))) }} /><small>用 | 分隔同一事物的不同叫法，自动保存。</small></label>
       <PersonaMemoryInspection audit={runtime.memoryAudits[threadId]} personaName={activeCharacter.name} />
       <PersonaChannelStaleCard personaId={active.characterId} personaName={activeCharacter.name} canDelete={(item) => item.source === 'persona-window'} onDelete={(item) => updateActiveMemories((entries) => entries.filter((entry) => entry.id !== item.sourceRef))} />
-      <MemoryHealthCard input={buildMemoryHealthInput({ conversations, memoryEntries, personas: state.personas.map((item) => ({ characterId: item.characterId, name: characters.find((entry) => entry.id === item.characterId)?.name || '', memories: item.memories, threads: item.threads })), channelStalePending: pendingChannelStale().length })} />
+      <MemoryHealthCard cleanup={props.memoryCleanup} input={buildMemoryHealthInput({ conversations, characterIds: characters.map((item) => item.id), memoryEntries, personas: state.personas.map((item) => ({ characterId: item.characterId, name: characters.find((entry) => entry.id === item.characterId)?.name || '', memories: item.memories, threads: item.threads })), channelStalePending: pendingChannelStale().length })} />
       {thread && (() => {
         const deps = depsFor(active.characterId)
         return <PersonaCompressionCard tap={tap} input={{

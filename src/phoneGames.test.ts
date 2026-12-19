@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPhoneGameNote, nextPhoneGame, phoneGameSpeakers, phoneGameText, type PhoneGameRound } from './phoneGames'
+import { buildPhoneGameNote, isPhoneGameLive, nextPhoneGame, PHONE_GAME_IDLE_MS, phoneGameRoundAt, phoneGameSpeakers, phoneGameText, type PhoneGameRound } from './phoneGames'
 
 const players = [{ id: 'user', name: '惟惟' }, { id: 'a', name: '甲' }, { id: 'b', name: '乙' }]
 describe('phone group games', () => {
@@ -62,5 +62,35 @@ describe('phone group games', () => {
     const next = nextPhoneGame({ kind: 'poker', players, previous: saved })
     expect(next.number).toBe(2)
     expect(saved).toEqual(round)
+  })
+  it('v408: a game idle for more than 2 hours stops being live', () => {
+    const t0 = 1_760_000_000_000
+    const round = nextPhoneGame({ kind: 'truth', players, random: () => 0, now: t0 })
+    expect(phoneGameRoundAt(round)).toBe(t0)
+    const roundMsg = { role: 'user', phoneGame: round }
+    const chat = { role: 'user' }
+    expect(isPhoneGameLive(round, [roundMsg], t0 + 60_000)).toBe(true)
+    expect(isPhoneGameLive(round, [roundMsg, chat], t0 + PHONE_GAME_IDLE_MS - 1)).toBe(true)
+    expect(isPhoneGameLive(round, [roundMsg, chat], t0 + PHONE_GAME_IDLE_MS + 1)).toBe(false)
+    expect(isPhoneGameLive(round, [], t0 + PHONE_GAME_IDLE_MS + 1)).toBe(false)
+    // 她最新一条就是这一轮（例如回复失败后重试），仍算进行中；系统小字不算她的消息。
+    expect(isPhoneGameLive(round, [chat, roundMsg, { role: 'assistant', phoneNotice: true }], t0 + 5 * PHONE_GAME_IDLE_MS)).toBe(true)
+    expect(isPhoneGameLive(undefined, [], t0)).toBe(false)
+  })
+  it('v408: legacy rounds without `at` read time from the id; unreadable ids count as ended', () => {
+    const monthAgo = Date.now() - 30 * 24 * 3600 * 1000
+    const legacy = { id: `${monthAgo}-abc12345`, kind: 'truth', number: 3, players, truthMode: 'random', targetId: 'a', task: '真心话：旧题', usedTaskIds: [] } as PhoneGameRound
+    expect(phoneGameRoundAt(legacy)).toBe(monthAgo)
+    expect(isPhoneGameLive(legacy, [{ role: 'user' }])).toBe(false)
+    expect(isPhoneGameLive({ ...legacy, id: 'weird' }, [{ role: 'user' }])).toBe(false)
+    expect(isPhoneGameLive({ ...legacy, id: `${Date.now() - 1000}-x` }, [{ role: 'user' }])).toBe(true)
+  })
+  it('v408: App only injects the game note while the game is live and clears stale games lazily', async () => {
+    const { readFileSync } = await import('node:fs')
+    const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8')
+    expect(app).toMatch(/conversation\.phone\?\.game && isPhoneGameLive\(conversation\.phone\.game, nextMessages\)\) promptMessages\.push\(\{ role: 'system', content: buildPhoneGameNote/)
+    expect(app).toContain('staleGame && item.phone ? { phone: { ...item.phone, game: undefined } }')
+    expect(app).toContain('staleGameConversationId')
+    expect(app).toMatch(/<PhoneGames [^>]*onEnd=\{endPhoneGame\}/)
   })
 })

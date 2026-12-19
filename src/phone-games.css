@@ -35,3 +35,13 @@
 .phone-game-hands em { font-style: normal; font-size: 10px; color: #365f4e; background: #e7efe8; padding: 3px 6px; border-radius: 5px; }
 .phone-game-winner { margin: 14px 0 8px; font-size: 14px; font-weight: 600; }
 .phone-game-rule { display: block; line-height: 1.6; }
+/* v408：当前游戏 + 结束按钮（今晚玩什么） */
+.phone-game-current { border: 1px solid #d7dfd6; background: #edf3ea; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; color: #2d4337; }
+.phone-game-current > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.phone-game-current small { color: #44715f; font-size: 12px; }
+.phone-game-current strong { font-size: 15px; }
+.phone-game-current p { margin: 0; font-size: 13px; line-height: 1.6; color: #4a564e; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.phone-game-end { border: 1px solid #b9564a; background: #fff; color: #9c3f35; border-radius: 12px; min-height: 44px; font-size: 15px; }
+.phone-game-end:disabled { opacity: .5; }
+.phone-game-ended-note { margin: 0; text-align: center; color: #44715f; font-size: 13px; }
+.phone-game-idle { display: block; margin-top: 12px; color: #7a847c; font-size: 12px; text-align: center; }
