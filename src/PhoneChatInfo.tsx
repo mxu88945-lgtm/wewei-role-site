@@ -3,10 +3,11 @@ import { NOTICE_DURATIONS, noticeRemaining } from './phoneGroup'
 import { readPoints, todayTopPoints } from './phonePoints'
 
 type Member = { id: string; name: string; avatar?: string }
+type Held = { id: string; name: string; avatar?: string; at: number; reason?: string; applying?: boolean }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜，都收在这里，不再挂在聊天页顶上。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember, held = [], onPullBack, onPurge }: {
   title: string
   dm: boolean
   members: Member[]
@@ -23,6 +24,10 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   mutedIds?: string[]
   /** v418 群里点成员头像 → 禁言 / 解除禁言。 */
   onMember?: (member: Member) => void
+  /** v419 已移出（留置区）的人：移出时间、理由、有没有待处理的申请。 */
+  held?: Held[]
+  onPullBack?: (id: string) => void
+  onPurge?: (id: string) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
@@ -37,7 +42,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
       <section className="wx-info-members">
         {members.map((member) => {
           const face = <>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span>{mutedIds.includes(member.id) && <em className="pwx-muted-tag">禁言中</em>}</>
-          return onMember && !dm ? <button key={member.id} type="button" className="pwx-member" aria-label={`${member.name}${mutedIds.includes(member.id) ? '（禁言中）' : ''}：禁言设置`} onClick={() => onMember(member)}>{face}</button> : <div key={member.id}>{face}</div>
+          return onMember && !dm ? <button key={member.id} type="button" className="pwx-member" aria-label={`${member.name}${mutedIds.includes(member.id) ? '（禁言中）' : ''}：禁言、移出群聊`} onClick={() => onMember(member)}>{face}</button> : <div key={member.id}>{face}</div>
         })}
         {onGroupSettings && <button aria-label="管理成员" onClick={onGroupSettings}><i>＋</i><span /></button>}
       </section>
@@ -54,6 +59,15 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
           <div className="wx-info-notice-actions"><button onClick={() => setEditing(false)}>取消</button>{notice?.text && <button onClick={() => { onSaveNotice('', 0); setText(''); setEditing(false) }}>撤下</button>}<button className="primary" onClick={() => { onSaveNotice(text.trim(), hours); setEditing(false) }}>发布</button></div>
         </div>}
       </section>}
+      {!dm && held.length > 0 && <section className="wx-info-group pwx-held">
+        <div className="wx-info-title"><span>已移出（留置区）</span><small>每 5 分钟会自己想想要不要申请回来</small></div>
+        {held.map((item) => <div key={item.id} className="pwx-held-row">
+          {item.avatar ? <img src={item.avatar} alt="" /> : <i>{item.name.slice(-1)}</i>}
+          <div><span>{item.name}{item.applying && <em className="pwx-held-apply">申请中</em>}</span><small>{heldTime(item.at)} 移出{item.reason ? ` · ${item.reason}` : ''}</small></div>
+          {onPullBack && <button type="button" onClick={() => onPullBack(item.id)}>拉回群</button>}
+          {onPurge && <button type="button" className="danger" onClick={() => onPurge(item.id)}>彻底删除</button>}
+        </div>)}
+      </section>}
       {!dm && <section className="wx-info-group wx-info-points">
         <div className="wx-info-title"><span>积分榜</span><small>群里每个人都看得到排名</small></div>
         <p className="wx-info-sub">今日</p>
@@ -69,4 +83,11 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
       </section>
     </div>
   </div>
+}
+
+function heldTime(at: number) {
+  const date = new Date(at)
+  const now = new Date()
+  const hm = date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return date.toDateString() === now.toDateString() ? `今天 ${hm}` : `${date.getMonth() + 1}月${date.getDate()}日 ${hm}`
 }

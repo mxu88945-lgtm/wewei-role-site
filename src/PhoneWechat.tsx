@@ -35,8 +35,10 @@ export function PhoneMessageMenu({ anchor, items, onClose }: { anchor: PhoneMenu
 }
 
 /** 心声卡：他这一轮没说出口的；旧消息里括号/星号写的动作也收在这里，不再夹在气泡中间。v418 群里多一个「禁言 / 解除禁言」。 */
-export function PhoneVoiceCard({ name, voice, acts, onClose, onPat, mute, onMute, onUnmute }: {
+export function PhoneVoiceCard({ name, voice, acts, onClose, onPat, mute, onMute, onUnmute, onKick }: {
   name: string; voice: string; acts: string[]; onClose: () => void; onPat?: () => void
+  /** v419 群里才有：移出群聊 */
+  onKick?: () => void
   /** v418 群里才有：现在禁言着吗、还剩多久 */
   mute?: { muted: boolean; remaining: string; reason?: string }
   onMute?: () => void
@@ -52,18 +54,21 @@ export function PhoneVoiceCard({ name, voice, acts, onClose, onPat, mute, onMute
       {voice && <><small>{name}没说出口的</small><p>{voice}</p></>}
       {acts.length > 0 && <><small>{voice ? '那时候' : `${name}那时候`}</small>{acts.map((act, index) => <p key={index} className="pwx-voice-act">{act}</p>)}</>}
       {mute?.muted && <p className="pwx-mute-status">禁言中 · {mute.remaining}{mute.reason ? `（${mute.reason}）` : ''}</p>}
-      {(onPat || onMute || onUnmute) && <div className="pwx-voice-actions">
+      {(onPat || onMute || onUnmute || onKick) && <div className="pwx-voice-actions">
         {onPat && <button type="button" className="pwx-voice-pat" onClick={act(onPat)}>拍一拍</button>}
         {mute?.muted ? onUnmute && <button type="button" className="pwx-voice-pat" onClick={act(onUnmute)}>解除禁言</button>
           : onMute && <button type="button" className="pwx-voice-pat pwx-voice-mute" onClick={act(onMute)}>禁言</button>}
+        {onKick && <button type="button" className="pwx-voice-pat pwx-voice-kick" onClick={act(onKick)}>移出群聊</button>}
       </div>}
     </div>
   </div>
 }
 
 /** v418 禁言选择：时长 + 一行理由（可不填）。已经禁言着 → 显示还剩多久 + 解除禁言。 */
-export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClose }: {
+export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClose, onKick }: {
   name: string
+  /** v419 聊天信息里点成员也能从这里移出群聊 */
+  onKick?: () => void
   durations: Array<{ key: string; label: string }>
   muted?: { remaining: string; reason?: string } | null
   onMute: (durationKey: string, reason: string) => void
@@ -86,7 +91,32 @@ export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClo
         <small className="pwx-mute-hint">群里会看到一条「你已将{name}禁言…」</small>
         <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" onClick={() => onMute(duration, reason)}>禁言</button></div>
       </>}
+      {onKick && <button type="button" className="pwx-kick-link" onClick={onKick}>移出群聊</button>}
     </div>
+  </div>
+}
+
+/** v419 移出群聊确认：一行理由（可不填）。 */
+export function PhoneKickSheet({ name, onKick, onClose }: { name: string; onKick: (reason: string) => void; onClose: () => void }) {
+  const [reason, setReason] = useState('')
+  const shownAt = useRef(Date.now())
+  const close = () => { if (Date.now() - shownAt.current > 300) onClose() }
+  return <div className="pwx-voice-layer pwx-mute-layer" role="dialog" aria-modal="true" aria-label={`将${name}移出群聊`} onClick={close}>
+    <div className="pwx-voice-card pwx-mute-card" onClick={(event) => event.stopPropagation()}>
+      <strong className="pwx-mute-title">将 {name} 移出群聊？</strong>
+      <input className="pwx-mute-reason" type="text" maxLength={30} value={reason} onChange={(event) => setReason(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onKick(reason) } }} placeholder="理由（可不填）" aria-label="移出理由" enterKeyHint="done" />
+      <small className="pwx-mute-hint">他说过的话、记忆都留着；会先待在聊天信息里的「已移出（留置区）」，可以随时拉回</small>
+      <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary danger" onClick={() => onKick(reason)}>移出</button></div>
+    </div>
+  </div>
+}
+
+/** v419 群里那张入群申请卡（居中系统样式）。 */
+export function PhoneKickApplyRow({ name, text, state, onApprove, onReject }: { name: string; text: string; state: 'pending' | 'approved' | 'rejected' | 'closed'; onApprove: () => void; onReject: () => void }) {
+  return <div className="pwx-kick-apply" role="note">
+    <p><b>{name}</b>申请重新入群：“{text}”</p>
+    {state === 'pending' ? <div className="pwx-kick-apply-actions"><button type="button" onClick={onReject}>拒绝</button><button type="button" className="primary" onClick={onApprove}>同意</button></div>
+      : <small>{state === 'approved' ? '已同意' : state === 'rejected' ? '已拒绝' : '已失效'}</small>}
   </div>
 }
 

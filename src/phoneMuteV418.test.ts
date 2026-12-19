@@ -116,7 +116,7 @@ describe('v418 禁言中的人不进任何挑人', () => {
     expect(app).toContain("findAtMentionIds(next[next.length - 1]?.text || '', participants, speakerId).filter((id) => !mutedNow(id))")
     expect(app).toContain('takePriority(readShop(), participantIds.filter((id) => !mutedNow(id)), speakerIds)')
     expect(app).toContain('if (mutedNow(speakerId)) { if (!declined.includes(speakerId)) declined.push(speakerId); continue }')
-    expect(app).toContain('!isPhoneMuted(voteMutes, id))')
+    expect(app).toContain('!isPhoneMuted(voteMutes, id) && !isPhoneHeld(voteHeld, id))')   // v419 被移出的也不投票
   })
   it('接线：他正在回时被禁言 → 只停他这一条、丢掉，别人照常；灰字不会被这一轮盖掉', () => {
     expect(app).toContain('phoneMuteDropRef.current.add(`${conversationId}:${targetId}`)')

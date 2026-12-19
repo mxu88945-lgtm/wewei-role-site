@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v418**，全量测试 1430 过，`npm run lint` / `npm test` / `npm run build` 过。v418 没真机测、也没在浏览器里点过（这次沙盒里起不来 Chromium），她测前要先 设置→应用更新 强刷。
+- 线上版本：**v419**，全量测试 1452 过，`npm run lint` / `npm test` / `npm run build` 过。v419、v418 都没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  00000. 小手机群聊移出 + 留置区（v419）：点群友头像 → 卡片「移出群聊」（或 聊天信息 → 点成员 → 禁言框下面「移出群聊」）→ 理由 → 群里灰字对不对、人数有没有 -1；被移出的人是不是一句都不说；App 开着时大约 5 分钟后他会不会在群里出一张「申请重新入群」卡；同意 / 拒绝的灰字；聊天信息 →「已移出（留置区）」里拉回群 / 彻底删除；••• 上的小红点会不会太显眼。
   0000. 小手机群聊禁言（v418）：点群友头像 → 卡片「禁言」→ 选时长 + 理由 → 群里那行灰字对不对；禁言中的人是不是真的一句都不说（@ 他、@所有人、别人 @ 他都不回）；其他人会不会自然拿这事起哄；到点有没有自动出「…的禁言已到期」；头像角上的 🔇 会不会太显眼。
   000. 小手机群聊放开（v417）：不 @ 时是不是像真群（有时没人接、有时几个人接连插嘴、互相聊）；会不会太吵 / 聊太久；人和人之间那一下停顿合不合适；@所有人 是不是每个人都回。
   00. 小手机 @（v416）：群里只发 @谢聿衡（选人框 / 长按头像 / 手打）→ 不留气泡、谢聿衡 3 秒内开始回、接的是刚才的话；@ 加一句话 → 气泡里带 @谢聿衡、只有他回。
@@ -18,6 +19,18 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v419（Hark）小手机群聊移出群聊 + 留置区（群主踢人，像微信）
+- 她说：「我踢人他出去，他会在被踢的留置区，每5分钟被唤醒一次，自己看看要不要申请回群，回群后记忆也不会丢」；「我也不随便踢」（很少用）。
+- 跟已有的「投票踢人」（角色写【踢人：名字：理由】→ 大家投票，phone.left + kicked，删绑定、扣 30 分）是两套：那套没动；群主已经移出的人不会再被投票（runPhoneKickVote 开头和投票人都排掉留置的人）。
+- 新文件 src/phoneKick.ts（纯函数）：`conversation.phone.holding = { [角色id]: { at, reason?, kickId, index?, wokeAt?, rejected?, apply?: { text, at, msgId? } } }`，`phone.kickOutcomes = { [申请卡消息id]: approved | rejected | closed }`（跟着对话存 → 完整备份自动带）。`dueKickWakes`（满 5 分钟、没有待处理申请、等得最久的先）、`unpostedApplies`、`kickCardState`、`parseKickWakeReply`（[不申请] / 空 = 不申请，留原话 ≤120 字）、`buildKickWakeMessages`、`removeMember` / `restoreMember`（放回原位）。
+- 移出（App.tsx kickPhoneMember）：只从 participantIds 拿掉（人数、所有挑人路径自然不算他），**消息、角色卡、本群记忆 characterMemories、长剧情绑定、渠道/模型都不删**。灰字沿用 v418 的 phoneNotice + phoneMute（kind 新增 kick / rejoin / reject，PhoneMuteLine 类型放宽）：她看到「你已将秦放移出群聊（理由：…）」，角色记录里是「〔群消息〕群主周惟惟将秦放移出群聊（理由：…）」。他正在回 → 跟禁言一样只停他这条丢掉（mutedAway 也看 holding）；runPhoneTurnInner 的 mutedNow 也把留置的人当不在（轮到一半被移出也算）。群里只剩 1 人时不让移出（toast）。
+- 群设置保存（phoneDraft 那段）以前会把不在成员里的人的绑定、participantApiIds、participantModelNames 全删掉 → 现在留置的人的这些都保留（keepHeld）；在群设置里把他重新勾回来 = 不再算留置（申请卡显示「已失效」）。
+- 叫醒（wakeHeldMember + kickWakeLatest）：App 开着、页面可见时每 30 秒看一眼；全局串行（kickWakeRunningRef，一次一个人，叫完 1.5 秒看下一个）；这个群正在回（generationControllers / phoneTurnRunningRef）就跳过这次；有待处理申请不叫。**先记 wokeAt 再请求**（失败了也等下一个 5 分钟）。关着的时间不补叫：重新打开时过期的人每人只叫一次（wokeAt 重新计时）。请求 = 他自己的渠道一次 completeChat（非流式，≤1200 token，90 秒超时）：system「你是秦放。」+ 卡面 description/personality/scenario + 他在本群的记忆（用临时把他放回 participantIds 的副本读 memoriesForConversationCharacter + memoryEntries）；user = 被移出那条灰字为止的群聊（phonePromptHistory，id ≤ kickId，24 条）+「你被周惟惟移出了群（理由：…）。想回去的话写一句入群申请给她；不想就回[不申请]。」（被拒过加一句「她上次拒绝了你的入群申请。」）。没加别的规则。
+- 申请卡：phoneNotice + phoneKickApply（不进角色记录、不算发言/未读），PhoneKickApplyRow 居中白卡「秦放申请重新入群：“…”」+ 拒绝 / 同意；处理过的只显示「已同意 / 已拒绝 / 已失效」（状态看 holding + kickOutcomes，不改消息本身，免得被一轮聊天的旧列表盖掉）。群里正在聊时申请先存在 holding，空下来再贴（postPhoneApplies）；mergeMuteLines 也会接上 phoneKickApply 消息。同意 = rejoinPhoneMember（放回原位、删留置、灰字「秦放已重新加入群聊」进记录）；拒绝 = 灰字「你拒绝了秦放的入群申请」（记录里「群主周惟惟拒绝了…」），去掉申请、wokeAt = 现在，5 分钟后再叫。一人一次只一份申请。
+- 入口：① 群里点群友第一个头像 → 卡片「拍一拍 / 禁言 / 移出群聊」。② 聊天信息 → 点成员 → 禁言框最下面红字「移出群聊」。都弹 PhoneKickSheet（一行理由可不填 + 取消 / 移出）。聊天信息里有人被移出时多一块「已移出（留置区）」：头像、名字（有申请时红色「申请中」）、「今天 21:30 移出 · 理由」、「拉回群」「彻底删除」（confirm；只删留置、绑定、渠道、storySeen、禁言，不删角色、不删消息、不删记忆）。有待处理申请时 ••• 右上一个小红点。样式 phone-wechat.css 末尾 v419 段，无 backdrop-filter；浮层是 div，无 header、无 accept。
+- 已知小事：移出时如果他还在禁言中，禁言不动（到点照样出「…的禁言已到期」）。叫醒只在本机 App 开着时跑（没走 role-wake / 中转站）。
+- 测试 src/phoneKickV419.test.ts（排除挑人 + 人数、灰字 + 记录写法、5 分钟节奏 + 打开补叫一次 + 有申请不叫、请求内容不加规则、解析、同意/拒绝、记忆保留、群设置保留绑定、入口渲染）；phoneMuteV418（投票人那行）/ wakePackage 随改。**未真机，没在浏览器里点过**。
 
 ### 2026-12-19 v418（Hark）小手机群聊禁言（群主禁言，像微信）
 - 她说：「谁说话一直违规，我可以对他禁言，禁言也会在群里发布给群员知晓」；补充：角色老是模板式催饭，要能禁言、可以写一句理由（可不填），理由也让大家看到。

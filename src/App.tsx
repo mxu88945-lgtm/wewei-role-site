@@ -53,7 +53,8 @@ import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
 import { PhoneWallpaperPage } from './PhoneWallpaperPage'
 import { extractInnerVoice, withInnerVoice } from './phoneInnerVoice'
-import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet } from './PhoneWechat'
+import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, PhoneKickApplyRow } from './PhoneWechat'
+import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
 import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO } from './phoneStickers'
@@ -602,6 +603,11 @@ function App() {
   const [phoneToast, setPhoneToast] = useState('')
   // v418 禁言选择框（心声卡 / 聊天信息成员列表里点开）。
   const [phoneMuteFor, setPhoneMuteFor] = useState<{ conversationId: string; id: string; name: string } | null>(null)
+  /** v419 移出群聊确认框 */
+  const [phoneKickFor, setPhoneKickFor] = useState<{ conversationId: string; id: string; name: string } | null>(null)
+  /** v419 留置区叫醒：一次只叫一个（全局串行）；正在叫的 `群id:角色id`。 */
+  const kickWakeRunningRef = useRef<string | null>(null)
+  const kickWakeLatest = useRef<() => void>(() => {})
   const phoneToastTimer = useRef(0)
   const phoneLongPress = usePhoneLongPress(true, setPhoneMenu)
   const [phoneModesOpen, setPhoneModesOpen] = useState(false)
@@ -2618,11 +2624,17 @@ function App() {
       setConversations((current) => current.map((item) => {
         if (item.id !== editingId) return item
         const sameMembers = (item.participantIds || []).join('|') === members.map((member) => member.id).join('|')
+        // v419 留置区的人不在成员里，但他的绑定、渠道、模型都留着（拉回时原样回来）；在这里又加回群的就不再算留置。
+        const keepHeld = heldIds(item.phone?.holding).filter((id) => !phoneDraft.memberIds.includes(id))
+        const keepFrom = <T,>(source: Record<string, T> | undefined) => Object.fromEntries(keepHeld.filter((id) => source && id in source).map((id) => [id, source![id]]))
+        const heldBindings = { ...keepFrom(item.phone?.bindings), ...bindings }
+        const heldMore = { ...keepFrom(item.phone?.moreBindings), ...moreBindings }
+        const holdingNext = keepHeld.length ? Object.fromEntries(keepHeld.map((id) => [id, item.phone!.holding![id]])) : undefined
         return {
           ...item, title, characterId: members[0].id, participantIds: members.map((member) => member.id),
-          participantApiIds: { ...apiIds, ...Object.fromEntries(Object.entries(item.participantApiIds || {}).filter(([id]) => phoneDraft.memberIds.includes(id))) },
-          participantModelNames: { ...modelNames, ...Object.fromEntries(Object.entries(item.participantModelNames || {}).filter(([id]) => phoneDraft.memberIds.includes(id))) },
-          phone: { ...item.phone, bindings, moreBindings, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, bindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
+          participantApiIds: { ...apiIds, ...Object.fromEntries(Object.entries(item.participantApiIds || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
+          participantModelNames: { ...modelNames, ...Object.fromEntries(Object.entries(item.participantModelNames || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
+          phone: { ...item.phone, holding: holdingNext, bindings: heldBindings, moreBindings: heldMore, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, heldBindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
           theaterWorldBackground: sameMembers && item.theaterWorldBackground?.trim() ? item.theaterWorldBackground : buildPhoneGroupBackground(members),
           updatedAt: now,
         }
@@ -3459,7 +3471,8 @@ function App() {
       if (!conversation.phone || conversation.phone.dm || requestOptions.replacement) return false
       const key = `${conversationId}:${speaker.id}`
       const liveMutes = conversationsRef.current.find((item) => item.id === conversationId)?.phone?.mutes
-      if (!phoneMuteDropRef.current.has(key) && !isPhoneMuted(liveMutes, speaker.id)) return false
+      const liveHeld = isPhoneHeld(conversationsRef.current.find((item) => item.id === conversationId)?.phone?.holding, speaker.id)   // v419 回到一半被移出群聊
+      if (!phoneMuteDropRef.current.has(key) && !isPhoneMuted(liveMutes, speaker.id) && !liveHeld) return false
       phoneMuteDropRef.current.delete(key)
       phoneMuteDroppedRef.current = conversationId
       setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, messages: item.messages.filter((message) => message.id !== assistantMessage.id) } : item))
@@ -3972,6 +3985,139 @@ function App() {
     requestChatLatestScroll(conversationId)
   }
 
+  // ---------- v419 小手机群聊移出 + 留置区 ----------
+  /** ref 和 state 一起改（一轮聊天进行中也能马上读到）。 */
+  const patchPhoneConversation = (conversationId: string, fn: (item: Conversation) => Conversation) => {
+    conversationsRef.current = conversationsRef.current.map((item) => item.id === conversationId && item.phone ? fn(item) : item)
+    setConversations((current) => current.map((item) => item.id === conversationId && item.phone ? { ...fn(item), updatedAt: Date.now() } : item))
+  }
+  const phoneConversationBusy = (conversationId: string) => generationControllers.current.has(conversationId) || phoneTurnRunningRef.current.has(conversationId)
+  /** 她把某个群友移出群聊：从成员里拿掉（人数、谁来回都不算他），留一行灰字；角色、记忆、绑定、他说过的话都不动。 */
+  const kickPhoneMember = (conversationId: string, targetId: string, reason = '') => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    if (!live?.phone || live.phone.dm || !(live.participantIds || []).includes(targetId) || isPhoneHeld(live.phone.holding, targetId)) return
+    if ((live.participantIds || []).length <= 1) { flashPhoneToast('群里至少留一个人'); return }
+    const now = Date.now()
+    const userName = identityFor(live).name
+    const index = (live.participantIds || []).indexOf(targetId)
+    const line: Message = phoneKickMessage(nextMessageId(live.messages), 'kick', { userName, targetId, targetName: memberName(targetId), reason })
+    const held = createPhoneHeld(now, line.id, index, reason)
+    if (generationSpeakerRef.current.get(conversationId) === targetId && generationControllers.current.has(conversationId)) {
+      phoneMuteDropRef.current.add(`${conversationId}:${targetId}`)
+      generationControllers.current.get(conversationId)?.abort()   // 只停他这一条，这一轮别人照常
+    }
+    patchPhoneConversation(conversationId, (item) => ({ ...item, participantIds: removeMember(item.participantIds, targetId), messages: [...item.messages, line], phone: { ...item.phone!, holding: { ...(item.phone!.holding || {}), [targetId]: held } } }))
+    requestChatLatestScroll(conversationId)
+  }
+  /** 拉回群 / 同意申请：放回原来的位置，留一行「秦放已重新加入群聊」。他的记忆和上下文一直都在。 */
+  const rejoinPhoneMember = (conversationId: string, targetId: string) => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const held = live?.phone?.holding?.[targetId]
+    if (!live?.phone || !held) return
+    const line: Message = phoneKickMessage(nextMessageId(live.messages), 'rejoin', { userName: identityFor(live).name, targetId, targetName: memberName(targetId) })
+    const applyId = held.apply?.msgId
+    phoneQuitRef.current.delete(`${conversationId}:${targetId}`)
+    patchPhoneConversation(conversationId, (item) => {
+      const { [targetId]: _back, ...rest } = item.phone!.holding || {}
+      void _back
+      return { ...item, participantIds: restoreMember(item.participantIds, targetId, held.index), messages: [...item.messages, line], phone: { ...item.phone!, holding: Object.keys(rest).length ? rest : undefined, ...(applyId !== undefined ? { kickOutcomes: { ...(item.phone!.kickOutcomes || {}), [String(applyId)]: 'approved' as const } } : {}) } }
+    })
+    requestChatLatestScroll(conversationId)
+  }
+  /** 拒绝申请：留一行「你拒绝了秦放的入群申请」，他接着留在留置区，5 分钟后再被叫醒。 */
+  const rejectPhoneApply = (conversationId: string, targetId: string) => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const held = live?.phone?.holding?.[targetId]
+    if (!live?.phone || !held?.apply) return
+    const now = Date.now()
+    const line: Message = phoneKickMessage(nextMessageId(live.messages), 'reject', { userName: identityFor(live).name, targetId, targetName: memberName(targetId) })
+    const applyId = held.apply.msgId
+    patchPhoneConversation(conversationId, (item) => {
+      const current = item.phone!.holding?.[targetId]
+      if (!current) return item
+      const { apply: _gone, ...kept } = current
+      void _gone
+      return { ...item, messages: [...item.messages, line], phone: { ...item.phone!, holding: { ...item.phone!.holding, [targetId]: { ...kept, wokeAt: now, rejected: (current.rejected || 0) + 1 } }, ...(applyId !== undefined ? { kickOutcomes: { ...(item.phone!.kickOutcomes || {}), [String(applyId)]: 'rejected' as const } } : {}) } }
+    })
+    requestChatLatestScroll(conversationId)
+  }
+  /** 彻底删除：只是从这个群的记录里拿掉（留置、绑定、渠道），角色本身、他说过的话都不删。 */
+  const purgePhoneHeld = (conversationId: string, targetId: string) => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const held = live?.phone?.holding?.[targetId]
+    if (!live?.phone || !held) return
+    if (!window.confirm(`把${memberName(targetId)}从这个群彻底删除？\n不会删除角色本身，他以前说过的话也留着；以后想拉他进群要在群设置里重新加。`)) return
+    const applyId = held.apply?.msgId
+    patchPhoneConversation(conversationId, (item) => {
+      const phone = item.phone!
+      const drop = <T,>(source: Record<string, T> | undefined) => { if (!source || !(targetId in source)) return source; const { [targetId]: _x, ...rest } = source; void _x; return rest }
+      const holding = drop(phone.holding)
+      return { ...item, participantApiIds: drop(item.participantApiIds), participantModelNames: drop(item.participantModelNames), phone: { ...phone, holding: holding && Object.keys(holding).length ? holding : undefined, bindings: drop(phone.bindings) || {}, moreBindings: drop(phone.moreBindings), storySeen: drop(phone.storySeen), mutes: drop(phone.mutes), ...(applyId !== undefined ? { kickOutcomes: { ...(phone.kickOutcomes || {}), [String(applyId)]: 'closed' as const } } : {}) } }
+    })
+  }
+  /** 叫醒留置区里的一个人：一次请求，看被移出前的群聊 + 理由，自己决定写不写入群申请。 */
+  const wakeHeldMember = async (conversationId: string, targetId: string) => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const held = live?.phone?.holding?.[targetId]
+    if (!live?.phone || !held || held.apply) return
+    const now = Date.now()
+    patchPhoneConversation(conversationId, (item) => item.phone!.holding?.[targetId] ? { ...item, phone: { ...item.phone!, holding: { ...item.phone!.holding, [targetId]: { ...item.phone!.holding[targetId], wokeAt: now } } } } : item)
+    const speaker = characters.find((item) => item.id === targetId)
+    if (!speaker) return
+    const channel = conversationApiFor(live, targetId, api)
+    if (!isApiChannelComplete(channel)) return
+    const userName = identityFor(live).name
+    const asMember = { ...live, participantIds: [...(live.participantIds || []), targetId] }
+    const history = phonePromptHistory(live.messages.filter((message) => message.id <= held.kickId), 24, now).map((message) => message.phoneMute ? message.text : `${message.role === 'user' ? userName : messageCharacterName(message, live)}：${message.text}`)
+    const memories = [
+      ...memoriesForConversationCharacter(asMember, speaker).filter((entry) => entry.enabled !== false && entry.content?.trim()).map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
+      ...(memoriesForConversation(memoryEntries, live.id, targetId, live.historyRevision || 0) as MemoryEntry[]).filter((entry) => entry.content?.trim()).map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
+    ]
+    const messagesForModel = buildKickWakeMessages({ name: speaker.name, userName, groupTitle: live.title || '群聊', card: { description: speaker.description, personality: speaker.personality, scenario: speaker.scenario }, memories, history, reason: held.reason, rejected: held.rejected })
+    let output = ''
+    try {
+      await completeChat({ api: channel, messages: messagesForModel, temperature, topP, maxTokens: Math.min(maxTokens, 1200), streaming: false, timeoutMs: 90_000, signal: new AbortController().signal, onDelta: (delta) => { output += delta } })
+    } catch { return }
+    const text = parseKickWakeReply(cleanPhoneOutput(sanitizeAssistantOutput(output)), speaker.name)
+    if (!text) return
+    patchPhoneConversation(conversationId, (item) => {
+      const current = item.phone!.holding?.[targetId]
+      if (!current || current.at !== held.at || current.apply) return item   // 等的时候被拉回 / 删掉了
+      return { ...item, phone: { ...item.phone!, holding: { ...item.phone!.holding, [targetId]: { ...current, apply: { text, at: Date.now() } } } } }
+    })
+    postPhoneApplies(conversationId)
+  }
+  /** 申请贴到群里（群里正在聊就等空下来再贴，免得被这一轮盖掉）。 */
+  const postPhoneApplies = (conversationId: string) => {
+    if (phoneConversationBusy(conversationId)) return
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const ids = unpostedApplies(live?.phone?.holding)
+    if (!live?.phone || !ids.length) return
+    let id = nextMessageId(live.messages)
+    const cards = ids.map((targetId) => ({ targetId, message: phoneKickApplyMessage(id++, { targetId, targetName: memberName(targetId), text: live.phone!.holding![targetId].apply!.text }) as Message }))
+    patchPhoneConversation(conversationId, (item) => {
+      const holding: PhoneHoldMap = { ...(item.phone!.holding || {}) }
+      const add = cards.filter((card) => holding[card.targetId]?.apply && holding[card.targetId].apply!.msgId === undefined)
+      add.forEach((card) => { holding[card.targetId] = { ...holding[card.targetId], apply: { ...holding[card.targetId].apply!, msgId: card.message.id } } })
+      return add.length ? { ...item, messages: [...item.messages, ...add.map((card) => card.message)], phone: { ...item.phone!, holding } } : item
+    })
+  }
+  /** 每 30 秒看一眼：该贴的申请贴上，该叫醒的一个一个叫（全局串行；群里正在回就跳过这次）。 */
+  kickWakeLatest.current = () => {
+    if (kickWakeRunningRef.current || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
+    const groups = conversationsRef.current.filter((item) => item.phone && !item.phone.dm && heldIds(item.phone.holding).length)
+    if (!groups.length) return
+    groups.forEach((item) => postPhoneApplies(item.id))
+    const now = Date.now()
+    const next = groups.flatMap((item) => phoneConversationBusy(item.id) ? [] : dueKickWakes(item.phone!.holding, now, PHONE_KICK_WAKE_MS).map((id) => ({ conversationId: item.id, id })))[0]
+    if (!next) return
+    kickWakeRunningRef.current = `${next.conversationId}:${next.id}`
+    void wakeHeldMember(next.conversationId, next.id).finally(() => {
+      kickWakeRunningRef.current = null
+      window.setTimeout(() => kickWakeLatest.current(), 1500)   // 还有别人等着就接着叫下一个
+    })
+  }
+
   type PhoneTurnOptions = { mentionedIds?: string[]; quotedIds?: string[]; stopRevision?: number; continueWithoutUser?: boolean; order?: string[]; /** v416 她只发了 @：没有新气泡，被 @ 的人接着最近的聊天回她 */ summon?: boolean; everyone?: boolean }
   const runPhoneTurn = async (conversation: Conversation, baseMessages: Message[], options: PhoneTurnOptions = {}) => {
     phoneTurnRunningRef.current.add(conversation.id)
@@ -3987,7 +4133,8 @@ function App() {
     // v418 禁言：每轮开头先把到期的收掉（留一行「…的禁言已到期」）；禁言中的人不进任何挑人（随时看最新的，轮到一半禁言的也算）。
     if (!dm) baseMessages = sweepPhoneMuteExpiry(conversation.id, baseMessages)
     const liveMutes = () => conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.mutes
-    const mutedNow = (id: string) => !dm && isPhoneMuted(liveMutes(), id, Date.now())
+    // v419 轮到一半被移出群聊的也当不在（他的那条丢掉，跟禁言一样）。
+    const mutedNow = (id: string) => !dm && (isPhoneMuted(liveMutes(), id, Date.now()) || isPhoneHeld(conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.holding, id))
     const present = participants.filter((item) => item.name && !phoneQuitRef.current.has(`${conversation.id}:${item.id}`) && !mutedNow(item.id))
     const summon = Boolean(options.summon && !dm && !options.order)
     const unanswered = options.continueWithoutUser || summon ? [] : phoneUnanswered(baseMessages)
@@ -4269,9 +4416,11 @@ function App() {
     if (!kick || kick.conversationId !== conversation.id) return messages
     const present = (conversation.participantIds || []).filter((id) => !phoneQuitRef.current.has(`${conversation.id}:${id}`))
     if (!present.includes(kick.targetId)) return messages
+    if (isPhoneHeld(conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.holding, kick.targetId)) return messages   // v419 群主已经把他移出去了
     const nameOf = (id: string) => characters.find((item) => item.id === id)?.name || '某人'
     const voteMutes = conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.mutes
-    const voters = present.filter((id) => id !== kick.targetId && id !== kick.byId && !isPhoneMuted(voteMutes, id))
+    const voteHeld = conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.holding
+    const voters = present.filter((id) => id !== kick.targetId && id !== kick.byId && !isPhoneMuted(voteMutes, id) && !isPhoneHeld(voteHeld, id))
     let yes = 1
     let no = 0
     let current = messages
@@ -5282,6 +5431,15 @@ function App() {
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [muteConversationId, muteNextExpiry])
+  // v419 留置区：App 开着时每 30 秒看一眼谁满 5 分钟了（叫醒按存下来的时间算，关着的时间不补叫，打开时每人只补一次）。
+  useEffect(() => {
+    const tick = () => kickWakeLatest.current()
+    const first = window.setTimeout(tick, 4000)
+    const timer = window.setInterval(tick, 30_000)
+    const onVisible = () => { if (document.visibilityState === 'visible') tick() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.clearTimeout(first); window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
+  }, [])
   const sendRedPacket = (total: number, count: number, note: string) => {
     const conversation = activeConversation
     setRedPacketSheetOpen(false)
@@ -5335,6 +5493,12 @@ function App() {
       return <div key={message.id} data-message-id={message.id}><PhoneGameCard round={round} active={live} idleEnded={current && !live} busy={isGenerating} onNext={() => void playPhoneGame(activeConversation, round.kind, round.players, round.truthMode, '', round)} onEnd={endPhoneGame} /></div>
     }
     if (message.sensorEvent) return <div key={message.id} data-message-id={message.id} className="sensor-event-line" role="note">{message.sensorEvent.label}</div>
+    if (activeConversation?.phone && message.phoneKickApply) {
+      // v419 留置区的人写来的入群申请（同意 / 拒绝；处理过的只显示结果）
+      const card = message.phoneKickApply
+      const conv = activeConversation
+      return <div key={message.id} data-message-id={message.id}><PhoneKickApplyRow name={card.targetName} text={card.text} state={kickCardState(message.id, card, conv.phone?.holding, conv.phone?.kickOutcomes)} onApprove={() => rejoinPhoneMember(conv.id, card.targetId)} onReject={() => rejectPhoneApply(conv.id, card.targetId)} /></div>
+    }
     if (message.phoneNotice) return <div key={message.id} data-message-id={message.id} className="phone-system-notice deletable" role="note"><span>{message.text}</span><button type="button" className="phone-notice-delete" aria-label="删除这条提示" title="删除这条提示" onClick={() => deletePhoneNotice(message)}>×</button></div>
     if (activeConversation?.phone && message.role === 'user' && PAT_LINE.test(message.text.trim())) return <div key={message.id} data-message-id={message.id} className="phone-system-notice phone-pat-notice" role="note">{message.text.trim().replace(/[@＠]/g, '')}</div>
     const messageCharacter = resolveMessageCharacter(message)
@@ -5655,7 +5819,7 @@ function App() {
 
     {page === 'group-greeting-picker' && <GroupGreetingPicker characters={groupGreetingCharacters} userName={groupGreetingUserName} onCancel={() => { const creatingFromConversation = Boolean(newConversationSourceId); setNewConversationSourceId(null); if (creatingFromConversation) replacePage('chat'); else goBack() }} onConfirm={beginGroupWithGreeting} />}
 
-    {page === 'chat' && <section className={`chat-page${activeConversation?.phone ? ' phone-chat' : ''}`}><header className={`chat-header${activeConversation?.phone && isGenerating ? ' pwx-typing-head' : ''}`}><button className="icon-button drawer-trigger" aria-label="打开对话列表" onClick={() => setDrawer('left')}>{activeConversation?.phone ? <svg className="pwx-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg> : '☰'}</button><button className="chat-identity" onClick={() => navigate('character-detail')}>{activeConversation?.phone?.avatar ? <img src={activeConversation.phone.avatar} alt="" /> : activeCharacter.avatar ? <img src={activeCharacter.avatar} alt="" /> : <span>{activeCharacter.name.slice(-1)}</span>}<div><strong>{activeConversation?.kind === 'group' ? shownTitle(activeConversation) : activeCharacter.name}</strong><small>{isGenerating ? '正在回应…' : (activeConversation ? shownTitle(activeConversation) : '') || `${identity.name} · 沉浸共演中`}</small></div></button>{activeConversation?.phone ? <button className="more-button" aria-label="聊天信息" onClick={() => setPhoneModesOpen(true)}>•••</button> : <button className="more-button" aria-label="打开聊天设置" onClick={() => setDrawer('right')}>•••</button>}</header>{activeConversation?.phone && phoneModesOpen && <PhoneChatInfo key={activeConversation.id} title={shownTitle(activeConversation)} dm={Boolean(activeConversation.phone.dm)} members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} notice={activeNotice(activeConversation.phone.notice)} onSaveNotice={(text, hours) => { const id = activeConversation.id; const now = Date.now(); setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, notice: text ? { text, at: now, until: hours > 0 ? now + hours * 3600000 : null } : undefined } } : item)) }} onClose={() => setPhoneModesOpen(false)} onSearch={() => { setPhoneModesOpen(false); navigate('chat-search') }} onGroupSettings={activeConversation.phone.dm ? undefined : () => { setPhoneModesOpen(false); openPhonePage(activeConversation) }} onChatSettings={() => { setPhoneModesOpen(false); setDrawer('right') }} onWallpaper={() => { setPhoneWallStatus(''); setPhoneWallFor(activeConversation.id); void ensurePhoneWalls() }} wallpaperLabel={phoneWallLabel(activeConversation.id)} mutedIds={activeConversation.phone.dm ? [] : mutedIds(activeConversation.phone.mutes)} onMember={activeConversation.phone.dm ? undefined : (member) => setPhoneMuteFor({ conversationId: activeConversation.id, id: member.id, name: member.name })} />}{activeConversation?.phone && phoneWallFor === activeConversation.id && <PhoneWallpaperPage walls={phoneWalls} conversationId={activeConversation.id} ready={phoneWallReady} status={phoneWallStatus} onPick={(scope, file) => void pickPhoneWall(scope, activeConversation.id, file)} onSet={(scope, wall) => storePhoneWalls(setPhoneWall(phoneWallLoad.current.walls, scope, activeConversation.id, wall))} onDim={(scope, dim) => dimPhoneWall(scope, activeConversation.id, dim)} onClose={() => setPhoneWallFor(null)} />}{chatError && <div className="chat-error" role="alert"><button className="chat-error-action" onClick={() => navigate(chatErrorIsPlot ? 'temporary-plot' : 'api')}><span>{chatErrorIsPlot ? '剧情安排提示' : '连接提示'}</span>{chatError}<i>{chatErrorIsPlot ? '查看幕后安排 ›' : '前往 API 设置 ›'}</i></button>{chatErrorIsPlot && activeConversation?.temporaryPlot && <button className="chat-error-end-plot" onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, temporaryPlot: undefined, updatedAt: Date.now() } : item)); setChatError('') }}>已落实，结束安排</button>}<button className="chat-error-close" aria-label="关闭提示" title="关闭提示" onClick={() => setChatError('')}>×</button></div>}<div ref={messageListRef} className="message-list" onScroll={() => { phoneLongPress.cancel(); updateChatJump() }} {...(activeConversation?.phone ? phoneLongPress.handlers : {})}>{earlierChatCount > 0 && <button type="button" className="chat-load-earlier" onClick={loadEarlierChatMessages}>加载更早 {earlierChatCount} 条</button>}{renderedChatMessages.map((message, offset) => { const row = contextSummaryBoundary > 0 && chatWindowStart + offset === contextSummaryBoundary && contextSummaryBoundary < messages.length ? [<div key="context-summary-divider" className="context-summary-divider" role="note">以上 {contextSummaryBoundary} 条已在后台整理进上下文摘要</div>, renderChatMessage(message)] : renderChatMessage(message); const at = activeConversation?.phone && showPhoneTimeDivider(messages[chatWindowStart + offset - 1], message) ? messageTime(message) : undefined; return at === undefined ? row : [<div key={`time-${message.id}`} className="phone-time-divider" role="note">{phoneTimeLabel(at)}</div>, row] })}<div ref={messageListLayoutMarkerRef} className="message-list-layout-marker" aria-hidden="true" /><div className="message-list-tail" aria-hidden="true" /></div>{(chatJump.up || chatJump.down) && <nav className={`chat-jump-controls ${chatJump.visible ? 'visible' : ''}`} aria-label="快速浏览对话" aria-hidden={!chatJump.visible}>{chatJump.up && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('top')} aria-label="回到对话顶部">↑</button>}{chatJump.down && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('bottom')} aria-label="跳到最新消息">↓</button>}</nav>}<div ref={composerDockRef} className={`${composerExpanded ? 'composer has-expanded' : 'composer'}${composerCanExpand ? ' can-expand' : ''}${pendingImages.length || imageBusy ? ' has-images' : ''}${activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id ? ' has-quote' : ''}${activeConversation?.phone ? ` pwx-composer${draft.trim() || pendingImages.length || isGenerating ? ' pwx-ready' : ''}${phoneEmojiOpen ? ' pwx-emoji-open' : ''}` : ''}`}>{(pendingImages.length > 0 || imageBusy) && <div className="composer-images" aria-label="待发送图片">{pendingImages.map((image) => <div key={image.id}><img src={image.dataUrl} alt="" role="button" aria-label="查看大图" onClick={(event) => { event.stopPropagation(); setViewerImage(image) }} /><button type="button" aria-label="移除图片" onClick={() => setPendingImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}{imageBusy && <span className="composer-images-busy">处理中…</span>}</div>}{activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id && <div className="composer-quote" aria-label="引用回复"><span><b>{quoteDraft.author}：</b>{quoteDraft.text}</span><button type="button" aria-label="取消引用" onClick={() => setQuoteDraft(null)}>×</button></div>}{activeConversation?.phone && <button type="button" className="pwx-key pwx-voice-key" aria-label="语音输入：点开键盘后用键盘上的麦克风说话" onClick={() => { setPhoneEmojiOpen(false); composerRef.current?.focus() }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path d="M11 10.5a5 5 0 0 1 0 7M14.5 8a8.5 8.5 0 0 1 0 12" /><circle cx="8.4" cy="14" r="1.1" fill="currentColor" stroke="none" /></svg></button>}<button className="composer-plus" aria-label="打开输入工具" onClick={() => { setPhoneEmojiOpen(false); setComposerToolsOpen(true) }}>{replyHelperState === 'generating' ? '…' : '＋'}</button><textarea ref={composerRef} rows={1} onPaste={onPhoneComposerPaste} onFocus={() => { if (phoneEmojiOpen) setPhoneEmojiOpen(false) }} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.phone) touchPhoneBurst(); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : isGenerating && !activeConversation?.phone ? '可以先写下一条，停止后再发送' : activeConversation?.phone ? '说点什么……' : groupReplyMode === 'specified' && activeConversation?.kind === 'group' ? '输入 @ 选择回答的角色……' : '写下你的回应……'} />{activeConversation?.phone && <button type="button" className="pwx-key pwx-emoji-key" aria-label="表情" aria-pressed={phoneEmojiOpen} onClick={() => { composerRef.current?.blur(); setPhoneEmojiOpen((open) => !open) }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><path d="M9 16.5c2.6 3 7.4 3 10 0" /></svg></button>}{activeConversation?.phone && phoneEmojiOpen && <PhoneStickerPanel stickers={phoneStickers} loaded={phoneStickerLoad.current.state === 'ok'} onSend={(item) => sendPhoneSticker({ name: item.name, favId: item.id })} onSendNoto={(code) => { const noto = PHONE_NOTO.find((item) => item[0] === code); if (noto) sendPhoneSticker({ name: noto[1], noto: noto[0] }) }} onAddFiles={(files) => void addPhoneStickers(files)} onEdit={(item) => void editPhoneSticker(item)} onPaste={() => void pastePhoneClipboard()} onPickEmoji={(emoji) => setDraft((current) => current + emoji)} onBackspace={() => setDraft((current) => Array.from(current).slice(0, -1).join(''))} />}{composerCanExpand && <button className="composer-expand" aria-label="展开长消息编辑器" title="展开编辑" onClick={() => setComposerExpanded(true)}><ExpandCornersIcon direction="out" size={20} /></button>}<button className={`send-button ${showStop ? 'stop' : ''}`} aria-label={showStop ? '停止生成' : '发送'} onClick={() => showStop && activeConversation ? abortConversation(activeConversation.id) : sendMessage()}>{showStop ? '■' : activeConversation?.phone ? '发送' : '↑'}</button></div>{activeConversation?.phone && phonePaste && <PhonePasteSheet urls={phonePaste.urls} onClose={closePhonePaste} onSend={(as, save) => void submitPhonePaste(as, save)} />}{activeConversation?.phone && phoneToast && <div className="pwx-toast" role="status">{phoneToast}</div>}{composerExpanded && <div className="composer-expanded-layer" role="dialog" aria-modal="true" aria-label="长消息编辑器"><header><button className="expanded-collapse" aria-label="收起编辑器" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}><ExpandCornersIcon direction="in" size={20} /></button><div><strong>长消息编辑</strong><small>{draft.length} 字 · 草稿实时保留</small></div><button className="expanded-tools" aria-label="打开输入工具" onClick={() => setComposerToolsOpen(true)}>＋</button></header><textarea ref={expandedComposerRef} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.phone) touchPhoneBurst(); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : '在这里慢慢写完整段落……'} /><footer><button className="expanded-done" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}>收起</button><button className={showStop ? 'expanded-send stop' : 'expanded-send'} disabled={!draft.trim() && !pendingImages.length && !isGenerating} onClick={() => { if (showStop && activeConversation) { abortConversation(activeConversation.id); return } setComposerExpanded(false); void sendMessage() }}>{showStop ? '停止生成' : '发送'}</button></footer></div>}</section>}
+    {page === 'chat' && <section className={`chat-page${activeConversation?.phone ? ' phone-chat' : ''}`}><header className={`chat-header${activeConversation?.phone && isGenerating ? ' pwx-typing-head' : ''}`}><button className="icon-button drawer-trigger" aria-label="打开对话列表" onClick={() => setDrawer('left')}>{activeConversation?.phone ? <svg className="pwx-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg> : '☰'}</button><button className="chat-identity" onClick={() => navigate('character-detail')}>{activeConversation?.phone?.avatar ? <img src={activeConversation.phone.avatar} alt="" /> : activeCharacter.avatar ? <img src={activeCharacter.avatar} alt="" /> : <span>{activeCharacter.name.slice(-1)}</span>}<div><strong>{activeConversation?.kind === 'group' ? shownTitle(activeConversation) : activeCharacter.name}</strong><small>{isGenerating ? '正在回应…' : (activeConversation ? shownTitle(activeConversation) : '') || `${identity.name} · 沉浸共演中`}</small></div></button>{activeConversation?.phone ? <button className="more-button" aria-label="聊天信息" onClick={() => setPhoneModesOpen(true)}>•••{!activeConversation.phone.dm && heldIds(activeConversation.phone.holding).some((id) => activeConversation.phone!.holding![id].apply) && <i className="pwx-more-dot" aria-label="有入群申请" />}</button> : <button className="more-button" aria-label="打开聊天设置" onClick={() => setDrawer('right')}>•••</button>}</header>{activeConversation?.phone && phoneModesOpen && <PhoneChatInfo key={activeConversation.id} title={shownTitle(activeConversation)} dm={Boolean(activeConversation.phone.dm)} members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} notice={activeNotice(activeConversation.phone.notice)} onSaveNotice={(text, hours) => { const id = activeConversation.id; const now = Date.now(); setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, notice: text ? { text, at: now, until: hours > 0 ? now + hours * 3600000 : null } : undefined } } : item)) }} onClose={() => setPhoneModesOpen(false)} onSearch={() => { setPhoneModesOpen(false); navigate('chat-search') }} onGroupSettings={activeConversation.phone.dm ? undefined : () => { setPhoneModesOpen(false); openPhonePage(activeConversation) }} onChatSettings={() => { setPhoneModesOpen(false); setDrawer('right') }} onWallpaper={() => { setPhoneWallStatus(''); setPhoneWallFor(activeConversation.id); void ensurePhoneWalls() }} wallpaperLabel={phoneWallLabel(activeConversation.id)} mutedIds={activeConversation.phone.dm ? [] : mutedIds(activeConversation.phone.mutes)} held={activeConversation.phone.dm ? [] : heldIds(activeConversation.phone.holding).map((id) => { const item = activeConversation.phone!.holding![id]; const who = characters.find((character) => character.id === id); return { id, name: who?.name || '某人', avatar: who?.avatar, at: item.at, reason: item.reason, applying: Boolean(item.apply) } })} onPullBack={(id) => rejoinPhoneMember(activeConversation.id, id)} onPurge={(id) => purgePhoneHeld(activeConversation.id, id)} onMember={activeConversation.phone.dm ? undefined : (member) => setPhoneMuteFor({ conversationId: activeConversation.id, id: member.id, name: member.name })} />}{activeConversation?.phone && phoneWallFor === activeConversation.id && <PhoneWallpaperPage walls={phoneWalls} conversationId={activeConversation.id} ready={phoneWallReady} status={phoneWallStatus} onPick={(scope, file) => void pickPhoneWall(scope, activeConversation.id, file)} onSet={(scope, wall) => storePhoneWalls(setPhoneWall(phoneWallLoad.current.walls, scope, activeConversation.id, wall))} onDim={(scope, dim) => dimPhoneWall(scope, activeConversation.id, dim)} onClose={() => setPhoneWallFor(null)} />}{chatError && <div className="chat-error" role="alert"><button className="chat-error-action" onClick={() => navigate(chatErrorIsPlot ? 'temporary-plot' : 'api')}><span>{chatErrorIsPlot ? '剧情安排提示' : '连接提示'}</span>{chatError}<i>{chatErrorIsPlot ? '查看幕后安排 ›' : '前往 API 设置 ›'}</i></button>{chatErrorIsPlot && activeConversation?.temporaryPlot && <button className="chat-error-end-plot" onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, temporaryPlot: undefined, updatedAt: Date.now() } : item)); setChatError('') }}>已落实，结束安排</button>}<button className="chat-error-close" aria-label="关闭提示" title="关闭提示" onClick={() => setChatError('')}>×</button></div>}<div ref={messageListRef} className="message-list" onScroll={() => { phoneLongPress.cancel(); updateChatJump() }} {...(activeConversation?.phone ? phoneLongPress.handlers : {})}>{earlierChatCount > 0 && <button type="button" className="chat-load-earlier" onClick={loadEarlierChatMessages}>加载更早 {earlierChatCount} 条</button>}{renderedChatMessages.map((message, offset) => { const row = contextSummaryBoundary > 0 && chatWindowStart + offset === contextSummaryBoundary && contextSummaryBoundary < messages.length ? [<div key="context-summary-divider" className="context-summary-divider" role="note">以上 {contextSummaryBoundary} 条已在后台整理进上下文摘要</div>, renderChatMessage(message)] : renderChatMessage(message); const at = activeConversation?.phone && showPhoneTimeDivider(messages[chatWindowStart + offset - 1], message) ? messageTime(message) : undefined; return at === undefined ? row : [<div key={`time-${message.id}`} className="phone-time-divider" role="note">{phoneTimeLabel(at)}</div>, row] })}<div ref={messageListLayoutMarkerRef} className="message-list-layout-marker" aria-hidden="true" /><div className="message-list-tail" aria-hidden="true" /></div>{(chatJump.up || chatJump.down) && <nav className={`chat-jump-controls ${chatJump.visible ? 'visible' : ''}`} aria-label="快速浏览对话" aria-hidden={!chatJump.visible}>{chatJump.up && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('top')} aria-label="回到对话顶部">↑</button>}{chatJump.down && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('bottom')} aria-label="跳到最新消息">↓</button>}</nav>}<div ref={composerDockRef} className={`${composerExpanded ? 'composer has-expanded' : 'composer'}${composerCanExpand ? ' can-expand' : ''}${pendingImages.length || imageBusy ? ' has-images' : ''}${activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id ? ' has-quote' : ''}${activeConversation?.phone ? ` pwx-composer${draft.trim() || pendingImages.length || isGenerating ? ' pwx-ready' : ''}${phoneEmojiOpen ? ' pwx-emoji-open' : ''}` : ''}`}>{(pendingImages.length > 0 || imageBusy) && <div className="composer-images" aria-label="待发送图片">{pendingImages.map((image) => <div key={image.id}><img src={image.dataUrl} alt="" role="button" aria-label="查看大图" onClick={(event) => { event.stopPropagation(); setViewerImage(image) }} /><button type="button" aria-label="移除图片" onClick={() => setPendingImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}{imageBusy && <span className="composer-images-busy">处理中…</span>}</div>}{activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id && <div className="composer-quote" aria-label="引用回复"><span><b>{quoteDraft.author}：</b>{quoteDraft.text}</span><button type="button" aria-label="取消引用" onClick={() => setQuoteDraft(null)}>×</button></div>}{activeConversation?.phone && <button type="button" className="pwx-key pwx-voice-key" aria-label="语音输入：点开键盘后用键盘上的麦克风说话" onClick={() => { setPhoneEmojiOpen(false); composerRef.current?.focus() }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path d="M11 10.5a5 5 0 0 1 0 7M14.5 8a8.5 8.5 0 0 1 0 12" /><circle cx="8.4" cy="14" r="1.1" fill="currentColor" stroke="none" /></svg></button>}<button className="composer-plus" aria-label="打开输入工具" onClick={() => { setPhoneEmojiOpen(false); setComposerToolsOpen(true) }}>{replyHelperState === 'generating' ? '…' : '＋'}</button><textarea ref={composerRef} rows={1} onPaste={onPhoneComposerPaste} onFocus={() => { if (phoneEmojiOpen) setPhoneEmojiOpen(false) }} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.phone) touchPhoneBurst(); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : isGenerating && !activeConversation?.phone ? '可以先写下一条，停止后再发送' : activeConversation?.phone ? '说点什么……' : groupReplyMode === 'specified' && activeConversation?.kind === 'group' ? '输入 @ 选择回答的角色……' : '写下你的回应……'} />{activeConversation?.phone && <button type="button" className="pwx-key pwx-emoji-key" aria-label="表情" aria-pressed={phoneEmojiOpen} onClick={() => { composerRef.current?.blur(); setPhoneEmojiOpen((open) => !open) }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><path d="M9 16.5c2.6 3 7.4 3 10 0" /></svg></button>}{activeConversation?.phone && phoneEmojiOpen && <PhoneStickerPanel stickers={phoneStickers} loaded={phoneStickerLoad.current.state === 'ok'} onSend={(item) => sendPhoneSticker({ name: item.name, favId: item.id })} onSendNoto={(code) => { const noto = PHONE_NOTO.find((item) => item[0] === code); if (noto) sendPhoneSticker({ name: noto[1], noto: noto[0] }) }} onAddFiles={(files) => void addPhoneStickers(files)} onEdit={(item) => void editPhoneSticker(item)} onPaste={() => void pastePhoneClipboard()} onPickEmoji={(emoji) => setDraft((current) => current + emoji)} onBackspace={() => setDraft((current) => Array.from(current).slice(0, -1).join(''))} />}{composerCanExpand && <button className="composer-expand" aria-label="展开长消息编辑器" title="展开编辑" onClick={() => setComposerExpanded(true)}><ExpandCornersIcon direction="out" size={20} /></button>}<button className={`send-button ${showStop ? 'stop' : ''}`} aria-label={showStop ? '停止生成' : '发送'} onClick={() => showStop && activeConversation ? abortConversation(activeConversation.id) : sendMessage()}>{showStop ? '■' : activeConversation?.phone ? '发送' : '↑'}</button></div>{activeConversation?.phone && phonePaste && <PhonePasteSheet urls={phonePaste.urls} onClose={closePhonePaste} onSend={(as, save) => void submitPhonePaste(as, save)} />}{activeConversation?.phone && phoneToast && <div className="pwx-toast" role="status">{phoneToast}</div>}{composerExpanded && <div className="composer-expanded-layer" role="dialog" aria-modal="true" aria-label="长消息编辑器"><header><button className="expanded-collapse" aria-label="收起编辑器" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}><ExpandCornersIcon direction="in" size={20} /></button><div><strong>长消息编辑</strong><small>{draft.length} 字 · 草稿实时保留</small></div><button className="expanded-tools" aria-label="打开输入工具" onClick={() => setComposerToolsOpen(true)}>＋</button></header><textarea ref={expandedComposerRef} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.phone) touchPhoneBurst(); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : '在这里慢慢写完整段落……'} /><footer><button className="expanded-done" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}>收起</button><button className={showStop ? 'expanded-send stop' : 'expanded-send'} disabled={!draft.trim() && !pendingImages.length && !isGenerating} onClick={() => { if (showStop && activeConversation) { abortConversation(activeConversation.id); return } setComposerExpanded(false); void sendMessage() }}>{showStop ? '停止生成' : '发送'}</button></footer></div>}</section>}
 
     {page === 'more' && <><BackHeader title="设置" onBack={goBack} /><section className="settings-stack compact-settings">{[[['API 连接', 'api'], ['用户身份', 'identity']], [['模型设置', 'model'], ['模型预设', 'preset'], ['全局世界书', 'worldbook'], ['长记忆', 'memory']], [['回收站', 'trash'], ['使用说明', 'help'], ['应用设置', 'settings']]].map((group, index) => <div className="settings-group" key={index}>{group.map(([label, target]) => <button key={label} onClick={() => navigate(target as Page)}><span>{label}</span><span>›</span></button>)}</div>)}<UpdateCard /></section></>}
 
@@ -5922,7 +6086,8 @@ function App() {
       return <PhoneVoiceCard name={phoneVoice.name} voice={phoneVoice.voice} acts={phoneVoice.acts} onClose={() => setPhoneVoice(null)} onPat={phoneVoice.pat ? () => patNow(phoneVoice.pat!.name) : undefined}
         mute={member ? { muted, remaining: phoneMuteRemaining(mute), reason: mute?.reason } : undefined}
         onMute={member ? () => setPhoneMuteFor({ conversationId: conv.id, id: member.id, name: member.name }) : undefined}
-        onUnmute={member ? () => setPhoneMemberMute(conv.id, member.id, null) : undefined} />
+        onUnmute={member ? () => setPhoneMemberMute(conv.id, member.id, null) : undefined}
+        onKick={member ? () => setPhoneKickFor({ conversationId: conv.id, id: member.id, name: member.name }) : undefined} />
     })()}
     {phoneMuteFor && activeConversation?.id === phoneMuteFor.conversationId && (() => {
       const target = phoneMuteFor
@@ -5931,8 +6096,12 @@ function App() {
       return <PhoneMuteSheet key={`${target.conversationId}:${target.id}`} name={target.name} durations={PHONE_MUTE_DURATIONS} muted={muted ? { remaining: phoneMuteRemaining(mute), reason: mute?.reason } : null}
         onClose={() => setPhoneMuteFor(null)}
         onMute={(duration, reason) => { setPhoneMuteFor(null); setPhoneMemberMute(target.conversationId, target.id, duration, reason) }}
-        onUnmute={() => { setPhoneMuteFor(null); setPhoneMemberMute(target.conversationId, target.id, null) }} />
+        onUnmute={() => { setPhoneMuteFor(null); setPhoneMemberMute(target.conversationId, target.id, null) }}
+        onKick={activeConversation.participantIds?.includes(target.id) ? () => { setPhoneMuteFor(null); setPhoneKickFor(target) } : undefined} />
     })()}
+    {phoneKickFor && activeConversation?.id === phoneKickFor.conversationId && <PhoneKickSheet key={`${phoneKickFor.conversationId}:${phoneKickFor.id}`} name={phoneKickFor.name}
+      onClose={() => setPhoneKickFor(null)}
+      onKick={(reason) => { const target = phoneKickFor; setPhoneKickFor(null); kickPhoneMember(target.conversationId, target.id, reason) }} />}
     {menuMessage && <div className="message-menu-layer"><button className="drawer-backdrop" aria-label="关闭消息菜单" onClick={() => setMessageMenuId(null)} /><section className="message-action-sheet"><header><div><small>{menuMessage.role === 'assistant' ? '模型消息' : '用户消息'}</small><strong>消息操作</strong></div><button onClick={() => setMessageMenuId(null)}>×</button></header>{activeConversation?.phone && <button onClick={() => startQuoteReply(menuMessage)}>引用回复</button>}{activeConversation?.phone && <button onClick={() => { updateBookmark(menuMessage.id, activeConversation.bookmarks?.[String(menuMessage.id)] ? null : ''); setMessageMenuId(null) }}>{activeConversation.bookmarks?.[String(menuMessage.id)] ? '取消收藏' : '收藏'}</button>}<button onClick={() => createStoryBranch(menuMessage)} disabled={isGenerating}>从这里另开剧情分线</button>{!activeConversation?.phone && <button onClick={() => postMessageToMoments(menuMessage)}>发到戏外论坛</button>}{activeConversation?.phone?.dm && <button onClick={() => forwardDmToGroup(menuMessage)}>转到群里</button>}{menuMessage.role === 'assistant' ? <><button onClick={() => regenerateMessage(menuMessage)} disabled={isGenerating}>重新生成（保留旧版）</button><button onClick={() => editAssistantMessage(menuMessage)} disabled={isGenerating}>编辑改写</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => withdrawMessage(menuMessage)} disabled={isGenerating}>撤回到这里</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></> : <><button onClick={() => editAndResendUserMessage(menuMessage)} disabled={isGenerating}>编辑并重新发送</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></>}</section></div>}
     {exportRange && (() => {
       const total = messages.length
@@ -6025,7 +6194,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v418 · 2026.12.19 小手机群聊可以禁言了：点群友头像打开卡片（或 聊天信息 里点成员）→「禁言」，选 10分钟 / 1小时 / 12小时 / 1天 / 直到解除，可以写一句理由；群里会出一行灰字「你已将某某禁言…」，大家都看得到、会接着起哄。禁言中的人不会再说话（@ 他也不回），到点自动解除</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v419 · 2026.12.19 小手机群聊可以移出群聊了：点群友头像打开卡片（或 聊天信息 里点成员）→「移出群聊」，可以写一句理由，群里会出一行灰字。被移出的人去了 聊天信息 里的「已移出（留置区）」，他说过的话和记忆都还在；App 开着时他每 5 分钟会自己想想要不要申请回来，申请会在群里出一张卡，点「同意」就回群、「拒绝」他接着等。留置区里也能直接「拉回群」或「彻底删除」（不会删角色）</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

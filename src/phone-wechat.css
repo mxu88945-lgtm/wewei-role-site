@@ -245,3 +245,25 @@ html .phone-canvas .pwx-mute-actions button.primary { background: #07c160; color
 .pwx-name .pwx-muted-tag, .wx-info-members .pwx-muted-tag { font-size: 10px; color: #a0a0a0; font-style: normal; }
 .wx-info-members .pwx-muted-tag { margin-top: -3px; }
 .wx-info-members button.pwx-member i { background: #d8d8d8; border: 0; color: #fff; font-size: 18px; }
+
+/* v419 移出群聊 + 留置区：卡片上的「移出群聊」、确认框、群里的入群申请卡、聊天信息里的留置区、••• 上的小红点。不用毛玻璃。 */
+html .phone-canvas .pwx-voice-card .pwx-voice-actions .pwx-voice-kick { color: #c0392b; }
+html .phone-canvas .pwx-mute-card .pwx-kick-link { justify-self: center; min-height: 0; padding: 4px 10px; border: 0; background: transparent; color: #c0392b; box-shadow: none; font-size: 13px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-mute-actions button.primary.danger { background: #e64340; }
+.pwx-kick-apply { margin: 10px auto; max-width: 78%; padding: 10px 14px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08); text-align: center; font-size: 13px; line-height: 1.55; color: #555; }
+.pwx-kick-apply p { margin: 0; word-break: break-word; }
+.pwx-kick-apply b { font-weight: 600; color: #191919; }
+.pwx-kick-apply small { display: block; margin-top: 6px; font-size: 12px; color: #a0a0a0; }
+.pwx-kick-apply-actions { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+html .phone-canvas .pwx-kick-apply-actions button { min-height: 0; padding: 5px 18px; border: 0; border-radius: 6px; background: #f2f2f2; color: #191919; box-shadow: none; font-size: 13px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-kick-apply-actions button.primary { background: #07c160; color: #fff; }
+.pwx-held .pwx-held-row { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: .5px solid #ececec; }
+.pwx-held .pwx-held-row img, .pwx-held .pwx-held-row > i { width: 38px; height: 38px; flex: none; border-radius: 6px; object-fit: cover; background: #d8d8d8; color: #fff; display: grid; place-items: center; font-style: normal; font-size: 16px; }
+.pwx-held .pwx-held-row > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pwx-held .pwx-held-row span { font-size: 15px; color: #191919; }
+.pwx-held .pwx-held-row small { font-size: 12px; color: #a0a0a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwx-held .pwx-held-apply { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #fa5151; color: #fff; font-size: 10px; font-style: normal; vertical-align: 2px; }
+html .phone-canvas .pwx-held .pwx-held-row button { flex: none; min-height: 0; padding: 5px 10px; border: 0; border-radius: 6px; background: #f2f2f2; color: #191919; box-shadow: none; font-size: 13px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-held .pwx-held-row button.danger { color: #e64340; }
+.chat-page.phone-chat > .chat-header .more-button { position: relative; }
+.pwx-more-dot { position: absolute; top: 6px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fa5151; }
