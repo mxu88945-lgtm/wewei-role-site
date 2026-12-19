@@ -6,7 +6,7 @@ type Member = { id: string; name: string; avatar?: string }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜，都收在这里，不再挂在聊天页顶上。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, split, onSplit }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel }: {
   title: string
   dm: boolean
   members: Member[]
@@ -16,8 +16,9 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   onSearch: () => void
   onGroupSettings?: () => void
   onChatSettings: () => void
-  split?: { on: boolean; max: number }
-  onSplit?: (value: { on: boolean; max: number }) => void
+  /** v415 设置当前聊天背景（只管小手机）。 */
+  onWallpaper?: () => void
+  wallpaperLabel?: string
 }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
@@ -53,14 +54,11 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
         <p className="wx-info-sub">总积分</p>
         <ol>{totals.map((item, index) => <li key={item.id}><b>{medal(index)}</b><span>{item.name}</span><em>{item.points}</em></li>)}</ol>
       </section>}
-      {split && onSplit && <section className="wx-info-group">
-        <button className="wx-info-mode" role="switch" aria-checked={split.on} onClick={() => onSplit({ ...split, on: !split.on })}><span>分段气泡<small>按句子一条条显示，超过上限自动合并，不刷屏</small></span><b>{split.on ? '开' : '关'}</b></button>
-        {split.on && <div className="wx-info-notice-edit"><span>最多几条气泡</span><div className="wx-info-chips">{[2, 3, 4, 6, 8].map((count) => <button key={count} className={split.max === count ? 'active' : ''} onClick={() => onSplit({ ...split, max: count })}>{count} 条</button>)}</div></div>}
-      </section>}
       <section className="wx-info-group">
         <button onClick={onSearch}><span>查找聊天内容</span><b>›</b></button>
+        {onWallpaper && <button className="pwx-wall-row" onClick={onWallpaper}><span>设置当前聊天背景</span>{wallpaperLabel && <em>{wallpaperLabel}</em>}<b>›</b></button>}
         {onGroupSettings && <button onClick={onGroupSettings}><span>群设置（成员、头像、规则）</span><b>›</b></button>}
-        <button onClick={onChatSettings}><span>聊天设置（背景、模型、记忆）</span><b>›</b></button>
+        <button onClick={onChatSettings}><span>聊天设置（模型、记忆）</span><b>›</b></button>
       </section>
     </div>
   </div>

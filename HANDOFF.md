@@ -4,16 +4,29 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v414**，全量测试 1388 过，`npm run lint` / `npm test` / `npm run build` 过。v414 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v415**，全量测试 1396 过，`npm run lint` / `npm test` / `npm run build` 过。v415 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
-  0. 小手机谁来回（v414）：群里不 @ 时是不是太安静 / 太吵（一轮 1–2 人，30% 多一个接话，最多 3 次请求）；连发 3 秒等得合不合适；他们回的时候写字点「发送」会先收住这一轮；长按群友头像 @TA 在 iPhone 上会不会冒系统菜单。
-  1. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
-  2. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
+  0. 小手机聊天背景（v415）：iPhone 上「从相册选择」能不能弹出相册、选完是不是马上换上；深色图上名字/时间看不看得清；调暗滑条拖起来顺不顺；键盘弹出时背景会不会跳。
+  1. 小手机谁来回（v414）：群里不 @ 时是不是太安静 / 太吵；连发 3 秒合不合适；长按群友头像 @TA 会不会冒系统菜单。
+  2. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
+  3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v415（Hark）小手机聊天背景 + 去掉「分段气泡」开关
+- 她截图：群「聊天信息」里还挂着「分段气泡（按句子一条条显示…）」开关；要像微信「设置当前聊天背景」那样给小手机换壁纸。
+- 分段气泡：PhoneChatInfo 的开关整块删掉（私聊、群聊都是同一个组件）；App.tsx 不再读 `weijing.phoneSplitBubbles`，小手机渲染固定 `splitPhoneBubbles(text, { short: false })`（v412 起的一行一个气泡），开机顺手 removeItem 旧键。phoneBubbles.ts 删 PhoneSplitSetting / readPhoneSplit / writePhoneSplit（只有小手机用过；普通聊天从来不读这个设置），capPhoneBubbles 留着（测试还用）。
+- 聊天背景（照顾祁砚 index.html `xsjStoreImage` / `xsjShrinkImage` / `.xsj-wall`：图缩到长边 1600px 的 JPEG 存 IndexedDB，聊天后面单独一层画，`xsj-has-wall` 时时间/名字换浅色带字影）。顾祁砚只有一张全局的；这里按微信分两级。
+  - 新文件 src/phoneWallpaper.ts：durable 键 `weijing.phoneWallpapers` = `{ all?: {image,dim,ts}, chats: { [对话id]: {image,dim,ts} } }`（加进 backupStore DURABLE_KEYS → 完整备份带走、恢复写回）。image 空 = 微信浅灰 #ededed；dim 0–0.6 = 盖黑色遮罩。显示顺序：这个聊天自己的 → 所有小手机聊天的 → 微信浅灰（`resolvePhoneWall`）。选图 `phoneWallFromFile`：1600px / JPEG 0.82，透明处垫浅灰。读失败（state≠ok）一律不让改不存（v413 / 顾祁砚 1.0.129 同款）。
+  - 新文件 src/PhoneWallpaperPage.tsx（div 浮层，复用 .wx-info-*，不用 header）：页签「当前聊天 / 所有小手机聊天」、带名字+时间+两种气泡的预览、从相册选择（隐藏 input type=file，无 accept，按钮 ref.click()）、当前聊天：跟随所有小手机聊天 / 微信默认浅灰；所有聊天：恢复默认（微信浅灰）；有自己的图时出「调暗背景」滑条（存盘防抖 400ms）。
+  - 入口：小手机聊天右上角 ••• → 聊天信息 →「设置当前聊天背景」（在「查找聊天内容」下面，右侧小字：自己的图 / 浅灰 / 跟随默认）。「聊天设置（背景、模型、记忆）」改名「聊天设置（模型、记忆）」；主题与背景页在小手机聊天里多一行提示：小手机背景在 ••• 里设，这里只管普通聊天。
+  - App.tsx：`phoneWallActive`（page==='chat' 且小手机）时 `shownWallpaper = phoneWallAsChatWallpaper(...)`（图 + 黑遮罩 dim / 无图 = #ededed 底色），只给画布那一套用：WallpaperLayers、has-wallpaper + wallpaper-light/dark 取色、刘海顶色 --wall-top；磨砂 frostSource 小手机里关掉。**编辑普通壁纸仍是 displayWallpaper / wallpaperEditKey**，小手机背景不会写进 chatWallpapers（避开 v384 那种副本泄漏）。所以小手机聊天现在不再显示主题/普通聊天壁纸（她 3040 截图里本来就是浅灰）；普通聊天、人格窗口完全不变。
+  - 看得清：phone-wechat.css 末尾 v415 段——浅色图名字深灰 + 白色字影、深色图沿用 v412 白字黑影；时间条黑 30% 底白字；系统提示 / 加载更早 / 上下文摘要分隔 / 版本切换条在有图时都是黑 32% 小胶囊白字。无 backdrop-filter。
+- 没做：删聊天时不清它那份背景（很小，留着无害）。
+- 测试 src/phoneWallpaperV415.test.ts；wakePackage 版本断言随改。本地 Chromium 390px 看过（/workspace/work/pwx415b.py：聊天信息没有分段气泡、背景页、选一张深色图后聊天、所有聊天页签；IndexedDB 里存的约 37KB）。**未真机**。
 
 ### 2026-12-19 v414（Hark）小手机：大家自己决定回不回 + 连发 + 长按头像 @（照顾祁砚 1.0.124 / 1.0.121）
 - 顾祁砚的做法（已核对 fantastic-guacamole index.html `xsjGroupPlan` / `xsjGroupReply` / `xsjBurst*`）：**没有单独的调度请求**，谁回是本地打分；每个人自己的判断靠回复里写 `[不接话]`。照搬，不另加请求。

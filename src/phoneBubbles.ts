@@ -91,20 +91,3 @@ export function capPhoneBubbles(bubbles: PhoneBubble[], max: number): PhoneBubbl
   }
   return out
 }
-
-export type PhoneSplitSetting = { on: boolean; max: number }
-export const PHONE_SPLIT_KEY = 'weijing.phoneSplitBubbles'
-export const PHONE_SPLIT_DEFAULT: PhoneSplitSetting = { on: false, max: 4 }
-
-export function readPhoneSplit(): PhoneSplitSetting {
-  try {
-    const raw = JSON.parse(localStorage.getItem(PHONE_SPLIT_KEY) || 'null') as Partial<PhoneSplitSetting> | null
-    if (!raw) return { ...PHONE_SPLIT_DEFAULT }
-    const max = Number(raw.max)
-    return { on: raw.on === true, max: Number.isFinite(max) && max >= 1 && max <= 12 ? Math.floor(max) : PHONE_SPLIT_DEFAULT.max }
-  } catch { return { ...PHONE_SPLIT_DEFAULT } }
-}
-
-export function writePhoneSplit(value: PhoneSplitSetting) {
-  try { localStorage.setItem(PHONE_SPLIT_KEY, JSON.stringify(value)) } catch { /* 存不下也不影响本次显示 */ }
-}

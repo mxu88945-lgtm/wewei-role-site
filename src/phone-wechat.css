@@ -189,3 +189,39 @@ html .phone-canvas .pwx-paste-actions button.go, .pwx-paste-actions button.go { 
 
 .pwx-toast { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 150; max-width: min(320px, 86vw); padding: 9px 14px; border-radius: 8px; background: rgba(40, 40, 40, .88); color: #fff; font-size: 13.5px; line-height: 1.5; text-align: center; pointer-events: none; }
 .pwx-sticker-add > .pwx-plus { font-size: 30px; line-height: 1; font-weight: 300; }
+
+/* v415 小手机聊天背景：深色/浅色图上名字、时间、提示都看得清（不用 backdrop-filter，只用半透明底 + 字影） */
+.phone-canvas.has-wallpaper.wallpaper-light .pwx-name { color: #4a4a4a; text-shadow: 0 0 3px rgba(255, 255, 255, .95), 0 0 1px rgba(255, 255, 255, .95); }
+html .phone-canvas.has-wallpaper .chat-page.phone-chat .message-list > :is(.phone-system-notice, .sensor-event-line, .context-summary-divider, .chat-load-earlier) {
+  align-self: center; width: auto; max-width: calc(100% - 24px); padding: 3px 9px; border: 0; border-radius: 6px;
+  background: rgba(0, 0, 0, .32); color: #fff; text-shadow: none; box-shadow: none;
+}
+.phone-canvas.has-wallpaper .pwx-msg > .pwx-versions { padding: 1px 4px; border-radius: 6px; background: rgba(0, 0, 0, .32); color: #fff; }
+.phone-canvas.has-wallpaper .chat-page.phone-chat .message-list > .phone-time-divider { background: rgba(0, 0, 0, .3); }
+
+/* 「聊天背景」页 */
+.pwx-wall-page .wx-info-header > span { display: block; }
+.pwx-wall-tabs { display: flex; gap: 8px; padding: 4px 16px 12px; }
+html .phone-canvas .pwx-wall-tabs button { flex: 1; min-height: 0; margin: 0; padding: 8px 0; border: 1px solid #dcdcdc; border-radius: 8px; background: #fff; box-shadow: none; color: #555; font-size: 14px !important; font-weight: 500 !important; }
+html .phone-canvas .pwx-wall-tabs button.active { border-color: #07c160; color: #07c160; }
+.pwx-wall-preview { position: relative; margin: 0 16px; height: 210px; border-radius: 10px; overflow: hidden; background-size: cover; background-position: center; border: .5px solid rgba(0, 0, 0, .08); display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 0 12px; }
+.pwx-wall-preview > i { position: absolute; inset: 0; background: #000; pointer-events: none; }
+.pwx-wall-preview > * { position: relative; }
+.pwx-wall-preview-time { align-self: center; padding: 1px 6px; border-radius: 4px; color: #8a8a8a; font-size: 11px; }
+.pwx-wall-preview.has-image .pwx-wall-preview-time { background: rgba(0, 0, 0, .3); color: #fff; }
+.pwx-wall-preview-row { display: flex; align-items: flex-start; gap: 8px; }
+.pwx-wall-preview-row.me { flex-direction: row-reverse; }
+.pwx-wall-preview-row > b { flex: 0 0 30px; height: 30px; border-radius: 4px; background: #c9c9c9; }
+.pwx-wall-preview-row > div { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.pwx-wall-preview-row em { font-style: normal; font-size: 11px; color: #8a8a8a; }
+.pwx-wall-preview.has-image .pwx-wall-preview-row em { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+.pwx-wall-preview-row p { margin: 0; padding: 6px 10px; border-radius: 6px; background: #fff; color: #111; font-size: 13px; }
+.pwx-wall-preview-row.me p { background: #95ec69; }
+.pwx-wall-note { margin: 10px 16px; font-size: 12.5px; color: #8a8a8a; line-height: 1.5; }
+.wx-info-group > button:disabled { opacity: .5; }
+.wx-info-group > button > .pwx-wall-check { color: #07c160; font-size: 16px; font-weight: 600; }
+.pwx-wall-dim { padding: 12px 16px 14px; display: grid; gap: 8px; }
+.pwx-wall-dim label { display: flex; justify-content: space-between; color: #191919; }
+.pwx-wall-dim output { color: #8a8a8a; font-size: 14px; }
+.pwx-wall-dim input[type="range"] { width: 100%; accent-color: #07c160; }
+.pwx-wall-dim small { font-size: 12px; color: #a0a0a0; }
