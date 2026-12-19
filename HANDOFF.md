@@ -4,15 +4,26 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v412**，全量测试 1368 过，`npm run lint` / `npm run build` 过。v412 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v413**，全量测试 1377 过，`npm run lint` / `npm run build` 过。v413 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
-  0. 小手机微信样式（v412）：群聊/私聊一句一个气泡、长按气泡菜单、头像白点心声、输入栏 语音/😊/＋。语音键只是拉起键盘（用键盘上的麦克风），没有真的按住说话。小手机里不再走布丁/档案主题。
-  1. 工坊窗口 / 工坊助手记忆与人设（v399）、全局记忆模型 Mistral Large 4、谢聿衡卡状态栏顺序——见下面旧记录。
+  0. 小手机表情包（v413）：😊 → ♡ 存表情 / 动 / 😊；从微信复制表情粘贴进输入框；动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
+  1. 小手机微信样式（v412）：群聊/私聊一句一个气泡、长按气泡菜单、头像白点心声、输入栏 语音/😊/＋。语音键只是拉起键盘（用键盘上的麦克风），没有真的按住说话。小手机里不再走布丁/档案主题。
+  2. 工坊窗口 / 工坊助手记忆与人设（v399）、全局记忆模型 Mistral Large 4、谢聿衡卡状态栏顺序——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v413（Hark）小手机表情包（照顾祁砚 1.0.118 / 1.0.120 / 1.0.129）
+- 表情库：src/phoneStickers.ts，durable 键 `weijing.phoneStickers`（[{id,name,dataUrl,ts}]，加进 backupStore DURABLE_KEYS，完整备份带走、恢复写回 IndexedDB）。gif/webp/apng ≤3MB 原样存（会动），≤400KB png 原样，其余压成 ≤512px（png 保留透明 / jpeg）。读失败不当空：state≠ok 时一律不存（顾祁砚 1.0.129 教训）。名字 ≤16 字，iPhone 粘贴来的 image.* / 粘贴.* 自动叫「表情N」。
+- 面板：src/PhoneStickerPanel.tsx 代替 v412 的 PhoneEmojiPanel（😊 键）：页签 ♡ 我存的（＋ 文件选择无 accept、「粘贴」= navigator.clipboard.read()；点一张直接发；长按 520ms / contextmenu → prompt 改名，清空 = 删除）| 动 = 58 个 Google Noto Animated Emoji（CC BY 4.0，面板只画系统字形，发出去才从 fonts.gstatic.cn → .com 取 512.webp，再失败显示系统字形）| 😊 = v412 系统 emoji 插进输入框。
+- 粘贴：输入框 onPaste（只小手机）里有图 → 不进输入框，PhonePasteSheet「当表情发（默认）/ 当照片发」+「同时存进我的表情」。当照片发 = addChatImages 进输入栏。
+- 她发：sendMessage 第 5 参 stickerSend（不清草稿、不动待发图）。库里那张：text `[表情:名字]` + sticker {name, favId}（不拷图）。粘贴的：images = ≤360px 静态 png（这一轮给模型看，之后走 v250 图记归档），text `[表情]`，sticker.anim = ≤1MB 原动图；勾了存进库就只记 favId 不存第二份。
+- 他发：提示词只加一条 system（`phoneStickerNote`，在 phoneFinalGuard 前，群聊/私聊都有）：单独一行写 [表情:名字]、偶尔发，列她起过名字的（≤40，「表情N」不列）+ 内置名字。正文里原样存 `[表情:x]`；显示时 splitStickerSegments 拆出来（也认他照抄的「（发了一个表情：哼）」、全角［］），pickSticker：库里同名 → 相近 → 内置相近 → 库里按名字固定挑一张 → 内置固定一张 → 小文字「🙂 名字」。挑选是显示时现算的：她改库后旧消息里「固定挑」的那张可能换。列表预览写 [动画表情]。
+- 显示（App.tsx 小手机那段）：表情不带气泡 .pwx-sticker（≤130px）；内置动图只让最近 30 条消息里的动（NOTO_ANIM_RECENT），更早的画字形。长按表情也出 v412 的菜单。
+- 顾祁砚没有「长按消息 → 添加到表情」，这里也没做（粘贴时勾选存进库可以代替）。
+- 测试 src/phoneStickersV413.test.ts；Chromium 390px 截图看过（/workspace/work/pwx413.py：聊天里三种表情、面板、动页签、粘贴弹层、发送后存库）。**未真机**。
 
 ### 2026-12-19 v412（Hark）小手机仿微信（照顾祁砚 1.0.116 小手机 + 心声）
 - 她截图：小手机里谢聿衡一大块白字 + 底下灰色动作旁白，不要；要顾祁砚那种微信。

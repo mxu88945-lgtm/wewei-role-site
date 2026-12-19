@@ -1,7 +1,7 @@
 import { durableSnapshot, replaceDurableSnapshot } from './persistentStore'
 import { FILM_BACKUP_KEY, exportFilmGalleries, importFilmGalleries } from './filmGallery'
 
-export const DURABLE_KEYS = new Set(['weijing.characters', 'weijing.conversations', 'weijing.identities', 'weijing.identity', 'weijing.memoryConfigs', 'weijing.memoryEntries', 'weijing.chatBackground', 'weijing.chatWallpapers', 'weijing.globalMemoryApi', 'weijing.storyProjects', 'weijing.plotTemplates', 'weijing.personaWindows', 'weijing.phoneDiary'])
+export const DURABLE_KEYS = new Set(['weijing.characters', 'weijing.conversations', 'weijing.identities', 'weijing.identity', 'weijing.memoryConfigs', 'weijing.memoryEntries', 'weijing.chatBackground', 'weijing.chatWallpapers', 'weijing.globalMemoryApi', 'weijing.storyProjects', 'weijing.plotTemplates', 'weijing.personaWindows', 'weijing.phoneDiary', 'weijing.phoneStickers'])
 export type BackupFile = { format: 'weijing-backup'; version: 1; createdAt: string; data: Record<string, string> }
 
 export function collectLocalData(storage: Storage = localStorage) {

@@ -50,7 +50,9 @@ import { PhoneChatInfo } from './PhoneChatInfo'
 import { shortFailReason } from './phoneFailReason'
 import { capPhoneBubbles, readPhoneSplit, splitPhoneBubbles, writePhoneSplit, type PhoneSplitSetting } from './phoneBubbles'
 import { extractInnerVoice, withInnerVoice } from './phoneInnerVoice'
-import { PhoneMessageMenu, PhoneVoiceCard, PhoneEmojiPanel } from './PhoneWechat'
+import { PhoneMessageMenu, PhoneVoiceCard } from './PhoneWechat'
+import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
+import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO } from './phoneStickers'
 import { usePhoneLongPress, type PhoneMenuAnchor } from './usePhoneLongPress'
 import { NOTICE_DURATIONS, lurkFallback, activeNotice, noticeRemaining, buildNoticeNote, findAtMentionIds, queueSummons, parsePhoneQuit, parsePhoneKick, parsePhoneVote, kickPassed, findNamedParticipantIds, selectPhoneSpeakers, pickPhoneChatters, cleanPhoneOutput, phoneGroupDisplayTitle, phoneStreamPreview, containsPhoneReasoning, phoneFinalGuard, buildSmartPickPrompt, buildMicPrompt, parseMicAnswer, parseSmartPick, buildPhoneArchive, buildPhoneGroupBackground, phoneBindingCandidates, buildPhoneRealWorldNote, parsePhoneLockCommand, buildPhoneLockBreachNote, type PhoneLockState, type PhoneLockBreach, phoneCharacter, phoneModeRules, stripPhoneQuitTag, stripPhoneKickTag, computeStoryUpdates, resetStorySeenForBindingChanges, storyUpdateNotice, buildStoryUpdateNote } from './phoneGroup'
 import { assignChatGroup, chatGroupNames, groupConversations, setChatGroupMembers } from './chatGroups'
@@ -589,6 +591,12 @@ function App() {
   const [phoneMenu, setPhoneMenu] = useState<PhoneMenuAnchor | null>(null)
   const [phoneVoice, setPhoneVoice] = useState<{ name: string; voice: string; acts: string[]; pat?: { id: string; name: string } } | null>(null)
   const [phoneEmojiOpen, setPhoneEmojiOpen] = useState(false)
+  // v413 小手机表情包（照顾祁砚）：她存的表情库（IndexedDB）、粘贴来的图、小提示。
+  const [phoneStickers, setPhoneStickers] = useState<PhoneStickerItem[]>([])
+  const phoneStickerLoad = useRef<{ state: 'idle' | 'loading' | 'ok' | 'failed'; list: PhoneStickerItem[] }>({ state: 'idle', list: [] })
+  const [phonePaste, setPhonePaste] = useState<{ files: File[]; urls: string[] } | null>(null)
+  const [phoneToast, setPhoneToast] = useState('')
+  const phoneToastTimer = useRef(0)
   const phoneLongPress = usePhoneLongPress(true, setPhoneMenu)
   const [phoneModesOpen, setPhoneModesOpen] = useState(false)
   const [phoneSplit, setPhoneSplitState] = useState<PhoneSplitSetting>(() => readPhoneSplit())
@@ -3268,6 +3276,8 @@ function App() {
     if (!isDirector) { const musicNote = currentMusicNote(buildMusicNote); if (musicNote) promptMessages.push({ role: 'system', content: musicNote }) }
     if (storedRelationshipStage) promptMessages.push({ role: 'system', content: relationshipStageLockInstruction(storedRelationshipStage) })
     if (isPhone) {
+      // v413 表情：怎么发、能发哪些（她起过名字的表情 + 内置会动的）。
+      promptMessages.push({ role: 'system', content: phoneStickerNote(phoneStickerLoad.current.list) })
       promptMessages.push({ role: 'system', content: phoneFinalGuard(speaker.name, identity.name) })
       // v408：最后一轮超过 2 小时且她在聊别的，游戏视为已结束，不再注入。
       if (!conversation.phone?.dm && conversation.phone?.game && isPhoneGameLive(conversation.phone.game, nextMessages)) promptMessages.push({ role: 'system', content: buildPhoneGameNote(conversation.phone.game, speaker.id, identity.name) })
@@ -4184,7 +4194,7 @@ function App() {
     } finally { setBackstageImageBusy(false) }
   }
 
-  const addChatImages = async (files: FileList | null) => {
+  const addChatImages = async (files: FileList | File[] | null) => {
     const list = Array.from(files || []).slice(0, Math.max(0, CHAT_IMAGE_LIMIT - pendingImages.length))
     if (!list.length) { if (files?.length) setChatError(`一次最多发送 ${CHAT_IMAGE_LIMIT} 张图片。`); return }
     setImageBusy(true)
@@ -4206,6 +4216,123 @@ function App() {
     } finally { setImageBusy(false) }
   }
 
+  // ---------- v413 小手机表情包 ----------
+  const flashPhoneToast = (text: string, ms = 2600) => {
+    window.clearTimeout(phoneToastTimer.current)
+    setPhoneToast(text)
+    phoneToastTimer.current = window.setTimeout(() => setPhoneToast(''), ms)
+  }
+  const ensurePhoneStickers = async () => {
+    const box = phoneStickerLoad.current
+    if (box.state === 'ok') return box.list
+    if (box.state === 'loading') return box.list
+    box.state = 'loading'
+    const result = await loadPhoneStickers()
+    if (!result.ok) { box.state = 'failed'; return box.list }
+    // 读的这段时间里新加的（极少）并在前面。
+    box.list = [...box.list.filter((item) => !result.list.some((old) => old.id === item.id)), ...result.list]
+    box.state = 'ok'
+    setPhoneStickers(box.list)
+    return box.list
+  }
+  const storePhoneStickers = async (list: PhoneStickerItem[]) => {
+    const box = phoneStickerLoad.current
+    if (box.state !== 'ok') { flashPhoneToast('表情库还没读出来，这次先不存，等一下再试'); return false }
+    box.list = list
+    setPhoneStickers(list)
+    try { await savePhoneStickers(list); return true } catch { flashPhoneToast('表情没存上，手机空间可能不够了'); return false }
+  }
+  /** 存进表情库；返回和 files 一一对应的新表情（没存上的是 undefined）。 */
+  const addPhoneStickers = async (files: File[]) => {
+    await ensurePhoneStickers()
+    const made: Array<PhoneStickerItem | undefined> = files.map(() => undefined)
+    if (phoneStickerLoad.current.state !== 'ok') { flashPhoneToast('表情库还没读出来，这次先不存，等一下再试'); return made }
+    let count = 0
+    let flattened = 0
+    for (const [index, file] of files.entries()) {
+      if (!looksLikeImage(file)) continue
+      try {
+        const result = await stickerFromFile(file, phoneStickerLoad.current.list.length + count)
+        made[index] = result.item
+        count += 1
+        if (result.flattened) flattened += 1
+      } catch { /* 这一张读不出来就跳过 */ }
+    }
+    const added = made.filter((item): item is PhoneStickerItem => Boolean(item))
+    if (!added.length) { flashPhoneToast('请选图片'); return made }
+    const saved = await storePhoneStickers([...[...added].reverse(), ...phoneStickerLoad.current.list])
+    if (!saved) return files.map(() => undefined)
+    flashPhoneToast(`已存 ${added.length} 个表情；长按可以改名，他按名字用${flattened ? `。有 ${flattened} 张动图超过 3MB，存成了静图` : ''}`, flattened ? 4200 : 2600)
+    return made
+  }
+  const editPhoneSticker = async (item: PhoneStickerItem) => {
+    const name = window.prompt('给这个表情起个名字（他发 [表情:名字] 就会用它）。清空 = 删除', item.name)
+    if (name == null) return
+    const list = phoneStickerLoad.current.list
+    if (!name.trim()) {
+      if (!window.confirm('删除这个表情？')) return
+      await storePhoneStickers(list.filter((entry) => entry.id !== item.id))
+      return
+    }
+    await storePhoneStickers(list.map((entry) => entry.id === item.id ? { ...entry, name: name.trim().replace(/[[\]［］\n]/g, '').slice(0, STICKER_NAME_MAX) || entry.name } : entry))
+  }
+  const sendPhoneSticker = (sticker: MessageSticker, images?: ChatImage[], text?: string) => {
+    if (!activeConversation?.phone) return
+    if (isGenerating) { flashPhoneToast('等他说完再发'); return }
+    void sendMessage(text ?? stickerToken(sticker.name), undefined, undefined, undefined, { sticker, images })
+  }
+  const openPhonePaste = (files: File[]) => {
+    const images = files.filter(looksLikeImage).slice(0, 4)
+    if (!images.length) return false
+    phonePaste?.urls.forEach((url) => URL.revokeObjectURL(url))
+    setPhoneEmojiOpen(false)
+    setPhonePaste({ files: images, urls: images.map((file) => URL.createObjectURL(file)) })
+    return true
+  }
+  const closePhonePaste = () => { phonePaste?.urls.forEach((url) => URL.revokeObjectURL(url)); setPhonePaste(null) }
+  const pastePhoneClipboard = async () => {
+    const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+    if (!clip || typeof clip.read !== 'function') { flashPhoneToast('这里读不了剪贴板：在输入框里长按 → 粘贴', 3600); return }
+    let items: ClipboardItems
+    try { items = await clip.read() } catch (error) { flashPhoneToast(error instanceof Error && error.name === 'NotAllowedError' ? '没读到剪贴板：要点一下系统弹出的「粘贴」' : '剪贴板里没读到图片', 3600); return }
+    const files: File[] = []
+    for (const item of items) {
+      const type = item.types.find((entry) => /^image\//.test(entry))
+      if (!type) continue
+      try { const blob = await item.getType(type); files.push(new File([blob], `粘贴.${type.split('/')[1] || 'png'}`, { type })) } catch { /* 这一项读不出来 */ }
+    }
+    if (!openPhonePaste(files)) flashPhoneToast('剪贴板里没有图片：先在微信里复制一张表情', 3600)
+  }
+  const onPhoneComposerPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!activeConversation?.phone) return
+    const data = event.clipboardData
+    if (!data) return
+    const files = Array.from(data.files || []).filter(looksLikeImage)
+    if (!files.length && data.items) for (const item of Array.from(data.items)) if (item.kind === 'file' && /^image\//.test(item.type || '')) { const file = item.getAsFile(); if (file) files.push(file) }
+    if (!files.length) return
+    event.preventDefault()
+    event.currentTarget.blur()
+    openPhonePaste(files)
+  }
+  const submitPhonePaste = async (as: 'sticker' | 'photo', save: boolean) => {
+    const files = phonePaste?.files || []
+    closePhonePaste()
+    if (!files.length) return
+    const saved = save ? await addPhoneStickers(files) : []
+    if (as === 'photo') { await addChatImages(files); flashPhoneToast('已放进输入栏，点发送'); return }
+    for (const [index, file] of files.entries()) {
+      try {
+        const still = await shrinkSticker(file, PASTE_STILL_SIDE, true)
+        const fav = saved[index]
+        const anim = !fav && isMaybeAnimated(file) && file.size <= PASTE_ANIM_MAX_BYTES ? await readDataUrl(file) : ''
+        const image: ChatImage = { id: crypto.randomUUID(), dataUrl: still.dataUrl, width: still.width, height: still.height }
+        sendPhoneSticker(fav ? { name: fav.name, favId: fav.id } : { name: '表情', ...(anim ? { anim } : {}) }, [image], fav ? stickerToken(fav.name) : '[表情]')
+      } catch { flashPhoneToast('这张没发出去，换一张试试') }
+      if (files.length > 1) await new Promise((resolve) => setTimeout(resolve, 60))
+    }
+  }
+  useEffect(() => { if (activeConversation?.phone) void ensurePhoneStickers() })
+
   const maybeGenerateAutomaticPlotImage = async (source: Conversation) => {
     const plot = source.temporaryPlot
     if (plotImageGeneration.mode !== 'automatic' || !plot?.text.trim() || (plot.images?.length || 0) >= 4) return source
@@ -4223,14 +4350,16 @@ function App() {
     }
   }
 
-  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound) => {
+  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }) => {
     const text = (textOverride ?? draft).trim()
     // Only a composer send carries the staged pictures; edit/resend paths pass textOverride.
-    const images = textOverride === undefined ? pendingImages : []
+    // v413 表情：自带一张静图（粘贴的表情给模型看），不动输入栏里待发的图和草稿。
+    const images = stickerSend ? stickerSend.images || [] : textOverride === undefined ? pendingImages : []
+    const stickerField = stickerSend ? { sticker: stickerSend.sticker } : {}
     if (!text && !images.length && textOverride === undefined && activeConversation?.phone && !isGenerating) { await phoneChatterRound(activeConversation); return }
     if (!text && !images.length) return
     if (imageBusy && textOverride === undefined) return
-    if (images.length) setPendingImages([])
+    if (images.length && !stickerSend) setPendingImages([])
     let conversation = conversationOverride || activeConversation
     if (!conversation) {
       conversation = { ...createConversation(activeCharacter), personaId: activePersonaId }
@@ -4244,7 +4373,7 @@ function App() {
     if (textOverride === undefined && !phoneGame && !conversation.phone) conversation = await maybeGenerateAutomaticPlotImage(conversation)
     requestChatLatestScroll(conversation.id)
     const sourceMessages = historyOverride ?? messages
-    if (!phoneGame) setDraft('')
+    if (!phoneGame && !stickerSend) setDraft('')
     // A composer send (no override) closes the soft keyboard on touch devices;
     // edit/resend paths pass textOverride and keep whatever focus they had.
     if (textOverride === undefined) dismissComposerKeyboard([composerRef.current, expandedComposerRef.current])
@@ -4262,7 +4391,7 @@ function App() {
       const quotedIds = conversation.phone ? quotedParticipantIds(activeQuote, participants, sourceMessages) : []
       // 被引用的成员和 @ 一样算被点名。
       const mentionedIds = prioritizeAddressed(findMentionedParticipantIds(text, participants), quotedIds)
-      const userMessage = visibleText || images.length ? { id: nextMessageId(sourceMessages), role: 'user' as const, text: visibleText, ...(phoneGame ? { phoneGame } : {}), ...(images.length ? { images } : {}), ...(activeQuote ? { quote: activeQuote } : {}) } : null
+      const userMessage = visibleText || images.length ? { id: nextMessageId(sourceMessages), role: 'user' as const, text: visibleText, ...(phoneGame ? { phoneGame } : {}), ...(images.length ? { images } : {}), ...(activeQuote ? { quote: activeQuote } : {}), ...stickerField } : null
       let baseMessages: Message[] = userMessage ? [...sourceMessages, userMessage] : sourceMessages
       let storyUpdatedNames: string[] = []
       phoneStoryNoteRef.current = null
@@ -4365,7 +4494,7 @@ function App() {
       if (groupMemoryConfig.autoEvery > 0 && groupMessages.length - summarizedCount >= groupMemoryConfig.autoEvery && groupMemoryConfig.api.apiKey) void summarizeMemory(groupMessages, conversation, memoryCharacter)
       return
     }
-    const userMessage = { id: nextMessageId(sourceMessages), role: 'user' as const, text, ...(images.length ? { images } : {}) }
+    const userMessage = { id: nextMessageId(sourceMessages), role: 'user' as const, text, ...(images.length ? { images } : {}), ...stickerField }
     const baseMessages: Message[] = [...sourceMessages, userMessage]
     await generateAssistant(conversation, baseMessages)
     // v401：长剧情不再定时唤醒（她说「长剧情这个提醒可以不要」）；人格窗口的照旧。localStorage weijing.storyWake=1 可恢复。
@@ -4972,15 +5101,24 @@ function App() {
     // 旧消息里（…）/*…* 的动作和这轮的 [心声:…] 都收进头像后面的心声卡；没有任何可见的操作按钮，长按气泡出菜单。
     if (activeConversation?.phone) {
       const innerVoice = !isUser ? extractInnerVoice(message.text || '').voice : ''
-      const split = phaseStartedAt !== undefined || !displayText ? [] : isUser ? [{ kind: 'say' as const, text: displayText }] : phoneSplit.on && !streaming ? capPhoneBubbles(splitPhoneBubbles(displayText), phoneSplit.max) : splitPhoneBubbles(displayText, { short: false })
-      const acts = split.filter((bubble) => bubble.kind === 'act').map((bubble) => bubble.text)
-      const says = split.filter((bubble) => bubble.kind === 'say').map((bubble) => bubble.text)
+      const splitLines = (text: string) => isUser ? [{ kind: 'say' as const, text }] : phoneSplit.on && !streaming ? capPhoneBubbles(splitPhoneBubbles(text), phoneSplit.max) : splitPhoneBubbles(text, { short: false })
+      // v413 表情：她发的表情整条只画那张图；他单独写的 [表情:x] 拆成一张张不带气泡的表情，前后的字照旧一句一个气泡。
+      const stickerAnimate = message.id >= (messages[Math.max(0, messages.length - NOTO_ANIM_RECENT)]?.id ?? 0)
+      const stickerNode = (sticker: MessageSticker, key: string) => ({ key, node: <div className="pwx-sticker" data-pwx-mid={message.id}><PhoneStickerView sticker={sticker} stickers={phoneStickers} still={isUser ? message.images?.[0]?.dataUrl : undefined} animate={stickerAnimate} /></div>, bubble: false })
+      const segments: Array<{ kind: 'text'; text: string } | { kind: 'sticker'; name: string }> = phaseStartedAt !== undefined || !displayText || message.sticker ? [] : isUser ? [{ kind: 'text', text: displayText }] : splitStickerSegments(displayText)
+      const flow = segments.flatMap((segment): Array<{ kind: 'say' | 'act' | 'sticker'; text: string }> => segment.kind === 'sticker' ? [{ kind: 'sticker' as const, text: segment.name }] : splitLines(segment.text))
+      const acts = flow.filter((bubble) => bubble.kind === 'act').map((bubble) => bubble.text)
+      const says = flow.filter((bubble) => bubble.kind === 'say').map((bubble) => bubble.text)
       const pieces: Array<{ key: string; node: React.ReactNode; bubble: boolean }> = []
-      if (imageGrid) pieces.push({ key: 'img', node: imageGrid, bubble: false })
+      if (message.sticker) pieces.push(stickerNode(message.sticker, 'stk'))
+      else if (imageGrid) pieces.push({ key: 'img', node: imageGrid, bubble: false })
       if (phaseStartedAt !== undefined) pieces.push({ key: 'phase', node: <div className="pwx-bubble pwx-typing">{textContent}</div>, bubble: true })
-      says.forEach((text, index) => pieces.push({ key: `s${index}`, node: <div className="pwx-bubble" data-pwx-mid={message.id}>{text}</div>, bubble: true }))
+      flow.forEach((bubble, index) => {
+        if (bubble.kind === 'sticker') pieces.push(stickerNode(pickSticker(bubble.text, phoneStickers), `k${index}`))
+        else if (bubble.kind === 'say') pieces.push({ key: `s${index}`, node: <div className="pwx-bubble" data-pwx-mid={message.id}>{bubble.text}</div>, bubble: true })
+      })
       // 旧消息整条只有动作：气泡里只放「……」，动作收进心声卡。
-      if (!says.length && acts.length && !imageGrid && phaseStartedAt === undefined) pieces.push({ key: 'act-only', node: <div className="pwx-bubble pwx-act-only" data-pwx-mid={message.id}>……</div>, bubble: true })
+      if (!says.length && acts.length && !imageGrid && !message.sticker && !flow.some((bubble) => bubble.kind === 'sticker') && phaseStartedAt === undefined) pieces.push({ key: 'act-only', node: <div className="pwx-bubble pwx-act-only" data-pwx-mid={message.id}>……</div>, bubble: true })
       if (packetCard) pieces.push({ key: 'packet', node: <div data-pwx-mid={message.id}>{packetCard}</div>, bubble: false })
       if (transferCard) pieces.push({ key: 'transfer', node: <div data-pwx-mid={message.id}>{transferCard}</div>, bubble: false })
       if (!pieces.length) return null
@@ -5110,7 +5248,7 @@ function App() {
               const last = dm?.messages[dm.messages.length - 1]?.text
               return <button key={character.id} className="phone-group-row phone-dm-row" onClick={() => openPhoneDm(character.id)}>
                 {character.avatar ? <img src={character.avatar} alt="" /> : <i>{character.name.slice(-1)}</i>}
-                <strong>{character.name}</strong><span>{last ? last.replace(/<[^>]+>/g, ' ').slice(0, 36) : '还没私聊过，点开说第一句'}</span>
+                <strong>{character.name}</strong><span>{last ? stickerPreviewText(last).replace(/<[^>]+>/g, ' ').slice(0, 36) : '还没私聊过，点开说第一句'}</span>
                 {dm && phoneUnreadCount(dm) > 0 && <b className="phone-unread">{unreadLabel(phoneUnreadCount(dm))}</b>}
               </button>
             })
@@ -5122,7 +5260,7 @@ function App() {
           const names = (item.participantIds || []).map((id) => characters.find((character) => character.id === id)?.name).filter(Boolean).join('、')
           const last = item.messages[item.messages.length - 1]?.text || '还没有消息，去说第一句吧'
           const cover = item.phone?.avatar || characters.find((character) => character.id === item.participantIds?.[0])?.avatar
-          return <button key={item.id} className="phone-group-row has-avatar" onClick={() => openConversation(item)}>{cover ? <img src={cover} alt="" /> : <i>{item.title.slice(0, 1)}</i>}<strong>{activeNotice(item.phone?.notice) ? '📌 ' : ''}{shownTitle(item)}</strong><small>{names}</small><span>{last.slice(0, 36)}</span>{phoneUnreadCount(item) > 0 && <b className="phone-unread">{unreadLabel(phoneUnreadCount(item))}</b>}</button>
+          return <button key={item.id} className="phone-group-row has-avatar" onClick={() => openConversation(item)}>{cover ? <img src={cover} alt="" /> : <i>{item.title.slice(0, 1)}</i>}<strong>{activeNotice(item.phone?.notice) ? '📌 ' : ''}{shownTitle(item)}</strong><small>{names}</small><span>{stickerPreviewText(last).slice(0, 36)}</span>{phoneUnreadCount(item) > 0 && <b className="phone-unread">{unreadLabel(phoneUnreadCount(item))}</b>}</button>
         })}
         <button className="library-sheet-save" onClick={() => setPhoneDraft({ title: '', memberIds: [], bindings: {} })}>＋ 新建小手机群</button>
       </>}
@@ -5196,7 +5334,7 @@ function App() {
 
     {page === 'group-greeting-picker' && <GroupGreetingPicker characters={groupGreetingCharacters} userName={groupGreetingUserName} onCancel={() => { const creatingFromConversation = Boolean(newConversationSourceId); setNewConversationSourceId(null); if (creatingFromConversation) replacePage('chat'); else goBack() }} onConfirm={beginGroupWithGreeting} />}
 
-    {page === 'chat' && <section className={`chat-page${activeConversation?.phone ? ' phone-chat' : ''}`}><header className={`chat-header${activeConversation?.phone && isGenerating ? ' pwx-typing-head' : ''}`}><button className="icon-button drawer-trigger" aria-label="打开对话列表" onClick={() => setDrawer('left')}>{activeConversation?.phone ? <svg className="pwx-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg> : '☰'}</button><button className="chat-identity" onClick={() => navigate('character-detail')}>{activeConversation?.phone?.avatar ? <img src={activeConversation.phone.avatar} alt="" /> : activeCharacter.avatar ? <img src={activeCharacter.avatar} alt="" /> : <span>{activeCharacter.name.slice(-1)}</span>}<div><strong>{activeConversation?.kind === 'group' ? shownTitle(activeConversation) : activeCharacter.name}</strong><small>{isGenerating ? '正在回应…' : (activeConversation ? shownTitle(activeConversation) : '') || `${identity.name} · 沉浸共演中`}</small></div></button>{activeConversation?.phone ? <button className="more-button" aria-label="聊天信息" onClick={() => setPhoneModesOpen(true)}>•••</button> : <button className="more-button" aria-label="打开聊天设置" onClick={() => setDrawer('right')}>•••</button>}</header>{activeConversation?.phone && phoneModesOpen && <PhoneChatInfo key={activeConversation.id} title={shownTitle(activeConversation)} dm={Boolean(activeConversation.phone.dm)} members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} notice={activeNotice(activeConversation.phone.notice)} mode={activeConversation.phone.mode === 'named' ? 'free' : activeConversation.phone.mode || 'free'} onMode={(mode) => { const id = activeConversation.id; setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, mode } } : item)) }} onSaveNotice={(text, hours) => { const id = activeConversation.id; const now = Date.now(); setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, notice: text ? { text, at: now, until: hours > 0 ? now + hours * 3600000 : null } : undefined } } : item)) }} onClose={() => setPhoneModesOpen(false)} onSearch={() => { setPhoneModesOpen(false); navigate('chat-search') }} onGroupSettings={activeConversation.phone.dm ? undefined : () => { setPhoneModesOpen(false); openPhonePage(activeConversation) }} onChatSettings={() => { setPhoneModesOpen(false); setDrawer('right') }} split={phoneSplit} onSplit={setPhoneSplit} />}{chatError && <div className="chat-error" role="alert"><button className="chat-error-action" onClick={() => navigate(chatErrorIsPlot ? 'temporary-plot' : 'api')}><span>{chatErrorIsPlot ? '剧情安排提示' : '连接提示'}</span>{chatError}<i>{chatErrorIsPlot ? '查看幕后安排 ›' : '前往 API 设置 ›'}</i></button>{chatErrorIsPlot && activeConversation?.temporaryPlot && <button className="chat-error-end-plot" onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, temporaryPlot: undefined, updatedAt: Date.now() } : item)); setChatError('') }}>已落实，结束安排</button>}<button className="chat-error-close" aria-label="关闭提示" title="关闭提示" onClick={() => setChatError('')}>×</button></div>}<div ref={messageListRef} className="message-list" onScroll={() => { phoneLongPress.cancel(); updateChatJump() }} {...(activeConversation?.phone ? phoneLongPress.handlers : {})}>{earlierChatCount > 0 && <button type="button" className="chat-load-earlier" onClick={loadEarlierChatMessages}>加载更早 {earlierChatCount} 条</button>}{renderedChatMessages.map((message, offset) => { const row = contextSummaryBoundary > 0 && chatWindowStart + offset === contextSummaryBoundary && contextSummaryBoundary < messages.length ? [<div key="context-summary-divider" className="context-summary-divider" role="note">以上 {contextSummaryBoundary} 条已在后台整理进上下文摘要</div>, renderChatMessage(message)] : renderChatMessage(message); const at = activeConversation?.phone && showPhoneTimeDivider(messages[chatWindowStart + offset - 1], message) ? messageTime(message) : undefined; return at === undefined ? row : [<div key={`time-${message.id}`} className="phone-time-divider" role="note">{phoneTimeLabel(at)}</div>, row] })}<div ref={messageListLayoutMarkerRef} className="message-list-layout-marker" aria-hidden="true" /><div className="message-list-tail" aria-hidden="true" /></div>{(chatJump.up || chatJump.down) && <nav className={`chat-jump-controls ${chatJump.visible ? 'visible' : ''}`} aria-label="快速浏览对话" aria-hidden={!chatJump.visible}>{chatJump.up && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('top')} aria-label="回到对话顶部">↑</button>}{chatJump.down && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('bottom')} aria-label="跳到最新消息">↓</button>}</nav>}<div ref={composerDockRef} className={`${composerExpanded ? 'composer has-expanded' : 'composer'}${composerCanExpand ? ' can-expand' : ''}${pendingImages.length || imageBusy ? ' has-images' : ''}${activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id ? ' has-quote' : ''}${activeConversation?.phone ? ` pwx-composer${draft.trim() || pendingImages.length || isGenerating ? ' pwx-ready' : ''}${phoneEmojiOpen ? ' pwx-emoji-open' : ''}` : ''}`}>{(pendingImages.length > 0 || imageBusy) && <div className="composer-images" aria-label="待发送图片">{pendingImages.map((image) => <div key={image.id}><img src={image.dataUrl} alt="" role="button" aria-label="查看大图" onClick={(event) => { event.stopPropagation(); setViewerImage(image) }} /><button type="button" aria-label="移除图片" onClick={() => setPendingImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}{imageBusy && <span className="composer-images-busy">处理中…</span>}</div>}{activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id && <div className="composer-quote" aria-label="引用回复"><span><b>{quoteDraft.author}：</b>{quoteDraft.text}</span><button type="button" aria-label="取消引用" onClick={() => setQuoteDraft(null)}>×</button></div>}{activeConversation?.phone && <button type="button" className="pwx-key pwx-voice-key" aria-label="语音输入：点开键盘后用键盘上的麦克风说话" onClick={() => { setPhoneEmojiOpen(false); composerRef.current?.focus() }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path d="M11 10.5a5 5 0 0 1 0 7M14.5 8a8.5 8.5 0 0 1 0 12" /><circle cx="8.4" cy="14" r="1.1" fill="currentColor" stroke="none" /></svg></button>}<button className="composer-plus" aria-label="打开输入工具" onClick={() => { setPhoneEmojiOpen(false); setComposerToolsOpen(true) }}>{replyHelperState === 'generating' ? '…' : '＋'}</button><textarea ref={composerRef} rows={1} onFocus={() => { if (phoneEmojiOpen) setPhoneEmojiOpen(false) }} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : isGenerating ? '可以先写下一条，停止后再发送' : activeConversation?.phone ? '说点什么……' : groupReplyMode === 'specified' && activeConversation?.kind === 'group' ? '输入 @ 选择回答的角色……' : '写下你的回应……'} />{activeConversation?.phone && <button type="button" className="pwx-key pwx-emoji-key" aria-label="表情" aria-pressed={phoneEmojiOpen} onClick={() => { composerRef.current?.blur(); setPhoneEmojiOpen((open) => !open) }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><path d="M9 16.5c2.6 3 7.4 3 10 0" /></svg></button>}{activeConversation?.phone && phoneEmojiOpen && <PhoneEmojiPanel onPick={(emoji) => setDraft((current) => current + emoji)} onBackspace={() => setDraft((current) => Array.from(current).slice(0, -1).join(''))} />}{composerCanExpand && <button className="composer-expand" aria-label="展开长消息编辑器" title="展开编辑" onClick={() => setComposerExpanded(true)}><ExpandCornersIcon direction="out" size={20} /></button>}<button className={`send-button ${isGenerating ? 'stop' : ''}`} aria-label={isGenerating ? '停止生成' : '发送'} onClick={() => isGenerating && activeConversation ? abortConversation(activeConversation.id) : sendMessage()}>{isGenerating ? '■' : activeConversation?.phone ? '发送' : '↑'}</button></div>{composerExpanded && <div className="composer-expanded-layer" role="dialog" aria-modal="true" aria-label="长消息编辑器"><header><button className="expanded-collapse" aria-label="收起编辑器" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}><ExpandCornersIcon direction="in" size={20} /></button><div><strong>长消息编辑</strong><small>{draft.length} 字 · 草稿实时保留</small></div><button className="expanded-tools" aria-label="打开输入工具" onClick={() => setComposerToolsOpen(true)}>＋</button></header><textarea ref={expandedComposerRef} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : '在这里慢慢写完整段落……'} /><footer><button className="expanded-done" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}>收起</button><button className={isGenerating ? 'expanded-send stop' : 'expanded-send'} disabled={!draft.trim() && !pendingImages.length && !isGenerating} onClick={() => { if (isGenerating && activeConversation) { abortConversation(activeConversation.id); return } setComposerExpanded(false); void sendMessage() }}>{isGenerating ? '停止生成' : '发送'}</button></footer></div>}</section>}
+    {page === 'chat' && <section className={`chat-page${activeConversation?.phone ? ' phone-chat' : ''}`}><header className={`chat-header${activeConversation?.phone && isGenerating ? ' pwx-typing-head' : ''}`}><button className="icon-button drawer-trigger" aria-label="打开对话列表" onClick={() => setDrawer('left')}>{activeConversation?.phone ? <svg className="pwx-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg> : '☰'}</button><button className="chat-identity" onClick={() => navigate('character-detail')}>{activeConversation?.phone?.avatar ? <img src={activeConversation.phone.avatar} alt="" /> : activeCharacter.avatar ? <img src={activeCharacter.avatar} alt="" /> : <span>{activeCharacter.name.slice(-1)}</span>}<div><strong>{activeConversation?.kind === 'group' ? shownTitle(activeConversation) : activeCharacter.name}</strong><small>{isGenerating ? '正在回应…' : (activeConversation ? shownTitle(activeConversation) : '') || `${identity.name} · 沉浸共演中`}</small></div></button>{activeConversation?.phone ? <button className="more-button" aria-label="聊天信息" onClick={() => setPhoneModesOpen(true)}>•••</button> : <button className="more-button" aria-label="打开聊天设置" onClick={() => setDrawer('right')}>•••</button>}</header>{activeConversation?.phone && phoneModesOpen && <PhoneChatInfo key={activeConversation.id} title={shownTitle(activeConversation)} dm={Boolean(activeConversation.phone.dm)} members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} notice={activeNotice(activeConversation.phone.notice)} mode={activeConversation.phone.mode === 'named' ? 'free' : activeConversation.phone.mode || 'free'} onMode={(mode) => { const id = activeConversation.id; setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, mode } } : item)) }} onSaveNotice={(text, hours) => { const id = activeConversation.id; const now = Date.now(); setConversations((list) => list.map((item) => item.id === id && item.phone ? { ...item, phone: { ...item.phone, notice: text ? { text, at: now, until: hours > 0 ? now + hours * 3600000 : null } : undefined } } : item)) }} onClose={() => setPhoneModesOpen(false)} onSearch={() => { setPhoneModesOpen(false); navigate('chat-search') }} onGroupSettings={activeConversation.phone.dm ? undefined : () => { setPhoneModesOpen(false); openPhonePage(activeConversation) }} onChatSettings={() => { setPhoneModesOpen(false); setDrawer('right') }} split={phoneSplit} onSplit={setPhoneSplit} />}{chatError && <div className="chat-error" role="alert"><button className="chat-error-action" onClick={() => navigate(chatErrorIsPlot ? 'temporary-plot' : 'api')}><span>{chatErrorIsPlot ? '剧情安排提示' : '连接提示'}</span>{chatError}<i>{chatErrorIsPlot ? '查看幕后安排 ›' : '前往 API 设置 ›'}</i></button>{chatErrorIsPlot && activeConversation?.temporaryPlot && <button className="chat-error-end-plot" onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, temporaryPlot: undefined, updatedAt: Date.now() } : item)); setChatError('') }}>已落实，结束安排</button>}<button className="chat-error-close" aria-label="关闭提示" title="关闭提示" onClick={() => setChatError('')}>×</button></div>}<div ref={messageListRef} className="message-list" onScroll={() => { phoneLongPress.cancel(); updateChatJump() }} {...(activeConversation?.phone ? phoneLongPress.handlers : {})}>{earlierChatCount > 0 && <button type="button" className="chat-load-earlier" onClick={loadEarlierChatMessages}>加载更早 {earlierChatCount} 条</button>}{renderedChatMessages.map((message, offset) => { const row = contextSummaryBoundary > 0 && chatWindowStart + offset === contextSummaryBoundary && contextSummaryBoundary < messages.length ? [<div key="context-summary-divider" className="context-summary-divider" role="note">以上 {contextSummaryBoundary} 条已在后台整理进上下文摘要</div>, renderChatMessage(message)] : renderChatMessage(message); const at = activeConversation?.phone && showPhoneTimeDivider(messages[chatWindowStart + offset - 1], message) ? messageTime(message) : undefined; return at === undefined ? row : [<div key={`time-${message.id}`} className="phone-time-divider" role="note">{phoneTimeLabel(at)}</div>, row] })}<div ref={messageListLayoutMarkerRef} className="message-list-layout-marker" aria-hidden="true" /><div className="message-list-tail" aria-hidden="true" /></div>{(chatJump.up || chatJump.down) && <nav className={`chat-jump-controls ${chatJump.visible ? 'visible' : ''}`} aria-label="快速浏览对话" aria-hidden={!chatJump.visible}>{chatJump.up && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('top')} aria-label="回到对话顶部">↑</button>}{chatJump.down && <button tabIndex={chatJump.visible ? 0 : -1} onClick={() => jumpChat('bottom')} aria-label="跳到最新消息">↓</button>}</nav>}<div ref={composerDockRef} className={`${composerExpanded ? 'composer has-expanded' : 'composer'}${composerCanExpand ? ' can-expand' : ''}${pendingImages.length || imageBusy ? ' has-images' : ''}${activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id ? ' has-quote' : ''}${activeConversation?.phone ? ` pwx-composer${draft.trim() || pendingImages.length || isGenerating ? ' pwx-ready' : ''}${phoneEmojiOpen ? ' pwx-emoji-open' : ''}` : ''}`}>{(pendingImages.length > 0 || imageBusy) && <div className="composer-images" aria-label="待发送图片">{pendingImages.map((image) => <div key={image.id}><img src={image.dataUrl} alt="" role="button" aria-label="查看大图" onClick={(event) => { event.stopPropagation(); setViewerImage(image) }} /><button type="button" aria-label="移除图片" onClick={() => setPendingImages((current) => current.filter((item) => item.id !== image.id))}>×</button></div>)}{imageBusy && <span className="composer-images-busy">处理中…</span>}</div>}{activeConversation?.phone && quoteDraft?.conversationId === activeConversation.id && <div className="composer-quote" aria-label="引用回复"><span><b>{quoteDraft.author}：</b>{quoteDraft.text}</span><button type="button" aria-label="取消引用" onClick={() => setQuoteDraft(null)}>×</button></div>}{activeConversation?.phone && <button type="button" className="pwx-key pwx-voice-key" aria-label="语音输入：点开键盘后用键盘上的麦克风说话" onClick={() => { setPhoneEmojiOpen(false); composerRef.current?.focus() }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path d="M11 10.5a5 5 0 0 1 0 7M14.5 8a8.5 8.5 0 0 1 0 12" /><circle cx="8.4" cy="14" r="1.1" fill="currentColor" stroke="none" /></svg></button>}<button className="composer-plus" aria-label="打开输入工具" onClick={() => { setPhoneEmojiOpen(false); setComposerToolsOpen(true) }}>{replyHelperState === 'generating' ? '…' : '＋'}</button><textarea ref={composerRef} rows={1} onPaste={onPhoneComposerPaste} onFocus={() => { if (phoneEmojiOpen) setPhoneEmojiOpen(false) }} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : isGenerating ? '可以先写下一条，停止后再发送' : activeConversation?.phone ? '说点什么……' : groupReplyMode === 'specified' && activeConversation?.kind === 'group' ? '输入 @ 选择回答的角色……' : '写下你的回应……'} />{activeConversation?.phone && <button type="button" className="pwx-key pwx-emoji-key" aria-label="表情" aria-pressed={phoneEmojiOpen} onClick={() => { composerRef.current?.blur(); setPhoneEmojiOpen((open) => !open) }}><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" /><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none" /><path d="M9 16.5c2.6 3 7.4 3 10 0" /></svg></button>}{activeConversation?.phone && phoneEmojiOpen && <PhoneStickerPanel stickers={phoneStickers} loaded={phoneStickerLoad.current.state === 'ok'} onSend={(item) => sendPhoneSticker({ name: item.name, favId: item.id })} onSendNoto={(code) => { const noto = PHONE_NOTO.find((item) => item[0] === code); if (noto) sendPhoneSticker({ name: noto[1], noto: noto[0] }) }} onAddFiles={(files) => void addPhoneStickers(files)} onEdit={(item) => void editPhoneSticker(item)} onPaste={() => void pastePhoneClipboard()} onPickEmoji={(emoji) => setDraft((current) => current + emoji)} onBackspace={() => setDraft((current) => Array.from(current).slice(0, -1).join(''))} />}{composerCanExpand && <button className="composer-expand" aria-label="展开长消息编辑器" title="展开编辑" onClick={() => setComposerExpanded(true)}><ExpandCornersIcon direction="out" size={20} /></button>}<button className={`send-button ${isGenerating ? 'stop' : ''}`} aria-label={isGenerating ? '停止生成' : '发送'} onClick={() => isGenerating && activeConversation ? abortConversation(activeConversation.id) : sendMessage()}>{isGenerating ? '■' : activeConversation?.phone ? '发送' : '↑'}</button></div>{activeConversation?.phone && phonePaste && <PhonePasteSheet urls={phonePaste.urls} onClose={closePhonePaste} onSend={(as, save) => void submitPhonePaste(as, save)} />}{activeConversation?.phone && phoneToast && <div className="pwx-toast" role="status">{phoneToast}</div>}{composerExpanded && <div className="composer-expanded-layer" role="dialog" aria-modal="true" aria-label="长消息编辑器"><header><button className="expanded-collapse" aria-label="收起编辑器" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}><ExpandCornersIcon direction="in" size={20} /></button><div><strong>长消息编辑</strong><small>{draft.length} 字 · 草稿实时保留</small></div><button className="expanded-tools" aria-label="打开输入工具" onClick={() => setComposerToolsOpen(true)}>＋</button></header><textarea ref={expandedComposerRef} value={draft} onChange={(event) => { const value = event.target.value; setDraft(value); if (activeConversation?.kind === 'group' && /[@＠]$/.test(value) && value.length > draft.length) { event.currentTarget.blur(); setMentionPickerOpen(true) } }} placeholder={replyHelperState === 'generating' ? 'AI 帮答正在起草…' : '在这里慢慢写完整段落……'} /><footer><button className="expanded-done" onClick={() => { setComposerExpanded(false); window.requestAnimationFrame(() => composerRef.current?.focus()) }}>收起</button><button className={isGenerating ? 'expanded-send stop' : 'expanded-send'} disabled={!draft.trim() && !pendingImages.length && !isGenerating} onClick={() => { if (isGenerating && activeConversation) { abortConversation(activeConversation.id); return } setComposerExpanded(false); void sendMessage() }}>{isGenerating ? '停止生成' : '发送'}</button></footer></div>}</section>}
 
     {page === 'more' && <><BackHeader title="设置" onBack={goBack} /><section className="settings-stack compact-settings">{[[['API 连接', 'api'], ['用户身份', 'identity']], [['模型设置', 'model'], ['模型预设', 'preset'], ['全局世界书', 'worldbook'], ['长记忆', 'memory']], [['回收站', 'trash'], ['使用说明', 'help'], ['应用设置', 'settings']]].map((group, index) => <div className="settings-group" key={index}>{group.map(([label, target]) => <button key={label} onClick={() => navigate(target as Page)}><span>{label}</span><span>›</span></button>)}</div>)}<UpdateCard /></section></>}
 
@@ -5548,7 +5686,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v412 · 2026.12.19 小手机改成微信样式：一句一个气泡、长按气泡出菜单、心声藏在头像后面</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v413 · 2026.12.19 小手机能发表情包了：点 😊 → ♡ 存表情（＋ 从相册选，或从微信复制一张回来点「粘贴」），动图会一直动；他也会回你表情</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

@@ -140,3 +140,50 @@ html .phone-canvas .pwx-emoji-panel button {
 }
 html .phone-canvas .pwx-emoji-panel button > span { font-size: 26px; font-weight: 400; line-height: 1; }
 html .phone-canvas .pwx-emoji-panel button:active { background: rgba(0, 0, 0, .06); }
+
+/* v413 表情包（照顾祁砚 .xsj-sticker / .xsj-fav）：😊 面板三个页签；聊天里的表情不带气泡；粘贴弹层。无 backdrop-filter。 */
+.pwx-sticker-panel { grid-area: panel; margin-top: 8px; height: 262px; display: flex; flex-direction: column; min-width: 0; }
+.pwx-sticker-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.pwx-sticker-panel .pwx-emoji-panel { margin-top: 0; height: auto; overflow: visible; }
+.pwx-sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-content: start; padding: 2px 2px 8px; }
+.pwx-sticker-grid.pwx-noto-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+html .phone-canvas .pwx-sticker-grid > button {
+  aspect-ratio: 1; height: auto; min-height: 0; margin: 0; padding: 4px; border: 0; border-radius: 8px; background: rgba(0, 0, 0, .04); box-shadow: none;
+  display: grid; place-items: center; color: #8a8a8a; font-size: 13px !important; font-weight: 400 !important; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+}
+html .phone-canvas .pwx-sticker-grid.pwx-noto-grid > button { aspect-ratio: auto; height: 40px; padding: 0; background: none; font-size: 26px !important; color: #191919; }
+.pwx-sticker-grid.pwx-noto-grid > button > span { font-size: 26px; line-height: 1; }
+html .phone-canvas .pwx-sticker-grid > .pwx-sticker-add { border: 1.5px dashed rgba(0, 0, 0, .18); background: none; font-size: 26px !important; }
+html .phone-canvas .pwx-sticker-grid > .pwx-sticker-paste { font-size: 14px !important; }
+.pwx-sticker-grid > button img { max-width: 100%; max-height: 100%; object-fit: contain; pointer-events: none; display: block; }
+.pwx-sticker-grid > button:active { background: rgba(0, 0, 0, .08); }
+.pwx-sticker-tip { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12.5px; line-height: 1.55; color: #8a8a8a; }
+.pwx-sticker-tabs { flex: 0 0 auto; display: flex; gap: 4px; padding-top: 6px; border-top: .5px solid rgba(0, 0, 0, .08); }
+html .phone-canvas .pwx-sticker-tabs > button {
+  width: 46px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none;
+  color: #555; font-size: 18px !important; font-weight: 400 !important; line-height: 1;
+}
+html .phone-canvas .pwx-sticker-tabs > button.on { background: #fff; color: #07c160; }
+
+.pwx-sticker { display: block; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.pwx-sticker-img { display: block; max-width: 130px; max-height: 130px; border-radius: 4px; pointer-events: none; }
+.pwx-sticker-img.pwx-noto { width: 112px; height: 112px; object-fit: contain; border-radius: 0; }
+.pwx-sticker-glyph { display: block; font-size: 64px; line-height: 1.1; }
+.pwx-sticker-text { display: inline-block; font-size: 13px; color: #8a8a8a; background: rgba(0, 0, 0, .05); padding: 4px 9px; border-radius: 12px; }
+.phone-canvas.has-wallpaper .pwx-sticker-text { background: rgba(255, 255, 255, .82); color: #555; }
+
+.pwx-paste-layer { position: fixed; inset: 0; z-index: 140; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .35); }
+.pwx-paste-sheet { width: 100%; max-width: 520px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; background: #fff; color: #191919; }
+.pwx-paste-title { text-align: center; font-size: 16px; font-weight: 600; margin-bottom: 12px; }
+.pwx-paste-prev { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 12px; }
+.pwx-paste-prev img { max-width: 120px; max-height: 120px; border-radius: 6px; background: rgba(0, 0, 0, .04); }
+.pwx-paste-as { display: flex; gap: 8px; justify-content: center; margin-bottom: 12px; }
+html .phone-canvas .pwx-paste-as button, .pwx-paste-as button { min-height: 0; margin: 0; border: 1px solid rgba(0, 0, 0, .14); background: transparent; box-shadow: none; border-radius: 16px; padding: 6px 14px; font-size: 14px !important; font-weight: 400 !important; color: #191919; }
+html .phone-canvas .pwx-paste-as button.on, .pwx-paste-as button.on { background: #07c160; border-color: #07c160; color: #fff; }
+.pwx-paste-save { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: #555; margin-bottom: 14px; }
+.pwx-paste-actions { display: flex; gap: 10px; }
+html .phone-canvas .pwx-paste-actions button, .pwx-paste-actions button { flex: 1; min-height: 42px; margin: 0; border: 0; border-radius: 8px; background: #f2f2f2; box-shadow: none; color: #191919; font-size: 16px !important; font-weight: 500 !important; }
+html .phone-canvas .pwx-paste-actions button.go, .pwx-paste-actions button.go { background: #07c160; color: #fff; }
+
+.pwx-toast { position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 150; max-width: min(320px, 86vw); padding: 9px 14px; border-radius: 8px; background: rgba(40, 40, 40, .88); color: #fff; font-size: 13.5px; line-height: 1.5; text-align: center; pointer-events: none; }
+.pwx-sticker-add > .pwx-plus { font-size: 30px; line-height: 1; font-weight: 300; }

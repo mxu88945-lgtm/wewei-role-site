@@ -4,9 +4,10 @@ import type { DirectorTemplateConfig } from './directorTemplate'
 import type { Character, CharacterMemoryEntry } from './characterCard'
 import type { LongMemoryEntry } from './memoryEngine'
 import type { StoryScript, StoryVariable } from './storyScripts'
+import type { MessageSticker } from './phoneStickers'
 
 export type ReplyAlternative = { text: string; finishReason?: string | null; contextSnapshotId?: string }
-export type Message = { id: number; role: 'user' | 'assistant'; text: string; sensorEvent?: { events: Array<{ event: string; strength?: number; direction?: string; duration_ms?: number; timestamp?: number }>; label: string }; images?: ChatImage[]; /** v284：他在正文里用 [配图:名称] 贴出的幕后配图。 */ plotImages?: PlotImage[]; characterId?: string; finishReason?: string | null; alternatives?: ReplyAlternative[]; selectedAlternative?: number; contextSnapshotId?: string; /** 小手机群里的系统小字（例如剧情更新提醒），不发给模型、不算发言。 */ phoneNotice?: boolean; /** 本条游戏的固定抽签结果。 */ phoneGame?: PhoneGameRound; /** 小手机「引用回复」：被引用那句的快照（约 80 字）。 */ quote?: { messageId: string; author: string; text: string } }
+export type Message = { id: number; role: 'user' | 'assistant'; text: string; sensorEvent?: { events: Array<{ event: string; strength?: number; direction?: string; duration_ms?: number; timestamp?: number }>; label: string }; images?: ChatImage[]; /** v284：他在正文里用 [配图:名称] 贴出的幕后配图。 */ plotImages?: PlotImage[]; characterId?: string; finishReason?: string | null; alternatives?: ReplyAlternative[]; selectedAlternative?: number; contextSnapshotId?: string; /** 小手机群里的系统小字（例如剧情更新提醒），不发给模型、不算发言。 */ phoneNotice?: boolean; /** 本条游戏的固定抽签结果。 */ phoneGame?: PhoneGameRound; /** 小手机「引用回复」：被引用那句的快照（约 80 字）。 */ quote?: { messageId: string; author: string; text: string }; /** v413 小手机：她发的表情（库里一张 / 内置 / 粘贴来的动图）。 */ sticker?: MessageSticker }
 
 export type ConversationContextSnapshot = {
   memories: LongMemoryEntry[]
