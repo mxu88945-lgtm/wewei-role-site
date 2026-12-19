@@ -214,7 +214,8 @@ describe('v419 入口', () => {
     expect(html).toContain('申请中')
     expect(html).not.toContain('<header>')
     const none = renderToStaticMarkup(createElement(PhoneChatInfo, { title: '小群', dm: false, members: people, notice: null, onSaveNotice: noop, onClose: noop, onSearch: noop, onChatSettings: noop }))
-    expect(none).not.toContain('留置区')
+    expect(none).toContain('已移出（留置区）')   // v420 起空的也显示
+    expect(none).toContain('暂无。点成员头像 → 移出群聊')
   })
   it('样式没有毛玻璃', () => {
     const css = readFileSync('src/phone-wechat.css', 'utf8')

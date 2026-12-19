@@ -1226,13 +1226,6 @@ button { cursor: pointer; }
 .wx-info-notice-actions button.primary { background: #07c160; color: #fff; }
 .wx-info-title { justify-content: space-between; }
 .wx-info-title small { font-size: 12px; color: #b2b2b2; }
-.wx-info-sub { margin: 10px 16px 2px; font-size: 12px; color: #8a8a8a; }
-.wx-info-empty { margin: 4px 16px 10px; font-size: 14px; color: #b2b2b2; }
-.wx-info-points ol { list-style: none; margin: 0; padding: 0 16px 8px; }
-.wx-info-points li { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 15px; border-bottom: 1px solid #f5f5f5; }
-.wx-info-points li:last-child { border-bottom: 0; }
-.wx-info-points li b { width: 26px; font-weight: 400; color: #8a8a8a; }
-.wx-info-points li em { margin-left: auto; font-style: normal; color: #fa9d3b; font-weight: 600; }
 .wx-info-mode span { display: grid; gap: 2px; }
 .wx-info-mode small { font-size: 12px; color: #8a8a8a; }
 .wx-info-mode > b { color: #07c160 !important; font-weight: 600 !important; }

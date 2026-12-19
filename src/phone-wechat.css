@@ -267,3 +267,5 @@ html .phone-canvas .pwx-held .pwx-held-row button { flex: none; min-height: 0; p
 html .phone-canvas .pwx-held .pwx-held-row button.danger { color: #e64340; }
 .chat-page.phone-chat > .chat-header .more-button { position: relative; }
 .pwx-more-dot { position: absolute; top: 6px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fa5151; }
+/* v420 留置区一直显示：空的时候一行灰字教她怎么移出。不用毛玻璃。 */
+.pwx-held .pwx-held-empty { margin: 0; padding: 12px 16px 14px; font-size: 13px; color: #a0a0a0; }

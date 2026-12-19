@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v419**，全量测试 1452 过，`npm run lint` / `npm test` / `npm run build` 过。v419、v418 都没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v420**，全量测试 1459 过，`npm run lint` / `npm test` / `npm run build` 过。v420、v419、v418 都没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  000000. 小手机聊天信息（v420）：积分榜没了；成员头像下面一直有「已移出（留置区）」，空的时候写「暂无。点成员头像 → 移出群聊」——她找不找得到、点成员能不能看到禁言框最下面的「移出群聊」。
   00000. 小手机群聊移出 + 留置区（v419）：点群友头像 → 卡片「移出群聊」（或 聊天信息 → 点成员 → 禁言框下面「移出群聊」）→ 理由 → 群里灰字对不对、人数有没有 -1；被移出的人是不是一句都不说；App 开着时大约 5 分钟后他会不会在群里出一张「申请重新入群」卡；同意 / 拒绝的灰字；聊天信息 →「已移出（留置区）」里拉回群 / 彻底删除；••• 上的小红点会不会太显眼。
   0000. 小手机群聊禁言（v418）：点群友头像 → 卡片「禁言」→ 选时长 + 理由 → 群里那行灰字对不对；禁言中的人是不是真的一句都不说（@ 他、@所有人、别人 @ 他都不回）；其他人会不会自然拿这事起哄；到点有没有自动出「…的禁言已到期」；头像角上的 🔇 会不会太显眼。
   000. 小手机群聊放开（v417）：不 @ 时是不是像真群（有时没人接、有时几个人接连插嘴、互相聊）；会不会太吵 / 聊太久；人和人之间那一下停顿合不合适；@所有人 是不是每个人都回。
@@ -19,6 +20,14 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v420（Hark）小手机聊天信息：拿掉积分榜，留置区一直显示
+- 她截图（聊天信息（9）里一大块积分榜：今日 + 总积分）说：「这个积分给我删了，在论坛那边有这个积分了」；另外她找不到留置区（v419 只在有人被移出时才显示）。
+- src/PhoneChatInfo.tsx：删掉积分榜整块（今日 / 总积分 / 「群里每个人都看得到排名」），不再 import phonePoints。**积分数据没动**：phonePoints.ts（readPoints / addPoints / todayTopPoints / buildPointsNote）、论坛 Forum.tsx 举报扣分、小商店、PhonePointsCard（小手机设置页的「⚖️ 服刑积分」裁决）都照旧。index.css 里只给积分榜用的 .wx-info-points / .wx-info-sub / .wx-info-empty 删了。
+- 提示词：群聊 funNote 里那句「【今日积分榜·群顶上挂着】第一 … +N。上榜的可以得意，没上榜的可以酸。」只在小手机群聊里拼、论坛没用，说的是界面上挂着的榜（现在没有了）→ 删掉，App.tsx 不再 import todayTopPoints。**buildPointsNote（【整改中心·服刑积分】规则 + 当前积分排名、自报【积分 +N】）没动**：它是攒分的规则，小手机群聊和私聊都用，积分最后也是论坛 / 小商店那份，属于共用的。
+- 留置区：「已移出（留置区）」现在群聊里一直显示，位置 = 成员头像格子正下方、群聊名称 / 群公告之前（所以也在查找聊天内容之前）。空的时候一行灰字「暂无。点成员头像 → 移出群聊」（.pwx-held-empty，phone-wechat.css 末尾 v420 段，无 backdrop-filter）；有人时标题右边才出「每 5 分钟会自己想想要不要申请回来」，列表跟 v419 一样。私聊没有。
+- 核对「移出群聊」入口（代码层面，没真机）：① 群里点群友第一个头像 → PhoneVoiceCard，member 条件是群聊 + 这人还在 participantIds → 卡上「拍一拍 / 禁言 / 移出群聊」（禁言中时是「解除禁言 / 移出群聊」）。② 聊天信息 → 点成员（.pwx-member 按钮）→ PhoneMuteSheet 最下面红字「移出群聊」→ PhoneKickSheet。z-index：wx-info-layer 45 < pwx-voice-layer 130 < pwx-mute-layer 140，两个框都盖在聊天信息上面。没发现到不了的地方，这次没改入口逻辑。
+- 测试 src/phoneChatInfoV420.test.ts（没有积分榜、积分数据和论坛还在用、空留置区 + 灰字 + 位置、有人时列表、私聊没有、两个移出入口、提示词里没了今日积分榜但 buildPointsNote 还在、无毛玻璃）；phoneKickV419（空的时候不显示 → 显示）/ wakePackage 随改。**未真机，没在浏览器里点过**。
 
 ### 2026-12-19 v419（Hark）小手机群聊移出群聊 + 留置区（群主踢人，像微信）
 - 她说：「我踢人他出去，他会在被踢的留置区，每5分钟被唤醒一次，自己看看要不要申请回群，回群后记忆也不会丢」；「我也不随便踢」（很少用）。

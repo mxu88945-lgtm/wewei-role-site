@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { NOTICE_DURATIONS, noticeRemaining } from './phoneGroup'
-import { readPoints, todayTopPoints } from './phonePoints'
 
 type Member = { id: string; name: string; avatar?: string }
 type Held = { id: string; name: string; avatar?: string; at: number; reason?: string; applying?: boolean }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
-/** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜，都收在这里，不再挂在聊天页顶上。 */
+/** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
 export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember, held = [], onPullBack, onPurge }: {
   title: string
   dm: boolean
@@ -32,10 +31,6 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
   const [hours, setHours] = useState<number>(24)
-  const points = readPoints()
-  const today = todayTopPoints(points, members, Date.now(), 99)
-  const totals = members.map((member) => ({ ...member, points: points.balances[member.id] || 0 })).sort((a, b) => b.points - a.points)
-  const medal = (index: number) => ['🥇', '🥈', '🥉'][index] || `${index + 1}.`
   return <div className="wx-info-layer" role="dialog" aria-modal="true" aria-label="聊天信息">
     <header className="wx-info-header"><button aria-label="返回" onClick={onClose}>‹</button><strong>聊天信息{dm ? '' : `（${members.length}）`}</strong><button aria-label="查找聊天内容" onClick={onSearch}>⌕</button></header>
     <div className="wx-info-scroll">
@@ -46,6 +41,17 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
         })}
         {onGroupSettings && <button aria-label="管理成员" onClick={onGroupSettings}><i>＋</i><span /></button>}
       </section>
+      {/* v420 留置区一直显示（空的也显示），紧跟成员格子 */}
+      {!dm && <section className="wx-info-group pwx-held">
+        <div className="wx-info-title"><span>已移出（留置区）</span>{held.length > 0 && <small>每 5 分钟会自己想想要不要申请回来</small>}</div>
+        {held.length === 0 && <p className="pwx-held-empty">暂无。点成员头像 → 移出群聊</p>}
+        {held.map((item) => <div key={item.id} className="pwx-held-row">
+          {item.avatar ? <img src={item.avatar} alt="" /> : <i>{item.name.slice(-1)}</i>}
+          <div><span>{item.name}{item.applying && <em className="pwx-held-apply">申请中</em>}</span><small>{heldTime(item.at)} 移出{item.reason ? ` · ${item.reason}` : ''}</small></div>
+          {onPullBack && <button type="button" onClick={() => onPullBack(item.id)}>拉回群</button>}
+          {onPurge && <button type="button" className="danger" onClick={() => onPurge(item.id)}>彻底删除</button>}
+        </div>)}
+      </section>}
       {!dm && <section className="wx-info-group">
         <button onClick={onGroupSettings}><span>群聊名称</span><em>{title}</em><b>›</b></button>
         {!editing ? <button className="wx-info-notice" onClick={() => { setText(notice?.text || ''); setEditing(true) }}>
@@ -58,22 +64,6 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
           <div className="wx-info-chips">{NOTICE_DURATIONS.map((item) => <button key={item.hours} className={hours === item.hours ? 'active' : ''} onClick={() => setHours(item.hours)}>{item.label}</button>)}</div>
           <div className="wx-info-notice-actions"><button onClick={() => setEditing(false)}>取消</button>{notice?.text && <button onClick={() => { onSaveNotice('', 0); setText(''); setEditing(false) }}>撤下</button>}<button className="primary" onClick={() => { onSaveNotice(text.trim(), hours); setEditing(false) }}>发布</button></div>
         </div>}
-      </section>}
-      {!dm && held.length > 0 && <section className="wx-info-group pwx-held">
-        <div className="wx-info-title"><span>已移出（留置区）</span><small>每 5 分钟会自己想想要不要申请回来</small></div>
-        {held.map((item) => <div key={item.id} className="pwx-held-row">
-          {item.avatar ? <img src={item.avatar} alt="" /> : <i>{item.name.slice(-1)}</i>}
-          <div><span>{item.name}{item.applying && <em className="pwx-held-apply">申请中</em>}</span><small>{heldTime(item.at)} 移出{item.reason ? ` · ${item.reason}` : ''}</small></div>
-          {onPullBack && <button type="button" onClick={() => onPullBack(item.id)}>拉回群</button>}
-          {onPurge && <button type="button" className="danger" onClick={() => onPurge(item.id)}>彻底删除</button>}
-        </div>)}
-      </section>}
-      {!dm && <section className="wx-info-group wx-info-points">
-        <div className="wx-info-title"><span>积分榜</span><small>群里每个人都看得到排名</small></div>
-        <p className="wx-info-sub">今日</p>
-        {today.length ? <ol>{today.map((item, index) => <li key={item.id}><b>{medal(index)}</b><span>{item.name}</span><em>+{item.points}</em></li>)}</ol> : <p className="wx-info-empty">今天还没人拿到分</p>}
-        <p className="wx-info-sub">总积分</p>
-        <ol>{totals.map((item, index) => <li key={item.id}><b>{medal(index)}</b><span>{item.name}</span><em>{item.points}</em></li>)}</ol>
       </section>}
       <section className="wx-info-group">
         <button onClick={onSearch}><span>查找聊天内容</span><b>›</b></button>
