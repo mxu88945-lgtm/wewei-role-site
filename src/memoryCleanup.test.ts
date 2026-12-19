@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeLongMemories, dedupeLongMemoryMap, dedupePersonaMemories, mergeLongMemoryLists, mergePersonaMemoryLists, orphanMemoryKeys } from './memoryCleanup'
+import { dedupeLongMemories, dedupeLongMemoryMap, dedupePersonaMemories, findSimilarLongMemories, mergeLongMemoryLists, mergePersonaMemoryLists, orphanMemoryKeys } from './memoryCleanup'
 import { checkMemoryHealth, buildMemoryHealthInput } from './memoryHealth'
 import { reattachPersona, type PersonaWindowState } from './personaWindow'
 import { remapCharacterIdInConversation } from './characterRemap'
@@ -104,10 +104,68 @@ describe('v408 记忆去重', () => {
     checkMemoryHealth(input, { duplicates: false })
     expect(performance.now() - quick).toBeLessThan(300)
   })
-  it('v409：长条目只认全文一样（去空白标点），不做近似比较', () => {
+  it('v409：长条目全文一样（去空白标点）直接算重复', () => {
     const body = '雨'.repeat(10) + fact.repeat(20)
     expect(dedupeLongMemories([long('a', body, 1), long('b', `${body}！`, 2)]).removed).toBe(1)
-    expect(dedupeLongMemories([long('a', body, 1), long('b', `${body}他又回头看了她一眼`, 2)]).removed).toBe(0)
+    // v411：多一句的那条整条包含了前一条 → 算重复，留更长的。
+    const grown = dedupeLongMemories([long('a', body, 1), long('b', `${body}他又回头看了她一眼`, 2)])
+    expect(grown.removed).toBe(1)
+    expect(grown.entries[0].content).toBe(`${body}他又回头看了她一眼`)
+  })
+  describe('v411 长条目近似重复', () => {
+    const pool = '的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立代想已通并提直题党程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处府研队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段'
+    let seed = 11
+    const rnd = (n: number) => { let out = ''; for (let i = 0; i < n; i++) { seed = (seed * 48271) % 2147483647; out += pool[seed % pool.length] } return out }
+    it('短的几乎整条在长的里面（重新导入多了几句）：合并，留更长的内容', () => {
+      const base = rnd(3600)
+      const longer = base.slice(0, 1800) + '。他又回头看了她一眼。' + base.slice(1800) + rnd(300)
+      const plan = dedupeLongMemories([long('a', base, 1), long('b', longer, 2)])
+      expect(plan.removed).toBe(1)
+      expect(plan.entries[0].id).toBe('a')
+      expect(plan.entries[0].content).toBe(longer)
+      // 反过来（新的那条更短）也留更长的。
+      const back = dedupeLongMemories([long('a', longer, 1), long('b', base, 2)])
+      expect(back.removed).toBe(1)
+      expect(back.entries[0].content).toBe(longer)
+    })
+    it('改了几个字的长总结也认得出来', () => {
+      const base = rnd(4200)
+      const edited = base.split('').map((ch, i) => (i % 700 === 350 ? '雨' : ch)).join('')
+      expect(dedupeLongMemories([long('a', base, 1), long('b', edited, 2)]).removed).toBe(1)
+    })
+    it('只是很像、各有内容的不合并，只列出来', () => {
+      const shared = rnd(3000)
+      const a = shared + rnd(600), b = shared + rnd(600)
+      expect(dedupeLongMemories([long('a', a, 1), long('b', b, 2)]).removed).toBe(0)
+      const pairs = findSimilarLongMemories([long('a', a, 1), long('b', b, 2)])
+      expect(pairs).toHaveLength(1)
+      const health = checkMemoryHealth(buildMemoryHealthInput({ conversations: [{ id: 'c1' }], memoryEntries: { c1: [long('a', a, 1), long('b', b, 2)] }, personas: [], channelStalePending: 0 }))
+      expect(health.counts.duplicates).toBe(0)
+      expect(health.counts.similar).toBe(1)
+      expect(health.issues.some((issue) => issue.kind === 'similar')).toBe(true)
+    })
+    it('不相干的长记忆既不合并也不报相似；受保护的不动', () => {
+      const a = rnd(3500), b = rnd(3500)
+      expect(dedupeLongMemories([long('a', a, 1), long('b', b, 2)]).removed).toBe(0)
+      expect(findSimilarLongMemories([long('a', a, 1), long('b', b, 2)])).toHaveLength(0)
+      const c = rnd(3500)
+      expect(dedupeLongMemories([long('a', c, 1, { pinned: true }), long('b', c + rnd(100), 2, { consolidated: true })]).removed).toBe(0)
+    })
+    it('她那种规模：一段对话 662 条长记忆（含 100 对近似）也在 1 秒内查完', () => {
+      const entries = Array.from({ length: 562 }, (_, i) => long(`m${i}`, i % 5 === 0 ? rnd(400) : rnd(3000 + (i % 7) * 300), i))
+      for (let i = 0; i < 100; i++) { const src = entries[i * 5 + 1].content; entries.push(long(`d${i}`, src.slice(0, 1500) + '。' + src.slice(1500) + rnd(80), 1000 + i)) }
+      const started = performance.now()
+      const health = checkMemoryHealth(buildMemoryHealthInput({ conversations: [{ id: 'c1' }], memoryEntries: { c1: entries }, personas: [], channelStalePending: 0 }))
+      const elapsed = performance.now() - started
+      if ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.MEASURE) console.log('662 long memories health ms', Math.round(elapsed), health.counts)
+      expect(health.counts.duplicates).toBeGreaterThanOrEqual(95)
+      expect(elapsed).toBeLessThan(1000)
+    })
+    it('导入合并仍只认全文一样，不因“很像”丢掉导入的长条目', () => {
+      const base = rnd(3600)
+      const merged = mergeLongMemoryLists([long('a', base, 1)], [long('b', base + rnd(200), 2)])
+      expect(merged).toHaveLength(2)
+    })
   })
 })
 

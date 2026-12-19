@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptSensorBundle, DEFAULT_SENSE_SETTINGS, labelForEvent, mergeSensorEvents, permissionMessage, sensorEventPrompt } from './senseInteraction'
+import { acceptSensorBundle, DEFAULT_SENSE_SETTINGS, labelForEvent, mergeSensorEvents, permissionMessage, sensorEventPrompt, stripSenseNotice } from './senseInteraction'
 
 describe('sense interaction', () => {
   it('defaults all sensing switches off', () => expect(DEFAULT_SENSE_SETTINGS).toEqual({ enabled: false, blow: false, shake: false, rotation: false, longPress: false }))
@@ -18,4 +18,17 @@ describe('sense interaction', () => {
     expect(acceptSensorBundle(bundle, state, 25000)).toBe(false)
   })
   it('turns permission rejection into plain language', () => expect(permissionMessage(new Error('permission denied'))).toContain('请在 iPhone 设置里允许'))
+  it('v411: only blames HTTPS on an insecure page; otherwise names the sense and the error', () => {
+    const busy = Object.assign(new Error('The I/O read operation failed.'), { name: 'NotReadableError' })
+    const onHttps = permissionMessage(busy, 'blow', true)
+    expect(onHttps).not.toContain('HTTPS')
+    expect(onHttps).toContain('吹气')
+    expect(onHttps).toContain('NotReadableError')
+    expect(permissionMessage(new Error('Microphone sensing requires HTTPS and getUserMedia.'), 'blow', false)).toContain('HTTPS')
+    expect(permissionMessage(Object.assign(new Error('x'), { name: 'NotAllowedError' }), 'shake', true)).toContain('请在 iPhone 设置里允许')
+  })
+  it('v411: the notice is never stored', () => {
+    expect(stripSenseNotice({ ...DEFAULT_SENSE_SETTINGS, rotation: true, permissionMessage: '旧提示' } as typeof DEFAULT_SENSE_SETTINGS)).toEqual({ ...DEFAULT_SENSE_SETTINGS, rotation: true })
+    expect(stripSenseNotice(DEFAULT_SENSE_SETTINGS)).toBe(DEFAULT_SENSE_SETTINGS)
+  })
 })

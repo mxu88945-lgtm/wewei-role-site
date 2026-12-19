@@ -19,7 +19,22 @@ export const mergeSensorEvents = (events: SenseEvent[], now = Date.now()): Senso
   return valid.length ? { events: valid.slice(-8), at: now } : null
 }
 export const sensorEventPrompt = (bundle: SensorEventBundle) => `<sensor_event>${JSON.stringify({ events: bundle.events, at: bundle.at })}</sensor_event>\n${SENSOR_PROMPT}`
-export const permissionMessage = (error: unknown) => /denied|permission/i.test(error instanceof Error ? error.message : String(error)) ? '权限没有打开：请在 iPhone 设置里允许动作或麦克风，再点一次开关。' : '这项感知在当前浏览器不可用，请换 HTTPS 的 iPhone 页面试试。'
+const SENSE_LABELS: Record<SenseKind, string> = { blow: '吹气（麦克风）', shake: '摇晃（动作）', rotation: '转动（动作）', longPress: '长按' }
+/**
+ * v411：说清是哪一项、为什么没打开。v410 之前除「拒绝权限」外一律说「请换 HTTPS 的 iPhone 页面」，
+ * 她在 HTTPS 的主屏 App 里也看到这句——其实多半是麦克风被占用 / 没在点按里请求等别的原因。
+ * 只有真的不是安全页面时才提 HTTPS；其余带上错误名，方便下次对照。
+ */
+export const permissionMessage = (error: unknown, kind?: SenseKind, secure: boolean = typeof window === 'undefined' ? true : window.isSecureContext !== false) => {
+  const raw = error instanceof Error ? error.message : String(error)
+  const name = error instanceof Error && error.name && error.name !== 'Error' ? error.name : ''
+  const what = kind ? SENSE_LABELS[kind] : '这项感知'
+  if (/denied|permission|NotAllowed/i.test(raw + ' ' + name)) return `${what}的权限没有打开：请在 iPhone 设置里允许动作或麦克风，再点一次开关。`
+  if (!secure) return `${what}在当前页面不可用：需要 HTTPS 的页面（主屏上的惟境 App 就是）。`
+  return `${what}这次没打开${name ? `（${name}）` : ''}。再点一次开关试试；麦克风正被别的 App 或播放器占用时也会这样。`
+}
+/** v411：提示只在这次打开 App 里有用，不写进存储；旧存档里留下的也读掉。 */
+export const stripSenseNotice = <T extends object>(value: T): T => { if (!value || !('permissionMessage' in value)) return value; const { permissionMessage: _drop, ...rest } = value as T & { permissionMessage?: string }; void _drop; return rest as T }
 export const isMainChatScope = (page: string, conversation?: { phone?: unknown } | null) => page === 'chat' && !conversation?.phone
 
 export function acceptSensorBundle(bundle: SensorEventBundle | null, state: { lastReactionAt: number; replyBusy: boolean }, now = Date.now()) {
@@ -28,7 +43,7 @@ export function acceptSensorBundle(bundle: SensorEventBundle | null, state: { la
   return true
 }
 
-export type SenseRuntimeOptions = { onBundle: (bundle: SensorEventBundle) => void; onPermissionError?: (kind: SenseKind, message: string) => void; getTouchElement?: () => Element | undefined }
+export type SenseRuntimeOptions = { onBundle: (bundle: SensorEventBundle) => void; onPermissionError?: (kind: SenseKind, message: string) => void; onEnabled?: (kind: SenseKind) => void; getTouchElement?: () => Element | undefined }
 export class SenseInteractionRuntime {
   private bridge: any = null
   private enabled = new Set<SenseKind>()
@@ -36,7 +51,7 @@ export class SenseInteractionRuntime {
   private timer: number | undefined
   private paused = false
   constructor(private readonly options: SenseRuntimeOptions) {}
-  async set(kind: SenseKind, on: boolean) {
+  async set(kind: SenseKind, on: boolean, options: { quiet?: boolean } = {}) {
     if (!on) { this.disable(kind); return }
     if (this.enabled.has(kind)) return
     if (!this.bridge) {
@@ -51,14 +66,26 @@ export class SenseInteractionRuntime {
       else if (kind === 'rotation') await this.bridge.enableRotation()
       else this.bridge.enableTouch(this.options.getTouchElement?.() || document.documentElement)
       this.enabled.add(kind)
+      this.options.onEnabled?.(kind)
     } catch (error) {
-      this.options.onPermissionError?.(kind, permissionMessage(error))
+      if (!options.quiet) this.options.onPermissionError?.(kind, permissionMessage(error, kind))
       throw error
     }
   }
   disable(kind: SenseKind) { this.enabled.delete(kind); this.bridge?.disable(kind) }
   pause() { this.paused = true; this.bridge?.disableAll() }
-  async resume() { if (!this.paused) return; this.paused = false; for (const kind of [...this.enabled]) { this.enabled.delete(kind); await this.set(kind, true).catch(() => { this.enabled.add(kind) }) } }
+  async resume() { if (!this.paused) return; this.paused = false; for (const kind of [...this.enabled]) { this.enabled.delete(kind); await this.restore(kind) } }
+  /**
+   * v411：开 App / 回到前台时没有点按，iOS 常拒绝麦克风、动作权限。这时不关开关、不弹提示，
+   * 等她下一次点屏幕再静默试一次；那次也失败才说明原因。
+   */
+  async restore(kind: SenseKind) {
+    try { await this.set(kind, true, { quiet: true }) } catch {
+      if (typeof window === 'undefined') return
+      const retry = () => { window.removeEventListener('pointerup', retry, true); if (!this.paused) void this.set(kind, true).catch(() => undefined) }
+      window.addEventListener('pointerup', retry, true)
+    }
+  }
   dispose() { this.bridge?.disableAll(); this.enabled.clear(); if (this.timer) window.clearTimeout(this.timer) }
   private receive(event: SenseEvent) {
     if (this.paused || !kindForEvent(event.event)) return

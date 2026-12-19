@@ -98,8 +98,9 @@ html[data-standalone] .persona-drawer-layer { bottom: auto; }
 .persona-thread-action { flex: 0 0 auto; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 10px; color: #7d7581; background: rgba(255,255,255,.6); font-size: 11px; font-weight: 700; }
 .persona-thread-action.danger { color: #b0566c; }
 .persona-thread-row.editing input { flex: 1; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid rgba(93,69,108,.12); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; }
-.persona-model-picker { margin: 4px 12px 12px; }
-.persona-model-picker label { grid-template-columns: 64px minmax(0, 1fr); }
+/* v411：.member-api-binding（群成员用，左缩 60px）后加载会盖掉这里，提高优先级。 */
+.member-api-binding.persona-model-picker { margin: 4px 14px 14px; }
+.member-api-binding.persona-model-picker label { grid-template-columns: 64px minmax(0, 1fr); }
 .persona-model-picker select, .persona-model-picker input { font-size: 16px; }
 
 /* v138: quiet, grouped settings; colors follow the current theme. */
@@ -609,6 +610,9 @@ html[data-kb] .persona-sprite-tab { display: none; }
 .persona-home-album > i { position: absolute; }
 
 /* v267 隐私室相册 */
+/* v411：日记卡原来只有 2px 内边距，标题贴边。 */
+.persona-room-list.persona-diary { padding: 12px; }
+.persona-diary > .persona-album-head { margin-bottom: 2px; }
 .persona-album { margin: 4px 0 14px; padding: 12px; border: 1px solid rgba(0,0,0,.06); border-radius: 18px; background: rgba(255,255,255,.6); }
 .persona-album-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
 .persona-album-head small { flex: 1 1 100%; order: 3; font-size: 11px; opacity: .6; }

@@ -34,7 +34,7 @@ export default function BackupCard({ liveData = {}, disabled = false }: { liveDa
     } catch (error) { setMessage(error instanceof Error ? error.message : '恢复失败') }
     finally { setBusy(false); if (inputRef.current) inputRef.current.value = '' }
   }
-  return <section className="backup-card">
+  return <section className="backup-card settings-group">
     <input ref={inputRef} type="file" accept="application/json,.json" disabled={busy || disabled} onChange={(event) => void restoreBackup(event.target.files?.[0])} />
     <div><strong>完整备份与恢复</strong><small>包含角色、会话、记忆、书签、剧情收藏和设置</small></div>
     <label className="backup-include-keys"><input type="checkbox" checked={includeKeys} disabled={busy || disabled} onChange={(event) => setIncludeKeys(event.target.checked)} /> 备份里包含 API Key（仅自己留存时勾选）</label>

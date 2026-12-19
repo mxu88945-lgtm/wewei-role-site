@@ -50,14 +50,67 @@ export const NEAR_DUP_MAX_COMPARISONS = 20000
 const normalizedKey = (value: string) => value.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
 const NEGATION = /不|没|无|未|别|勿|讨厌|拒绝|禁止/
 const NUMBERS = /\d+|[零一二三四五六七八九十百千万两]+/g
-type Sig = { raw: number; norm: string; bucket: string; short: boolean; neg: boolean; nums: string; pairs?: Set<string> }
-type Matcher = { sig: (content: string) => Sig; same: (left: Sig, right: Sig) => boolean }
+type Sig = { raw: number; norm: string; bucket: string; short: boolean; neg: boolean; nums: string; pairs?: Set<string>; sketch?: Uint32Array }
+type Matcher = { sig: (content: string) => Sig; same: (left: Sig, right: Sig) => boolean; longNear: boolean; keys: (sig: Sig) => string[] }
+
+/**
+ * v411：长条目（> NEAR_DUP_MAX_CHARS 字）也做便宜的“几乎一样”检查——v409 起它们只认全文一样，
+ * 3000–5000 字的「新增 N 条」批量总结改了几个字就查不出来。做法：
+ * - 每条只算一次「抽样指纹」：去空白标点后每 LONG_SHINGLE 个字一段的滚动哈希，只留 1/LONG_SAMPLE 的（排好序、去重）；
+ * - 候选只来自指纹里最小的 LONG_KEYS 个哈希相同的条目（MinHash 式分桶），不两两比；
+ * - 每次调用最多 LONG_MAX_COMPARISONS 次比较。
+ * 只有“短的那条几乎整条都在长的那条里”（抽样重合 ≥ LONG_CONTAIN）才算可合并的重复，合并时留更长的那条内容；
+ * 只是“很像”（≥ LONG_SIMILAR）的不合并，由 findSimilarLongMemories 列出来让她自己看。
+ */
+export const LONG_SHINGLE = 6
+export const LONG_SAMPLE = 6
+export const LONG_KEYS = 8
+export const LONG_CONTAIN = 0.95
+export const LONG_SIMILAR = 0.6
+export const LONG_MAX_COMPARISONS = 4000
+function longSketch(norm: string): Uint32Array {
+  const n = norm.length
+  if (n < LONG_SHINGLE) return new Uint32Array(0)
+  const out: number[] = []
+  // 多项式滚动哈希（mod 2^32），每个字只处理一次。
+  const B = 0x01000193
+  let pow = 1
+  for (let i = 1; i < LONG_SHINGLE; i++) pow = Math.imul(pow, B)
+  let h = 0
+  for (let i = 0; i < n; i++) {
+    if (i >= LONG_SHINGLE) h = (h - Math.imul(norm.charCodeAt(i - LONG_SHINGLE), pow)) | 0
+    h = (Math.imul(h, B) + norm.charCodeAt(i)) | 0
+    if (i >= LONG_SHINGLE - 1) {
+      let x = h ^ (h >>> 15); x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12
+      const u = x >>> 0
+      if (u % LONG_SAMPLE === 0) out.push(u)
+    }
+  }
+  const arr = Uint32Array.from(out).sort()
+  let w = 0
+  for (let i = 0; i < arr.length; i++) if (i === 0 || arr[i] !== arr[i - 1]) arr[w++] = arr[i]
+  return arr.subarray(0, w)
+}
+function sketchOverlap(a: Uint32Array, b: Uint32Array) {
+  let i = 0, j = 0, shared = 0
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { shared++; i++; j++ } else if (a[i] < b[j]) i++; else j++ }
+  return { shared, jaccard: shared / Math.max(1, a.length + b.length - shared), contain: shared / Math.max(1, Math.min(a.length, b.length)) }
+}
+const sketchOf = (item: Sig) => { if (!item.sketch) item.sketch = longSketch(item.norm); return item.sketch }
+/** 两条长记忆的抽样重合度（0–1）；任一条太短返回 null。 */
+export function longMemoryOverlap(left: string, right: string) {
+  const a = longSketch(normalizedKey(left)), b = longSketch(normalizedKey(right))
+  if (a.length < 8 || b.length < 8) return null
+  return sketchOverlap(a, b)
+}
 // 跨调用共享：记忆健康卡和「清理重复」对同一批内容不用重算。有上限，满了整个清空。
 const SIG_CACHE_MAX = 4000
 const sigCache = new Map<string, Sig>()
-function createMatcher(): Matcher {
+function createMatcher(options: { longNear?: boolean } = {}): Matcher {
   const cache = sigCache
+  const longNear = options.longNear === true
   let budget = NEAR_DUP_MAX_COMPARISONS
+  let longBudget = LONG_MAX_COMPARISONS
   const sig = (content: string): Sig => {
     let found = cache.get(content)
     if (found) return found
@@ -72,8 +125,24 @@ function createMatcher(): Matcher {
     if (!item.pairs) { const pairs = new Set<string>(); for (let i = 0; i < item.norm.length - 1; i++) pairs.add(item.norm.slice(i, i + 2)); item.pairs = pairs }
     return item.pairs
   }
+  const keys = (item: Sig) => {
+    if (!longNear || item.short || !item.norm) return []
+    const sk = sketchOf(item)
+    if (sk.length < 8) return []
+    return Array.from(sk.subarray(0, LONG_KEYS), (value) => 'k' + value)
+  }
+  const sameLong = (left: Sig, right: Sig) => {
+    if (!longNear || longBudget <= 0) return false
+    // 短的那条至少是长的一半，才谈得上“整条都在里面”。
+    if (Math.min(left.raw, right.raw) / Math.max(left.raw, right.raw) < 0.5) return false
+    const a = sketchOf(left), b = sketchOf(right)
+    if (a.length < 8 || b.length < 8) return false
+    longBudget -= 1
+    return sketchOverlap(a, b).contain >= LONG_CONTAIN
+  }
   const same = (left: Sig, right: Sig) => {
     if (left.bucket === right.bucket) return true
+    if (!left.short && !right.short) return sameLong(left, right)
     if (!left.short || !right.short || !left.norm || !right.norm || budget <= 0) return false
     // 长度差太多不可能“几乎一样”，先跳过。
     if (Math.min(left.raw, right.raw) / Math.max(left.raw, right.raw) < 0.6) return false
@@ -89,12 +158,13 @@ function createMatcher(): Matcher {
     for (const pair of small) if (big.has(pair)) shared += 1
     return shared / (pa.size + pb.size - shared) >= .72
   }
-  return { sig, same }
+  return { sig, same, longNear, keys }
 }
 
 /** 一组已留下的记忆的索引：按全文分桶 + 短条目列表，供“和已留下的哪一条几乎一样”快速查找。 */
 class KeptIndex {
   private buckets = new Map<string, number[]>()
+  private longKeys = new Map<string, number[]>()
   private shorts: number[] = []
   private sigs: (Sig | null)[] = []
   constructor(private matcher: Matcher) {}
@@ -104,6 +174,7 @@ class KeptIndex {
       const list = this.buckets.get(old.bucket)
       if (list) { const i = list.indexOf(at); if (i >= 0) list.splice(i, 1) }
       if (old.short) { const i = this.shorts.indexOf(at); if (i >= 0) this.shorts.splice(i, 1) }
+      for (const key of this.matcher.keys(old)) { const keyed = this.longKeys.get(key); if (keyed) { const i = keyed.indexOf(at); if (i >= 0) keyed.splice(i, 1) } }
     }
     if (!content) { this.sigs[at] = null; return }
     const sig = this.matcher.sig(content)
@@ -112,13 +183,24 @@ class KeptIndex {
     list.push(at); list.sort((a, b) => a - b)
     this.buckets.set(sig.bucket, list)
     if (sig.short) { this.shorts.push(at); this.shorts.sort((a, b) => a - b) }
+    for (const key of this.matcher.keys(sig)) { const keyed = this.longKeys.get(key) || []; keyed.push(at); this.longKeys.set(key, keyed) }
   }
   /** 第一条（按留下的顺序）和 content 几乎一样、且 accept 通过的位置；没有返回 -1。 */
   find(content: string, accept: (at: number) => boolean) {
     const sig = this.matcher.sig(content)
     let best = -1
     for (const at of this.buckets.get(sig.bucket) || []) if (accept(at)) { best = at; break }
-    if (!sig.short) return best
+    if (!sig.short) {
+      const keys = this.matcher.keys(sig)
+      if (!keys.length) return best
+      const candidates = [...new Set(keys.flatMap((key) => this.longKeys.get(key) || []))].sort((a, b) => a - b)
+      for (const at of candidates) {
+        if (best >= 0 && at >= best) break
+        const other = this.sigs[at]
+        if (other && !other.short && other.bucket !== sig.bucket && accept(at) && this.matcher.same(other, sig)) return at
+      }
+      return best
+    }
     for (const at of this.shorts) {
       if (best >= 0 && at >= best) break
       const other = this.sigs[at]
@@ -138,7 +220,10 @@ function richerContent<T extends { content: string }>(older: T, newer: T) {
   // 一条包含另一条（标点不算）时留更完整的；否则取较新的。
   const bare = (value: string) => exactKey(value).replace(/[\p{P}\p{S}]/gu, '')
   const a = bare(text(older)), b = bare(text(newer))
-  return a.length > b.length && a.includes(b) ? older.content : newer.content
+  if (a.length > b.length && a.includes(b)) return older.content
+  // v411：长条目按“短的几乎整条在长的里面”合并，留更长的那条，不丢多出来的细节。
+  if (a.length > NEAR_DUP_MAX_CHARS && b.length > NEAR_DUP_MAX_CHARS && a.length > b.length) return older.content
+  return newer.content
 }
 const mergeLong = <T extends LongMemoryLike>(older: T, newer: T): T => ({
   ...newer,
@@ -169,7 +254,8 @@ type Slot<T> = { entry: T; index: number }
 function dedupeSlots<T extends { content: string; createdAt?: number }>(slots: Slot<T>[], isProtected: (entry: T) => boolean, merge: (older: T, newer: T) => T): Slot<T>[] {
   const order = slots.slice().sort((a, b) => (a.entry.createdAt ?? 0) - (b.entry.createdAt ?? 0) || a.index - b.index)
   const kept: Slot<T>[] = []
-  const index = new KeptIndex(createMatcher())
+  // v411：「清理重复」和记忆健康也查长条目；导入合并（下面 merge*Lists）仍只认全文一样。
+  const index = new KeptIndex(createMatcher({ longNear: true }))
   for (const item of order) {
     const content = text(item.entry)
     if (!content) { kept.push(item); index.set(kept.length - 1, ''); continue }
@@ -249,4 +335,33 @@ export function dedupeLongMemoryMap<T extends LongMemoryLike>(map: Record<string
 /** 对话不在了、也不是某张角色卡（旧版按角色存的）的记忆分组。空分组不算。 */
 export function orphanMemoryKeys(map: Record<string, unknown[]>, conversationIds: Set<string>, characterIds: Set<string>) {
   return Object.entries(map).filter(([key, list]) => Array.isArray(list) && list.length > 0 && !conversationIds.has(key) && !characterIds.has(key)).map(([key]) => key)
+}
+
+/**
+ * v411：同一组里“很像但各有内容”的长记忆（抽样重合 ≥ LONG_SIMILAR，又不到可合并的程度）。
+ * 只用来在记忆健康里列出来让她自己看，从不自动合并或删除。有比较上限。
+ */
+export function findSimilarLongMemories<T extends { id?: string; title?: string; content: string; historyRevision?: number }>(list: T[], limit = 20): { a: T; b: T; overlap: number }[] {
+  const items = list.map((entry) => ({ entry, norm: normalizedKey(entry.content || '') })).filter((item) => item.norm.length > NEAR_DUP_MAX_CHARS)
+  if (items.length < 2) return []
+  const sketches = items.map((item) => { const cached = sigCache.get(item.entry.content); if (cached && cached.sketch) return cached.sketch; const sk = longSketch(item.norm); if (cached) cached.sketch = sk; return sk })
+  const byKey = new Map<number, number[]>()
+  sketches.forEach((sk, i) => { for (const value of sk.subarray(0, LONG_KEYS)) { const list = byKey.get(value) || []; list.push(i); byKey.set(value, list) } })
+  const seen = new Set<string>()
+  const out: { a: T; b: T; overlap: number }[] = []
+  let budget = LONG_MAX_COMPARISONS
+  for (const group of byKey.values()) {
+    if (group.length < 2) continue
+    for (let x = 0; x < group.length && budget > 0; x++) for (let y = x + 1; y < group.length && budget > 0; y++) {
+      const i = group[x], j = group[y], key = i < j ? `${i}:${j}` : `${j}:${i}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      if ((items[i].entry.historyRevision || 0) !== (items[j].entry.historyRevision || 0)) continue
+      if (sketches[i].length < 8 || sketches[j].length < 8) continue
+      budget -= 1
+      const o = sketchOverlap(sketches[i], sketches[j])
+      if (o.jaccard >= LONG_SIMILAR && o.contain < LONG_CONTAIN) out.push({ a: items[Math.min(i, j)].entry, b: items[Math.max(i, j)].entry, overlap: o.jaccard })
+    }
+  }
+  return out.sort((l, r) => r.overlap - l.overlap).slice(0, limit)
 }

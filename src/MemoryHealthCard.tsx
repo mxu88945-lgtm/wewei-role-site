@@ -27,7 +27,13 @@ export function MemoryHealthCard({ input, cleanup }: { input: MemoryHealthInput;
   useEffect(() => {
     if (full?.signature === signature) return
     const timer = window.setTimeout(() => {
-      try { setFull({ signature, health: checkMemoryHealth(inputRef.current) }) } catch (error) { console.error('记忆健康检查失败', error) }
+      try {
+        const started = performance.now()
+        const health = checkMemoryHealth(inputRef.current)
+        // v411：最近一次完整检查花了多少毫秒（只给测速脚本看，不显示）。
+        ;(window as Window & { __wjHealthMs?: number }).__wjHealthMs = Math.round(performance.now() - started)
+        setFull({ signature, health })
+      } catch (error) { console.error('记忆健康检查失败', error) }
     }, 350)
     return () => window.clearTimeout(timer)
   }, [signature, full?.signature])
@@ -76,7 +82,7 @@ export function MemoryHealthCard({ input, cleanup }: { input: MemoryHealthInput;
         </div>
       )}
       {cleanup && health.counts.duplicates > 0 && (
-        <small>清理只合并同一对话同一分支里几乎一样的：留最早的日期、最新的内容；核心、阶段整理、锁定和你手改过的不动。清理前会存一份快照。</small>
+        <small>清理只合并同一对话同一分支里几乎一样的（长记忆要整条几乎都在另一条里）：留最早的日期、更完整的内容；核心、阶段整理、锁定和你手改过的不动。清理前会存一份快照。</small>
       )}
       {health.issues.length === 0 ? (
         <small>干净，没发现孤儿、重复、空白或超长。</small>

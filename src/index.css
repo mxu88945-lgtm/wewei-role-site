@@ -1275,7 +1275,16 @@ button { cursor: pointer; }
 :is(.plot-image-generation-settings, .tool-service-settings, .relay-settings, .role-wake-settings) > label:not(.toggle-row) :is(input, select) { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: 11px 12px; border: 1px solid rgba(76,61,83,.1); border-radius: 12px; background: #f8f7f9; color: inherit; font-size: 16px; font-weight: 400; }
 :is(.plot-image-generation-settings, .tool-service-settings, .relay-settings, .role-wake-settings) > small { display: block; color: #98919c; font-size: 12px; line-height: 1.5; }
 :is(.relay-settings, .role-wake-settings) > label.toggle-row { padding: 2px 0; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
-.sense-interaction-settings > .settings-group.toggle-row { padding: 2px 0; border-radius: 0; background: transparent; }
+/* v411：总开关行不再套 .settings-group（主题会给它加边框、把开关底色清成透明）。 */
+.sense-interaction-settings > .sense-master-row { padding: 2px 0; gap: 14px; border-radius: 0; background: transparent; }
+.sense-interaction-settings > .sense-master-row > div { min-width: 0; }
+.sense-interaction-settings > .sense-master-row > .switch { flex: 0 0 auto; }
+/* v411：应用更新 / 数据保险库 / 完整备份 跟其他设置卡同一种卡片（主题的 .settings-group 样式）。 */
+.compact-settings .backup-card.settings-group { padding: 16px; border-radius: 20px; gap: 12px; }
+.storage-health-card.settings-group > div { min-width: 0; flex: 1 1 auto; }
+/* v411：「计算」按钮在窄屏被挤成竖排一个字一行。 */
+.storage-health-card > .storage-health-action { flex: 0 0 auto; }
+.storage-health-card > .storage-health-action > button { white-space: nowrap; }
 .sense-interaction-settings .sense-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 .sense-interaction-settings .sense-options label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 

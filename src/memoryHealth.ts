@@ -3,7 +3,7 @@
  * 跑一次就把孤儿、重复、来源已删、超长、跨处待确认一次性列出来，
  * 由记忆健康卡展示；修不修、删不删，决定权在她手里。
  */
-import { dedupeLongMemories, dedupePersonaMemories } from './memoryCleanup'
+import { dedupeLongMemories, dedupePersonaMemories, findSimilarLongMemories } from './memoryCleanup'
 
 export type MemoryHealthIssueKind =
   | 'orphan'
@@ -12,6 +12,8 @@ export type MemoryHealthIssueKind =
   | 'oversize'
   | 'empty'
   | 'channel-stale'
+  /** v411：很像但各有内容的长记忆，只列出来，不进「清理重复」。 */
+  | 'similar'
 export type MemoryHealthIssue = {
   kind: MemoryHealthIssueKind
   severity: 'warn' | 'info'
@@ -87,10 +89,16 @@ export function memoryHealthSignature(input: MemoryHealthInput) {
  */
 export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicates?: boolean } = {}): {
   issues: MemoryHealthIssue[]
-  counts: { long: number; persona: number; issues: number; duplicates: number; orphans: number }
+  counts: { long: number; persona: number; issues: number; duplicates: number; orphans: number; similar: number }
 } {
   let duplicates = 0
   let orphans = 0
+  let similar = 0
+  const similarIssues: MemoryHealthIssue[] = []
+  const pushSimilar = (pairs: { a: { title?: string }; b: { title?: string }; overlap: number }[], ref: string, owner: string) => {
+    similar += pairs.length
+    for (const pair of pairs) if (similarIssues.length < 12) similarIssues.push({ kind: 'similar', severity: 'info', label: '相似长记忆', detail: `${owner}「${pair.a.title || '未命名'}」和「${pair.b.title || '未命名'}」约 ${Math.round(pair.overlap * 100)}% 的内容一样，但各有对方没有的部分，不会自动合并；需要的话自己打开看看删哪段。`, ref })
+  }
   const issues: MemoryHealthIssue[] = []
   const byConversation = new Map<string, MemoryHealthInput['longMemories']>()
   for (const entry of input.longMemories) {
@@ -130,6 +138,8 @@ export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicate
     // v408：和「清理重复」用同一套规则，只报能合并掉的（同一分支里、不受保护的）。
     if (options.duplicates === false) continue
     const plan = dedupeLongMemories(entries.map((entry) => ({ ...entry, content: entry.content || '' })))
+    // v411：清理重复之后还剩下的长条目里，很像的列出来（只看不动）。
+    pushSimilar(findSimilarLongMemories(plan.entries.filter((entry) => !entry.pinned)), conversationId, '')
     if (plan.removed) {
       duplicates += plan.removed
       const kept = new Set(plan.entries.map((entry) => entry.id))
@@ -145,6 +155,7 @@ export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicate
   }
   for (const persona of options.duplicates === false ? [] : input.personaMemories) {
     const plan = dedupePersonaMemories(persona.entries.map((entry) => ({ ...entry, createdAt: entry.createdAt || 0 })))
+    pushSimilar(findSimilarLongMemories(plan.entries), persona.personaId, `${persona.personaName || '人格'}的`)
     if (!plan.removed) continue
     duplicates += plan.removed
     issues.push({
@@ -182,13 +193,16 @@ export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicate
       detail: `三处打通后攒了 ${input.channelStalePending} 条“改了一处、别处还没跟上”的待确认，去人格窗口的记忆里看一眼。`,
     })
   }
+  issues.push(...similarIssues)
+  if (similar > similarIssues.length) issues.push({ kind: 'similar', severity: 'info', label: '相似长记忆', detail: `还有 ${similar - similarIssues.length} 对相似的长记忆没列出来。` })
   const order: Record<MemoryHealthIssueKind, number> = {
     orphan: 0,
     'stale-source': 1,
     'channel-stale': 2,
     empty: 3,
     duplicate: 4,
-    oversize: 5,
+    similar: 5,
+    oversize: 6,
   }
   issues.sort((a, b) => order[a.kind] - order[b.kind])
   return {
@@ -202,6 +216,7 @@ export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicate
       issues: issues.length,
       duplicates,
       orphans,
+      similar,
     },
   }
 }

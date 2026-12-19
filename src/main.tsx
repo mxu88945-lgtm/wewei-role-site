@@ -35,7 +35,7 @@ import './story-composer.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-19-settings-light-breadcrumb-v410'
+const SERVICE_WORKER_RELEASE = '2026-12-19-settings-cards-longdup-v411'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
