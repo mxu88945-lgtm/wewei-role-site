@@ -137,40 +137,13 @@ describe('phone output and turn taking', () => {
     expect(cleanPhoneOutput(`${leaked}\n\n最终回复：\n吃完就好。\n今晚不准再熬。`)).toBe('吃完就好。\n今晚不准再熬。')
     expect(cleanPhoneOutput('我看你就是欠管。\n少跟他们一起起哄。')).toBe('我看你就是欠管。\n少跟他们一起起哄。')
   })
-
-  it('picks natural repliers and chatters without the last speaker first', async () => {
-    const { pickPhoneChatters, pickPhoneRepliers } = await import('./phoneGroup')
-    const ids = ['xie', 'fu', 'shen', 'yu']
-    const repliers = pickPhoneRepliers(ids, 'xie', '咳咳', () => 0.3)
-    expect(repliers).toHaveLength(2)
-    expect(repliers).not.toContain('xie')
-    expect(pickPhoneRepliers(ids, undefined, '你们都在吗', () => 0.3)).toHaveLength(3)
-    const chatters = pickPhoneChatters(ids, 'fu', () => 0.9)
-    expect(chatters.length).toBe(3)
-    expect(chatters[0]).not.toBe('fu')
-    expect(new Set(chatters).size).toBe(chatters.length)
-  })
 })
 
-describe('phone reply modes', () => {
+describe('phone named participants', () => {
   const people = [{ id: 'xie', name: '谢聿衡' }, { id: 'fu', name: '傅承砚' }, { id: 'shen', name: '沈衍' }]
-  const ids = people.map((p) => p.id)
-  it('点名 answers @ and plain names, including given names', async () => {
-    const { findNamedParticipantIds, selectPhoneSpeakers } = await import('./phoneGroup')
-    const named = findNamedParticipantIds('聿衡你过来，沈衍也是', people)
-    expect(named).toEqual(['xie', 'shen'])
-    expect(selectPhoneSpeakers({ mode: 'named', participantIds: ids, mentionedIds: [], namedIds: named, text: '' }).slice(0, 2)).toEqual(['xie', 'shen'])
-    const all = selectPhoneSpeakers({ mode: 'all', participantIds: ids, mentionedIds: [], namedIds: ['shen'], text: '', random: () => 0 })
-    expect(all[0]).toBe('shen')
-    expect([...all].sort()).toEqual([...ids].sort())
-  })
-  it('只@ ignores plain names; 自由聊 adds one more voice to named people', async () => {
-    const { selectPhoneSpeakers } = await import('./phoneGroup')
-    expect(selectPhoneSpeakers({ mode: 'at', participantIds: ids, mentionedIds: ['fu'], namedIds: ['xie'], text: '' })).toEqual(['fu'])
-    const free = selectPhoneSpeakers({ mode: 'free', participantIds: ids, mentionedIds: [], namedIds: ['xie'], text: '', random: () => 0 })
-    expect(free[0]).toBe('xie')
-    expect(free).toHaveLength(2)
-    expect(selectPhoneSpeakers({ mode: 'free', participantIds: ids, mentionedIds: [], namedIds: [], text: '咳咳', random: () => 0 })).toHaveLength(2)
+  it('plain names count, including given names', async () => {
+    const { findNamedParticipantIds } = await import('./phoneGroup')
+    expect(findNamedParticipantIds('聿衡你过来，沈衍也是', people)).toEqual(['xie', 'shen'])
   })
 })
 
@@ -192,16 +165,6 @@ describe('phone display has no card status', () => {
     const html = renderToStaticMarkup(React.createElement(MessageContent, { text: '散心就免了。', role: 'assistant', character, userName: '周惟惟', noStatus: true }))
     expect(html).not.toContain('status')
     expect(html).toContain('散心就免了')
-  })
-})
-
-describe('情境发言 parsing', () => {
-  it('keeps the order the model named', async () => {
-    const { parseSmartPick, pickPhoneChatters } = await import('./phoneGroup')
-    const people = [{ id: 'xie', name: '谢聿衡' }, { id: 'fu', name: '傅承砚' }, { id: 'shen', name: '沈衍' }]
-    expect(parseSmartPick('沈衍、谢聿衡', people)).toEqual(['shen', 'xie'])
-    expect(parseSmartPick('没人', people)).toEqual([])
-    expect(pickPhoneChatters(['a', 'b', 'c', 'd'], 'a', () => 0, true)).toHaveLength(4)
   })
 })
 
@@ -305,14 +268,12 @@ describe('phone group toggles and story-update alerts', () => {
     expect(resetStorySeenForBindingChanges({ xie: 5, gu: 7, lin: 2 }, { xie: 'a', gu: 'b', lin: 'c' }, { xie: 'a', gu: 'z' })).toEqual({ xie: 5 })
   })
 
-  it('builds the notice line, prompt note and smart-pick hint', async () => {
-    const { storyUpdateNotice, buildStoryUpdateNote, buildSmartPickPrompt } = await import('./phoneGroup')
+  it('builds the notice line and prompt note', async () => {
+    const { storyUpdateNotice, buildStoryUpdateNote } = await import('./phoneGroup')
     expect(storyUpdateNotice('谢聿衡', 3)).toBe('📖 谢聿衡的剧情更新了 3 条')
     const note = buildStoryUpdateNote([{ name: '谢聿衡', count: 3 }])
     expect(note).toContain('【剧情刚更新】谢聿衡的长剧情刚更新了 3 条')
     expect(note).toContain('不必每个人都提')
-    expect(buildSmartPickPrompt(['谢聿衡'], [], '惟惟', '在吗', [], ['谢聿衡'])).toContain('剧情刚更新：谢聿衡')
-    expect(buildSmartPickPrompt(['谢聿衡'], [], '惟惟', '在吗')).not.toContain('剧情刚更新')
   })
 
   it('keeps notice messages out of the DM group peek', async () => {
@@ -320,17 +281,6 @@ describe('phone group toggles and story-update alerts', () => {
     const peek = buildDmGroupPeek([{ title: '群', participantIds: ['xie'], phone: {}, messages: [{ role: 'assistant', text: '📖 谢聿衡的剧情更新了 3 条', phoneNotice: true }, { role: 'user', text: '晚上好' }] }], 'xie', () => '惟惟')
     expect(peek).toContain('晚上好')
     expect(peek).not.toContain('📖')
-  })
-})
-
-import { parseMicAnswer } from './phoneGroup'
-describe('parseMicAnswer', () => {
-  it('reads 接 / 不接', () => {
-    expect(parseMicAnswer('不接')).toBeNull()
-    expect(parseMicAnswer('接：怼沈衍一句')).toEqual({ hint: '怼沈衍一句' })
-    expect(parseMicAnswer('接')).toEqual({ hint: '' })
-    expect(parseMicAnswer('<think>嗯</think>\n不接')).toBeNull()
-    expect(parseMicAnswer('我觉得')).toBeNull()
   })
 })
 

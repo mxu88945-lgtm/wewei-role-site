@@ -251,45 +251,12 @@ export function phoneStreamPreview(text: string) {
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
-  const opening = candidate.search(/<|```|【锁屏|\[锁屏|【转发论坛|\[转发论坛/)
+  const opening = candidate.search(/<|```|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
   if (opening >= 0) candidate = candidate.slice(0, opening)
   const boundary = Array.from(candidate.matchAll(/[。！？!?\n]/g)).pop()
   if (!boundary || boundary.index === undefined) return ''
   return cleanPhoneOutput(candidate.slice(0, boundary.index + 1))
 }
-
-const shuffle = <T,>(items: T[], random: () => number) => {
-  const copy = [...items]
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(random() * (index + 1))
-    ;[copy[index], copy[swap]] = [copy[swap], copy[index]]
-  }
-  return copy
-}
-
-/** 用户发言没 @ 人时：两个人自然接话，叫“你们/大家”时三个。 */
-export function pickPhoneRepliers(participantIds: string[], lastSpeakerId: string | undefined, text: string, random: () => number = Math.random) {
-  const count = /你们|大家|所有人|都/.test(text) ? 3 : 2
-  const fresh = participantIds.filter((id) => id !== lastSpeakerId)
-  return shuffle(fresh.length ? fresh : participantIds, random).slice(0, Math.min(count, participantIds.length))
-}
-
-/** 用户不说话时：两到三个人轮流聊，开头不是上一个说话的人。 */
-export function pickPhoneChatters(participantIds: string[], lastSpeakerId: string | undefined, random: () => number = Math.random, everyone = false) {
-  if (!participantIds.length) return []
-  const count = everyone ? participantIds.length : Math.min(participantIds.length, 2 + Math.floor(random() * 2))
-  const ordered = shuffle(participantIds.filter((id) => id !== lastSpeakerId), random)
-  if (lastSpeakerId && participantIds.includes(lastSpeakerId)) ordered.push(lastSpeakerId)
-  return ordered.slice(0, count)
-}
-
-export type PhoneReplyMode = 'free' | 'smart' | 'all' | 'at' | 'named'
-export const PHONE_REPLY_MODES: Array<{ id: PhoneReplyMode; label: string; hint: string }> = [
-  { id: 'free', label: '自然聊天', hint: '被提到的优先，否则随机两人接话' },
-  { id: 'smart', label: '旁观插话', hint: '聊谁谁回；话筒递给每个潜水的人，自己决定接不接' },
-  { id: 'all', label: '全员回复', hint: '所有人都会回你' },
-  { id: 'at', label: '指定发言', hint: '只有被 @ 的人回' },
-]
 
 /** Names said plainly count in 点名 mode: full name, or the given name of a three-character name (谢聿衡 → 聿衡). */
 export function findNamedParticipantIds(text: string, participants: Array<{ id: string; name: string }>) {
@@ -300,45 +267,6 @@ export function findNamedParticipantIds(text: string, participants: Array<{ id: 
     return Boolean(given) && text.includes(given)
   }).map(({ id }) => id)
 }
-
-export function selectPhoneSpeakers(input: { mode: PhoneReplyMode; participantIds: string[]; mentionedIds: string[]; namedIds: string[]; lastSpeakerId?: string; text: string; random?: () => number }) {
-  const { participantIds, mentionedIds, namedIds } = input
-  const mode = input.mode === 'named' ? 'free' : input.mode
-  const at = participantIds.filter((id) => mentionedIds.includes(id))
-  if (mode === 'at') return at
-  const named = participantIds.filter((id) => mentionedIds.includes(id) || namedIds.includes(id))
-  if (mode === 'all') return [...named, ...shuffle(participantIds.filter((id) => !named.includes(id)), input.random || Math.random)]
-  if (named.length) {
-    const extra = pickPhoneRepliers(participantIds.filter((id) => !named.includes(id)), input.lastSpeakerId, '', input.random).slice(0, 1)
-    return [...named, ...extra]
-  }
-  return pickPhoneRepliers(participantIds, input.lastSpeakerId, input.text, input.random)
-}
-
-/** 情境发言：让模型只读最近几条，判断谁该回。只回名字，花费很小。 */
-export function buildSmartPickPrompt(memberNames: string[], recentLines: string[], userName: string, text: string, memberInfo: string[] = [], storyUpdatedNames: string[] = []) {
-  return `你是群聊调度，只负责判断这一轮谁会开口，不写任何台词。把群友当成真人：大部分人大部分时候在潜水旁观。
-群成员：${memberInfo.length ? memberInfo.join('；') : memberNames.join('、')}。
-最近聊天：
-${recentLines.join('\n') || '（暂无）'}
-${userName}刚刚说：${text || '（没说话，让大家自己聊）'}
-
-判断规则：
-1. ${userName}正在跟谁聊（被点名、被问到、刚才一直在跟她来回的人、她聊的是谁的剧情）——这些人回，通常 1—2 人。
-2. 其他人默认潜水旁观，不出声。只有话题真戳到他（聊到他本人、他的剧情、他在意的人、跟他人设强烈冲突或正中他兴趣）、他实在忍不住，才插一句；旁观者一轮最多 1 人，多数时候 0 人。
-3. ${userName}明显在叫所有人（大家、你们、所有人）时才可以多人一起回。${storyUpdatedNames.length ? `
-4. 剧情刚更新：${storyUpdatedNames.join('、')}的长剧情刚有新进展。本人算有理由开口（可以提一句、炫耀或吐槽）；在意他剧情的人也算有理由围观插话，但别全员都来。` : ''}
-只输出要开口的成员名字，按发言顺序，用顿号分隔，不要解释。`
-}
-
-export function parseSmartPick(raw: string, participants: Array<{ id: string; name: string }>) {
-  const hits = participants
-    .map(({ id, name }) => ({ id, index: name ? raw.indexOf(name) : -1 }))
-    .filter((item) => item.index >= 0)
-    .sort((a, b) => a.index - b.index)
-  return hits.map((item) => item.id)
-}
-
 
 export function weatherLabel(code: number): { text: string; icon: string } {
   if (code === 0) return { text: '晴', icon: '☀️' }
@@ -545,14 +473,6 @@ export function buildNoticeNote(notice: { text: string } | null, userName: strin
   return notice ? `【群公告】群主${userName}挂出的公告，全群置顶、人人都看得到：“${notice.text.trim()}”。可以遵守、表态、吐槽或阴阳怪气，但别当没看见；公告是她的规矩，违反了别人可以拿来举报。` : ''
 }
 
-/** 旁观模式调度失败时：点到谁谁回，否则刚才跟她聊的那位接着回，都没有就随机一人。其他人继续潜水。 */
-export function lurkFallback(participantIds: string[], calledIds: string[], lastSpeakerId?: string, random: () => number = Math.random) {
-  const called = participantIds.filter((id) => calledIds.includes(id))
-  if (called.length) return called
-  if (lastSpeakerId && participantIds.includes(lastSpeakerId)) return [lastSpeakerId]
-  return participantIds.length ? [participantIds[Math.floor(random() * participantIds.length)]] : []
-}
-
 export type StoryUpdate = { characterId: string; count: number }
 
 /**
@@ -601,27 +521,6 @@ export function parsePhoneForumShare(text: string) {
 /** 本群关了转发论坛时：标签直接删掉。 */
 export function stripPhoneForumShareTag(text: string) {
   return text.replace(FORUM_SHARE_TAG_GLOBAL, '').replace(/\n{3,}/g, '\n\n').trim()
-}
-
-/** 话筒：把这一轮递给一个旁观的群友，让他自己决定接不接。只回“接/不接”，很便宜。 */
-export function buildMicPrompt(input: { name: string; persona: string; userName: string; recentLines: string[]; text: string; alreadySpeaking: string[] }) {
-  return `你是${input.name}，正在一个微信群里潜水。下面是你演过的角色的要点（戏外的背景，不是枷锁）：
-${input.persona || '（无）'}
-
-最近聊天：
-${input.recentLines.join('\n') || '（暂无）'}
-${input.userName}刚刚说：${input.text || '（没说话，群里在自己聊）'}
-${input.alreadySpeaking.length ? `这一轮${input.alreadySpeaking.join('、')}会先回她。` : ''}
-
-话筒递到你手上。像真人一样判断：这件事跟你有关、戳到你、你按性格忍不住想说一句，才接；跟你无关、只是看热闹、别人已经说了你想说的，就继续潜水。别为了刷存在感硬接。
-只输出一行：接 或 不接。想接的话后面可以加冒号和你想说的方向（十个字以内）。`
-}
-
-export function parseMicAnswer(raw: string) {
-  const line = raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim().split('\n').map((item) => item.trim()).find(Boolean) || ''
-  if (/^(?:不接|不|潜水|pass)/i.test(line)) return null
-  const match = line.match(/^接\s*(?:[:：]\s*(.{0,20}))?/)
-  return match ? { hint: (match[1] || '').trim() } : null
 }
 
 /**

@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { NOTICE_DURATIONS, PHONE_REPLY_MODES, noticeRemaining, type PhoneReplyMode } from './phoneGroup'
+import { NOTICE_DURATIONS, noticeRemaining } from './phoneGroup'
 import { readPoints, todayTopPoints } from './phonePoints'
 
 type Member = { id: string; name: string; avatar?: string }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
-/** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜、谁来回，都收在这里，不再挂在聊天页顶上。 */
-export function PhoneChatInfo({ title, dm, members, notice, mode, onMode, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, split, onSplit }: {
+/** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜，都收在这里，不再挂在聊天页顶上。 */
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, split, onSplit }: {
   title: string
   dm: boolean
   members: Member[]
   notice: Notice
-  mode: PhoneReplyMode
-  onMode: (mode: PhoneReplyMode) => void
   onSaveNotice: (text: string, hours: number) => void
   onClose: () => void
   onSearch: () => void
@@ -54,10 +52,6 @@ export function PhoneChatInfo({ title, dm, members, notice, mode, onMode, onSave
         {today.length ? <ol>{today.map((item, index) => <li key={item.id}><b>{medal(index)}</b><span>{item.name}</span><em>+{item.points}</em></li>)}</ol> : <p className="wx-info-empty">今天还没人拿到分</p>}
         <p className="wx-info-sub">总积分</p>
         <ol>{totals.map((item, index) => <li key={item.id}><b>{medal(index)}</b><span>{item.name}</span><em>{item.points}</em></li>)}</ol>
-      </section>}
-      {!dm && <section className="wx-info-group">
-        <div className="wx-info-title"><span>谁来回</span></div>
-        {PHONE_REPLY_MODES.map((item) => <button key={item.id} className={`wx-info-mode${mode === item.id ? ' active' : ''}`} onClick={() => onMode(item.id)}><span>{item.label}<small>{item.hint}</small></span><b>{mode === item.id ? '✓' : ''}</b></button>)}
       </section>}
       {split && onSplit && <section className="wx-info-group">
         <button className="wx-info-mode" role="switch" aria-checked={split.on} onClick={() => onSplit({ ...split, on: !split.on })}><span>分段气泡<small>按句子一条条显示，超过上限自动合并，不刷屏</small></span><b>{split.on ? '开' : '关'}</b></button>

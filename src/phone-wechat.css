@@ -41,6 +41,8 @@ html .phone-canvas .pwx-avatar {
 .pwx-avatar > img { width: 100%; height: 100%; border-radius: 5px; object-fit: cover; display: block; pointer-events: none; }
 .pwx-avatar > span { pointer-events: none; font-size: 17px; font-weight: 600; }
 .pwx-avatar.has-voice { cursor: pointer; }
+/* v414 长按头像 @TA：不出 iOS 的放大镜 / 存图 / 选字菜单。 */
+.pwx-avatar, .pwx-avatar > img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .pwx-avatar.has-voice::after {
   content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%;
   background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1px rgba(0, 0, 0, .12);

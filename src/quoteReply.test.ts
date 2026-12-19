@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildChatPrompt } from './promptBuilder'
 import type { Character } from './characterCard'
 import { buildMessageQuote, clipQuoteText, prioritizeAddressed, quotePromptPrefix, quotedParticipantIds, withQuotePrefix } from './quoteReply'
-import { lurkFallback, selectPhoneSpeakers } from './phoneGroup'
+import { planPhoneGroupTurn } from './phoneGroupTurn'
 
 const character = {
   id: 'gu', name: '顾荒', tagline: '', description: '', personality: '', scenario: '', greeting: '', alternateGreetings: [], mesExample: '',
@@ -55,13 +55,13 @@ describe('引用回复：小手机发言优先', () => {
     expect(quotedParticipantIds(undefined, participants, history)).toEqual([])
   })
 
-  it('被引用者像 @ 一样优先：@ 模式、点名模式、旁观插话兜底、智能挑选结果', () => {
+  it('被引用者先回（v414：加分，不当成 @）', () => {
     const quoted = quotedParticipantIds({ messageId: '5', author: '程妄', text: 'x' }, participants, history)
-    const mentionedIds = prioritizeAddressed([], quoted)
-    const ids = participants.map((item) => item.id)
-    expect(selectPhoneSpeakers({ mode: 'at', participantIds: ids, mentionedIds, namedIds: [], text: '好' })).toEqual(['cheng'])
-    expect(selectPhoneSpeakers({ mode: 'free', participantIds: ids, mentionedIds, namedIds: [], text: '好', random: () => 0 })[0]).toBe('cheng')
-    expect(lurkFallback(ids, mentionedIds, 'gu')).toEqual(['cheng'])
+    for (const r of [0, 0.5, 0.99]) {
+      const plan = planPhoneGroupTurn({ speakers: participants, quotedIds: quoted, messages: [{ role: 'assistant', characterId: 'gu' }], random: () => r })
+      expect(plan.mode).toBe('natural')
+      expect(plan.order[0]).toBe('cheng')
+    }
     expect(prioritizeAddressed(['gu', 'cheng'], quoted)).toEqual(['cheng', 'gu'])
     expect(prioritizeAddressed(['lu'], ['cheng', 'cheng'])).toEqual(['cheng', 'lu'])
   })

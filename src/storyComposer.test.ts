@@ -23,7 +23,9 @@ describe('v223 main-story composer card', () => {
     expect(app).toMatch(/<button className="composer-plus" aria-label="打开输入工具"/)
     expect(app).toMatch(/setMentionPickerOpen\(true\)/)
     expect(app).toMatch(/composerCanExpand && <button className="composer-expand"/)
-    expect(app).toMatch(/className=\{`send-button \$\{isGenerating \? 'stop' : ''\}`\}/)
+    // v414：小手机里他们在回时写了字，键是「发送」；其余情况生成中仍是停止。
+    expect(app).toMatch(/className=\{`send-button \$\{showStop \? 'stop' : ''\}`\}/)
+    expect(app).toContain("const showStop = isGenerating && !(activeConversation?.phone && (draft.trim() || pendingImages.length))")
   })
   it('v224: expand key uses the corner icon (no ⛶), sits top-left and clears the text only while it shows', () => {
     expect(app).not.toContain('⛶')

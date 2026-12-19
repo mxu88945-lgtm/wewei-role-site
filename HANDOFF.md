@@ -4,16 +4,26 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v413**，全量测试 1377 过，`npm run lint` / `npm run build` 过。v413 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v414**，全量测试 1388 过，`npm run lint` / `npm test` / `npm run build` 过。v414 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
-  0. 小手机表情包（v413）：😊 → ♡ 存表情 / 动 / 😊；从微信复制表情粘贴进输入框；动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
-  1. 小手机微信样式（v412）：群聊/私聊一句一个气泡、长按气泡菜单、头像白点心声、输入栏 语音/😊/＋。语音键只是拉起键盘（用键盘上的麦克风），没有真的按住说话。小手机里不再走布丁/档案主题。
-  2. 工坊窗口 / 工坊助手记忆与人设（v399）、全局记忆模型 Mistral Large 4、谢聿衡卡状态栏顺序——见下面旧记录。
+  0. 小手机谁来回（v414）：群里不 @ 时是不是太安静 / 太吵（一轮 1–2 人，30% 多一个接话，最多 3 次请求）；连发 3 秒等得合不合适；他们回的时候写字点「发送」会先收住这一轮；长按群友头像 @TA 在 iPhone 上会不会冒系统菜单。
+  1. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
+  2. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v414（Hark）小手机：大家自己决定回不回 + 连发 + 长按头像 @（照顾祁砚 1.0.124 / 1.0.121）
+- 顾祁砚的做法（已核对 fantastic-guacamole index.html `xsjGroupPlan` / `xsjGroupReply` / `xsjBurst*`）：**没有单独的调度请求**，谁回是本地打分；每个人自己的判断靠回复里写 `[不接话]`。照搬，不另加请求。
+- 新文件 src/phoneGroupTurn.ts（纯函数）：`planPhoneGroupTurn`——@ 了人 → 只有被 @ 的、按 @ 顺序；@所有人 → 全员按相关度排；没 @ → 随机底分 + 她话里叫到名字 +4、被引用 +4、最近说过话 +1.5/0.8/0.4，取 1 人（45% 两人，叫到 ≥2 人就两人），再 30%（`PHONE_GROUP_BANTER_P`）多一个接别人话的。上限 `PHONE_GROUP_CALLS = 3`：一轮最多 3 次请求，角色 @ 别人叫出来的（queueSummons）也算在里面；@ 了 4 个以上 / @所有人 也只到 3 个。
+- App.tsx `runPhoneTurn`（群聊 + 私聊 + 「让大家自己聊」+ 游戏都走它）：一个一个请、从不并发；第二个人起、不是被叫来的才挂一句「这轮没什么想说的，就只回一行 [不接话]。」；接话那位挂「接着群里别人刚说的话聊一两句，也可以顺带回她。」——只进这次请求（phoneNudge），角色提示词里没有任何调度说明。`[不接话]`/`[已读]`（可带心声）在 generateAssistant 里一出来就丢掉占位、不重试（phoneSkipRef），流式也不闪；私聊里出现就剥掉。出错 / 没发出去 / 停止 → 后面的人不再请（顾祁砚同款，以前小手机是跳过继续）。引用不再当 @：被引用的人 +4 分（几乎总是先回），别人也可以接。
+- 删掉：「聊天信息」里的「谁来回」（自然聊天 / 旁观插话 / 全员回复 / 指定发言）整块，`phone.mode` 不再读（字段留着兼容旧存档）；旧的调度请求 buildSmartPickPrompt、每个潜水的人一次的「话筒」请求 buildMicPrompt、selectPhoneSpeakers / pickPhoneRepliers / pickPhoneChatters / lurkFallback 和它们的测试。普通（非小手机）群聊的 groupReplyMode 没动。
+- 连发（顾祁砚 1.0.121）：小手机发送（字、表情、粘贴的表情、图）先不请模型，`armPhoneBurst` 等她停手 3 秒（`PHONE_BURST_MS`，打字也会重新计时，`touchPhoneBurst`），从第一条起最多 15 秒（`PHONE_BURST_MAX_MS`），到点 `firePhoneBurst` 把最后一条角色回复之后她的那一串（`phoneUnanswered`）一起交给 runPhoneTurn；这一串里 @ / 引用到的人累计着。还有人在回 → 800ms 后再看。离开这个聊天（换聊天 / 离开聊天页）立刻回；输入框空着点「发送」= 说完了，马上回。编辑重发、游戏、礼物不等。
+- 他们在回时她又发（顾祁砚 xsjSettleBeforeSend）：小手机里有字/图时键是「发送」（`showStop`），点了先 abortConversation（停住当前的人、后面排着的不再接），再把她这条接上、重新计时；表情同理（以前是 toast「等他说完再发」）。输入框空着时键仍是 ■ 停止。两个人之间那一下也算在跑（phoneTurnRunningRef），防止旧一轮把她新发的消息盖掉。
+- 长按群友头像（群里、别人的头像）460ms → 输入框末尾加「@名字 」（`appendMention`，不重复），松手聚焦输入框；长按过的那一下不开心声卡、不拍一拍；点一下照旧。挪 >10px 取消。`.pwx-avatar` 加 -webkit-touch-callout:none / user-select:none，contextmenu 也拦。
+- 测试 src/phoneGroupTurnV414.test.ts；phoneGroup / phoneSummon / quoteReply / storyComposer 测试随改。**未真机，也没在浏览器里点过**（只跑了单测 + 构建）。
 
 ### 2026-12-19 v413（Hark）小手机表情包（照顾祁砚 1.0.118 / 1.0.120 / 1.0.129）
 - 表情库：src/phoneStickers.ts，durable 键 `weijing.phoneStickers`（[{id,name,dataUrl,ts}]，加进 backupStore DURABLE_KEYS，完整备份带走、恢复写回 IndexedDB）。gif/webp/apng ≤3MB 原样存（会动），≤400KB png 原样，其余压成 ≤512px（png 保留透明 / jpeg）。读失败不当空：state≠ok 时一律不存（顾祁砚 1.0.129 教训）。名字 ≤16 字，iPhone 粘贴来的 image.* / 粘贴.* 自动叫「表情N」。
