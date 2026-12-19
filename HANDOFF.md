@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v417**，全量测试 1415 过，`npm run lint` / `npm test` / `npm run build` 过。v417 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v418**，全量测试 1430 过，`npm run lint` / `npm test` / `npm run build` 过。v418 没真机测、也没在浏览器里点过（这次沙盒里起不来 Chromium），她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  0000. 小手机群聊禁言（v418）：点群友头像 → 卡片「禁言」→ 选时长 + 理由 → 群里那行灰字对不对；禁言中的人是不是真的一句都不说（@ 他、@所有人、别人 @ 他都不回）；其他人会不会自然拿这事起哄；到点有没有自动出「…的禁言已到期」；头像角上的 🔇 会不会太显眼。
   000. 小手机群聊放开（v417）：不 @ 时是不是像真群（有时没人接、有时几个人接连插嘴、互相聊）；会不会太吵 / 聊太久；人和人之间那一下停顿合不合适；@所有人 是不是每个人都回。
   00. 小手机 @（v416）：群里只发 @谢聿衡（选人框 / 长按头像 / 手打）→ 不留气泡、谢聿衡 3 秒内开始回、接的是刚才的话；@ 加一句话 → 气泡里带 @谢聿衡、只有他回。
   0. 小手机聊天背景（v415）：iPhone 上「从相册选择」能不能弹出相册、选完是不是马上换上；深色图上名字/时间看不看得清；调暗滑条拖起来顺不顺；键盘弹出时背景会不会跳。
@@ -17,6 +18,18 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v418（Hark）小手机群聊禁言（群主禁言，像微信）
+- 她说：「谁说话一直违规，我可以对他禁言，禁言也会在群里发布给群员知晓」；补充：角色老是模板式催饭，要能禁言、可以写一句理由（可不填），理由也让大家看到。
+- 新文件 src/phoneMute.ts（纯函数）：`conversation.phone.mutes = { [角色id]: { until, at, label, reason? } }`（until null = 直到解除；跟着对话存 → 完整备份/恢复自动带）。时长 `PHONE_MUTE_DURATIONS` 10分钟 / 1小时 / 12小时 / 1天 / 直到解除；理由一行 ≤30 字。`isPhoneMuted` 按时间戳判断；`sweepPhoneMutes` 收到期的；`phoneMuteRemaining`「还剩 …」；`mergeMuteLines` 见下。
+- 灰字：`phoneMuteMessage` = phoneNotice（居中灰字，不算发言/未读，可以 × 删）+ `phoneMute { kind, targetId, targetName, history }`。她看到「你已将秦放禁言1小时（理由：模板催饭）」「你已解除秦放的禁言」「秦放的禁言已到期」；`phonePromptHistory` 里**只有这种 phoneNotice** 会进角色们的记录，变成一条 user 位的「〔群消息〕群主周惟惟将秦放禁言1小时（理由：模板催饭）」/「群主周惟惟解除了秦放的禁言」/「秦放的禁言已到期」。别的系统小字（没连上、剧情更新）照旧不进。**没往任何提示词里加规则**（测试拦着群规/最后检查里出现「禁言」）。`phoneUnanswered` 跳过禁言灰字（夹在她这串中间不算断开）。
+- 不让他说话（App.tsx runPhoneTurnInner）：每轮开头 `sweepPhoneMuteExpiry`（到期的收掉 + 灰字）；`mutedNow` 每次都读最新的（轮到一半被禁言也算）。present（自己插话 / 她叫到名字 / 引用）、她 @ 的、@所有人、角色 @ 叫出来的（queueSummons，含【拍一拍】带出的 @）、插队券、游戏顺序、踢人投票的投票人，都先去掉禁言中的人。她只 @ 了禁言中的人（只发 @ 或 @ 加话都一样）→ 谁也不回，toast「秦放禁言中」。私聊不管禁言。
+- 他正在回时被禁言：`setPhoneMemberMute` 发现正在回的就是他（generationSpeakerRef）→ 记进 phoneMuteDropRef 并只 abort 这一个请求（不改 stop revision，这一轮别人照常）；generateAssistant 的 aborted 分支 / 正常完成前都过 `mutedAway()`：丢掉这条、标 phoneMuteDroppedRef，runPhoneTurnInner 当他这次没开口，接着挑别人。
+- 一轮进行中加进来的灰字（禁言、解除、到期）：每位开口前 `mergeMuteLines(groupMessages, 最新存储)` 接到这一轮手里的记录末尾，免得 generateAssistant 用旧列表把它盖掉；设置时同步写 conversationsRef.current。
+- 到期：打开群聊（page==='chat'）就 sweep 一次；开着时按最近的到期时间 setTimeout 到点再 sweep。
+- 入口：① 群里点群友消息的第一个头像 → 卡片（以前只有带心声的头像能点开；现在群里没心声也开，卡上只写名字）→ 拍一拍旁边「禁言」，禁言中显示「禁言中 · 还剩 …（理由）」+「解除禁言」。② 聊天信息 → 成员头像可点（名字下小字「禁言中」）→ 同一个选择框 PhoneMuteSheet（src/PhoneWechat.tsx：五档时长 + 理由输入框，已禁言时显示还剩多久 + 解除禁言；div 浮层，无 header、无 accept）。头像角上一个白底小 🔇（.pwx-avatar.is-muted::before）。样式 phone-wechat.css 末尾 v418 段，无 backdrop-filter。
+- 顺手修：心声卡上的「拍一拍」走的是 patAvatar 双击判断，单点一次拍不出去（v412 起）→ 改成 patNow 点一下就拍。群里第一个头像现在单击开卡片，所以那个头像不再双击拍一拍（卡上有按钮）；后面几个气泡旁的头像照旧双击拍。长按 @ 不变。
+- 测试 src/phoneMuteV418.test.ts（时长/到期/还剩多久、三种灰字 + 理由、进记录的中性写法、没加规则、灰字不断开她那串、挑人排除、接线、入口渲染）；phoneFreeGroupV417（cap 那行改成 order）/ wakePackage 随改。**未真机，没在浏览器里点过**。
 
 ### 2026-12-19 v417（Hark）小手机群聊放开：谁想回谁接，像真人微信群
 - 她说：「谁想回谁接都可以」，不要一轮最多 3 个；「像人类微信群一样」——有时没人接、有时几个人一下子接上、角色之间闲聊也行，人和人之间要有点像打字的停顿。

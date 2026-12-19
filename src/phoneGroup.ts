@@ -1,4 +1,5 @@
 import { stripInnerVoice } from './phoneInnerVoice'
+import { phoneMuteHistoryText } from './phoneMute'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 const PHONE_LOCK_TAG = /[【[]\s*锁屏\s*(\d{1,3})\s*(?:分钟|分|min)?\s*(?:[：:，,]\s*([^】\]]{0,60}))?[】\]]/
 const PHONE_LOCK_TAG_GLOBAL = new RegExp(PHONE_LOCK_TAG.source, 'g')
@@ -57,7 +58,9 @@ export const PHONE_HISTORY_LIMIT = 24
 
 /** Bound request history only; saved chats and shared story archives stay intact. */
 export function phonePromptHistory(messages: Message[], requestedLength: number, now = Date.now()) {
-  const kept = messages.filter((message) => !message.phoneNotice).flatMap((message) => {
+  const kept = messages.filter((message) => !message.phoneNotice || message.phoneMute).flatMap((message) => {
+    // v418 禁言灰字：以一行中性的群消息进聊天记录（不加规则），大家自己看着反应。
+    if (message.phoneMute) return [{ ...message, role: 'user' as const, phoneNotice: undefined, text: phoneMuteHistoryText(message.phoneMute) }]
     if (message.role === 'user') return [message]
     const text = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
     return text ? [{ ...message, text: clip(text, 1800) }] : []

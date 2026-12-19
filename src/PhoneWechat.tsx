@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import type { PhoneMenuAnchor } from './usePhoneLongPress'
 
 /**
@@ -34,15 +34,58 @@ export function PhoneMessageMenu({ anchor, items, onClose }: { anchor: PhoneMenu
   </div>
 }
 
-/** 心声卡：他这一轮没说出口的；旧消息里括号/星号写的动作也收在这里，不再夹在气泡中间。 */
-export function PhoneVoiceCard({ name, voice, acts, onClose, onPat }: { name: string; voice: string; acts: string[]; onClose: () => void; onPat?: () => void }) {
+/** 心声卡：他这一轮没说出口的；旧消息里括号/星号写的动作也收在这里，不再夹在气泡中间。v418 群里多一个「禁言 / 解除禁言」。 */
+export function PhoneVoiceCard({ name, voice, acts, onClose, onPat, mute, onMute, onUnmute }: {
+  name: string; voice: string; acts: string[]; onClose: () => void; onPat?: () => void
+  /** v418 群里才有：现在禁言着吗、还剩多久 */
+  mute?: { muted: boolean; remaining: string; reason?: string }
+  onMute?: () => void
+  onUnmute?: () => void
+}) {
   const shownAt = useRef(Date.now())
   const close = () => { if (Date.now() - shownAt.current > 300) onClose() }
+  const act = (run?: () => void) => (event: ReactMouseEvent) => { event.stopPropagation(); onClose(); run?.() }
+  const empty = !voice && !acts.length
   return <div className="pwx-voice-layer" role="dialog" aria-modal="true" aria-label={`${name}的心声`} onClick={close}>
     <div className="pwx-voice-card">
+      {empty && <small>{name}</small>}
       {voice && <><small>{name}没说出口的</small><p>{voice}</p></>}
       {acts.length > 0 && <><small>{voice ? '那时候' : `${name}那时候`}</small>{acts.map((act, index) => <p key={index} className="pwx-voice-act">{act}</p>)}</>}
-      {onPat && <button type="button" className="pwx-voice-pat" onClick={(event) => { event.stopPropagation(); onClose(); onPat() }}>拍一拍</button>}
+      {mute?.muted && <p className="pwx-mute-status">禁言中 · {mute.remaining}{mute.reason ? `（${mute.reason}）` : ''}</p>}
+      {(onPat || onMute || onUnmute) && <div className="pwx-voice-actions">
+        {onPat && <button type="button" className="pwx-voice-pat" onClick={act(onPat)}>拍一拍</button>}
+        {mute?.muted ? onUnmute && <button type="button" className="pwx-voice-pat" onClick={act(onUnmute)}>解除禁言</button>
+          : onMute && <button type="button" className="pwx-voice-pat pwx-voice-mute" onClick={act(onMute)}>禁言</button>}
+      </div>}
+    </div>
+  </div>
+}
+
+/** v418 禁言选择：时长 + 一行理由（可不填）。已经禁言着 → 显示还剩多久 + 解除禁言。 */
+export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClose }: {
+  name: string
+  durations: Array<{ key: string; label: string }>
+  muted?: { remaining: string; reason?: string } | null
+  onMute: (durationKey: string, reason: string) => void
+  onUnmute: () => void
+  onClose: () => void
+}) {
+  const [duration, setDuration] = useState(durations[1]?.key || durations[0]?.key || '')
+  const [reason, setReason] = useState('')
+  const shownAt = useRef(Date.now())
+  const close = () => { if (Date.now() - shownAt.current > 300) onClose() }
+  return <div className="pwx-voice-layer pwx-mute-layer" role="dialog" aria-modal="true" aria-label={`禁言${name}`} onClick={close}>
+    <div className="pwx-voice-card pwx-mute-card" onClick={(event) => event.stopPropagation()}>
+      <strong className="pwx-mute-title">{muted ? `${name} 禁言中` : `禁言 ${name}`}</strong>
+      {muted ? <>
+        <p className="pwx-mute-status">{muted.remaining}{muted.reason ? `（理由：${muted.reason}）` : ''}</p>
+        <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" onClick={onUnmute}>解除禁言</button></div>
+      </> : <>
+        <div className="wx-info-chips pwx-mute-chips">{durations.map((item) => <button key={item.key} type="button" className={duration === item.key ? 'active' : ''} onClick={() => setDuration(item.key)}>{item.label}</button>)}</div>
+        <input className="pwx-mute-reason" type="text" maxLength={30} value={reason} onChange={(event) => setReason(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onMute(duration, reason) } }} placeholder="理由（可不填），比如：模板催饭" aria-label="禁言理由" enterKeyHint="done" />
+        <small className="pwx-mute-hint">群里会看到一条「你已将{name}禁言…」</small>
+        <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" onClick={() => onMute(duration, reason)}>禁言</button></div>
+      </>}
     </div>
   </div>
 }

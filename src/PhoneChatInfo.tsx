@@ -6,7 +6,7 @@ type Member = { id: string; name: string; avatar?: string }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、群公告、积分榜，都收在这里，不再挂在聊天页顶上。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember }: {
   title: string
   dm: boolean
   members: Member[]
@@ -19,6 +19,10 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   /** v415 设置当前聊天背景（只管小手机）。 */
   onWallpaper?: () => void
   wallpaperLabel?: string
+  /** v418 禁言中的成员（名字下面一行小字「禁言中」）。 */
+  mutedIds?: string[]
+  /** v418 群里点成员头像 → 禁言 / 解除禁言。 */
+  onMember?: (member: Member) => void
 }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
@@ -31,7 +35,10 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
     <header className="wx-info-header"><button aria-label="返回" onClick={onClose}>‹</button><strong>聊天信息{dm ? '' : `（${members.length}）`}</strong><button aria-label="查找聊天内容" onClick={onSearch}>⌕</button></header>
     <div className="wx-info-scroll">
       <section className="wx-info-members">
-        {members.map((member) => <div key={member.id}>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span></div>)}
+        {members.map((member) => {
+          const face = <>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span>{mutedIds.includes(member.id) && <em className="pwx-muted-tag">禁言中</em>}</>
+          return onMember && !dm ? <button key={member.id} type="button" className="pwx-member" aria-label={`${member.name}${mutedIds.includes(member.id) ? '（禁言中）' : ''}：禁言设置`} onClick={() => onMember(member)}>{face}</button> : <div key={member.id}>{face}</div>
+        })}
         {onGroupSettings && <button aria-label="管理成员" onClick={onGroupSettings}><i>＋</i><span /></button>}
       </section>
       {!dm && <section className="wx-info-group">

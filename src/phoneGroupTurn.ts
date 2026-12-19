@@ -136,11 +136,12 @@ export function phoneBurstWait(firstAt: number, now: number) {
 }
 
 /** 最后一条角色回复之后、还没人回的她那一串（按时间顺序）。 */
-export function phoneUnanswered<T extends { role: string; phoneNotice?: boolean }>(messages: T[]) {
+export function phoneUnanswered<T extends { role: string; phoneNotice?: boolean; phoneMute?: unknown }>(messages: T[]) {
   const out: T[] = []
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
     if (!message) continue
+    if (message.phoneMute) continue   // v418 禁言灰字夹在她这串中间不算断开
     if (message.role !== 'user') break
     if (!message.phoneNotice) out.unshift(message)
   }

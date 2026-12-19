@@ -225,3 +225,23 @@ html .phone-canvas .pwx-wall-tabs button.active { border-color: #07c160; color: 
 .pwx-wall-dim output { color: #8a8a8a; font-size: 14px; }
 .pwx-wall-dim input[type="range"] { width: 100%; accent-color: #07c160; }
 .pwx-wall-dim small { font-size: 12px; color: #a0a0a0; }
+
+/* v418 禁言：心声卡里的按钮行、禁言选择框、头像/成员上的小标记。不用毛玻璃。 */
+.pwx-voice-card .pwx-voice-actions { display: flex; justify-content: flex-end; gap: 18px; margin-top: 14px; }
+html .phone-canvas .pwx-voice-card .pwx-voice-actions .pwx-voice-pat { margin: 0; }
+html .phone-canvas .pwx-voice-card .pwx-voice-actions .pwx-voice-mute { color: #c0392b; }
+.pwx-voice-card .pwx-mute-status { margin-top: 10px; font-size: 13px; color: #8a8a8a; line-height: 1.5; }
+.pwx-mute-layer { z-index: 140; }
+.pwx-mute-card { display: grid; gap: 12px; }
+.pwx-mute-title { font-size: 16px; font-weight: 600; color: #191919; }
+.pwx-mute-card .pwx-mute-status { margin: 0; }
+html .phone-canvas .pwx-mute-card .pwx-mute-chips button { min-height: 0; box-shadow: none; font-size: 13px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-mute-card .pwx-mute-reason { width: 100%; box-sizing: border-box; min-height: 0; padding: 9px 11px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fafafa; color: #191919; font-size: 16px; box-shadow: none; }
+.pwx-mute-hint { font-size: 12px; color: #a0a0a0; margin: -4px 0 0 !important; }
+.pwx-mute-actions { display: flex; justify-content: flex-end; gap: 10px; }
+html .phone-canvas .pwx-mute-actions button { min-height: 0; padding: 7px 16px; border: 0; border-radius: 6px; background: #f2f2f2; color: #191919; box-shadow: none; font-size: 14px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-mute-actions button.primary { background: #07c160; color: #fff; }
+.pwx-avatar.is-muted::before { content: "\1F507"; position: absolute; left: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; font-size: 8px; line-height: 14px; text-align: center; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12); pointer-events: none; }
+.pwx-name .pwx-muted-tag, .wx-info-members .pwx-muted-tag { font-size: 10px; color: #a0a0a0; font-style: normal; }
+.wx-info-members .pwx-muted-tag { margin-top: -3px; }
+.wx-info-members button.pwx-member i { background: #d8d8d8; border: 0; color: #fff; font-size: 18px; }

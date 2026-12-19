@@ -82,7 +82,7 @@ describe('v417 谁想回谁接（像真人微信群）', () => {
 describe('v417 接线', () => {
   const app = readFileSync('src/App.tsx', 'utf8')
   it('排好的人说完后接着挑人；连着两个人不接就停；隐藏上限', () => {
-    expect(app).toContain('const cap = options.order ? options.order.length : PHONE_GROUP_CEILING')
+    expect(app).toContain('const cap = order ? order.length : PHONE_GROUP_CEILING')   // v418：游戏顺序先去掉禁言中的人
     expect(app).toContain('if (!freeFlow || declines >= PHONE_GROUP_DECLINES_TO_END) break')
     expect(app).toContain('const pick = pickNextPhoneSpeaker(')
     expect(app).toContain('if (!pick) break')
