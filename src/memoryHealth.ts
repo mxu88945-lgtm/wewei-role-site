@@ -64,7 +64,28 @@ export type MemoryHealthInput = {
 
 export const MEMORY_OVERSIZE_CHARS = 3000
 
-export function checkMemoryHealth(input: MemoryHealthInput): {
+/** v409：输入的便宜指纹（条数、字数、首尾字），记忆健康卡据此决定要不要重算。 */
+export function memoryHealthSignature(input: MemoryHealthInput) {
+  let hash = 0
+  const mix = (value: string | number | undefined) => {
+    const textValue = String(value ?? '')
+    for (let i = 0; i < textValue.length; i++) hash = (Math.imul(hash, 31) + textValue.charCodeAt(i)) | 0
+    hash = (Math.imul(hash, 31) + 7) | 0
+  }
+  const content = (value?: string) => { const v = value || ''; mix(v.length); mix(v.slice(0, 24)); mix(v.slice(-24)) }
+  for (const entry of input.longMemories) { mix(entry.conversationId); mix(entry.id); mix(entry.historyRevision); mix(entry.pinned ? 1 : 0); mix(entry.history?.length); content(entry.content) }
+  for (const persona of input.personaMemories) { mix(persona.personaId); for (const entry of persona.entries) { mix(entry.id); mix(entry.pinned ? 1 : 0); mix(entry.locked ? 1 : 0); mix(entry.history?.length); content(entry.content) } }
+  for (const id of input.existingConversationIds) mix(id)
+  for (const id of input.existingCharacterIds || []) mix(id)
+  for (const [id, threads] of Object.entries(input.personaThreads)) { mix(id); for (const thread of threads) { mix(thread.id); mix(thread.messageIds.length); mix(thread.messageIds[thread.messageIds.length - 1]) } }
+  mix(input.channelStalePending)
+  return `${input.longMemories.length}:${hash}`
+}
+
+/**
+ * v409：duplicates=false 时跳过重复扫描（记忆健康卡先秒出其余问题，重复稍后在空闲时补上）。
+ */
+export function checkMemoryHealth(input: MemoryHealthInput, options: { duplicates?: boolean } = {}): {
   issues: MemoryHealthIssue[]
   counts: { long: number; persona: number; issues: number; duplicates: number; orphans: number }
 } {
@@ -107,6 +128,7 @@ export function checkMemoryHealth(input: MemoryHealthInput): {
       continue
     }
     // v408：和「清理重复」用同一套规则，只报能合并掉的（同一分支里、不受保护的）。
+    if (options.duplicates === false) continue
     const plan = dedupeLongMemories(entries.map((entry) => ({ ...entry, content: entry.content || '' })))
     if (plan.removed) {
       duplicates += plan.removed
@@ -121,7 +143,7 @@ export function checkMemoryHealth(input: MemoryHealthInput): {
       })
     }
   }
-  for (const persona of input.personaMemories) {
+  for (const persona of options.duplicates === false ? [] : input.personaMemories) {
     const plan = dedupePersonaMemories(persona.entries.map((entry) => ({ ...entry, createdAt: entry.createdAt || 0 })))
     if (!plan.removed) continue
     duplicates += plan.removed

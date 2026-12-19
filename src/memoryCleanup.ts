@@ -6,7 +6,6 @@
  *   合并成一条（保留最早的日期、最新的细节），核心 / 锁定 / 她手改过的一律不动；
  * - orphanMemoryKeys：对话和角色卡都不在了的记忆分组。
  */
-import { personaMemoryNearDuplicate } from './personaWindowMemory'
 
 export type LongMemoryLike = {
   id?: string
@@ -38,11 +37,95 @@ export type PersonaMemoryLike = {
 const revisionOf = (entry: LongMemoryLike) => entry.historyRevision || 0
 const text = (value: { content?: string }) => (value.content || '').trim()
 const exactKey = (value: string) => value.replace(/\s+/g, '').toLocaleLowerCase()
-const sameText = (left: string, right: string) => {
-  if (exactKey(left) === exactKey(right)) return true
-  // 长度差太多不可能“几乎一样”，先跳过，省掉双字切分。
-  const shorter = Math.min(left.length, right.length), longer = Math.max(left.length, right.length)
-  return shorter / longer >= 0.6 && personaMemoryNearDuplicate(left, [right])
+
+/**
+ * v409：去重必须便宜而且有上限。v408 每对记忆都现切双字集合（3000–5000 字的条目 × 几百条 = 两两比较），
+ * 记忆健康卡每次重绘都跑一遍，iPhone 上把 WebContent 撑爆（「重复出现问题」）。现在：
+ * - 先按「去掉空白和标点后的全文」分桶，完全一样的 O(1) 命中（长条目只做这一步）；
+ * - 只有两条都不超过 NEAR_DUP_MAX_CHARS 字时才做“几乎一样”的比较，双字集合每条只算一次；
+ * - 每次调用最多做 NEAR_DUP_MAX_COMPARISONS 次近似比较，超出后只认完全一样的。
+ */
+export const NEAR_DUP_MAX_CHARS = 600
+export const NEAR_DUP_MAX_COMPARISONS = 20000
+const normalizedKey = (value: string) => value.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+const NEGATION = /不|没|无|未|别|勿|讨厌|拒绝|禁止/
+const NUMBERS = /\d+|[零一二三四五六七八九十百千万两]+/g
+type Sig = { raw: number; norm: string; bucket: string; short: boolean; neg: boolean; nums: string; pairs?: Set<string> }
+type Matcher = { sig: (content: string) => Sig; same: (left: Sig, right: Sig) => boolean }
+// 跨调用共享：记忆健康卡和「清理重复」对同一批内容不用重算。有上限，满了整个清空。
+const SIG_CACHE_MAX = 4000
+const sigCache = new Map<string, Sig>()
+function createMatcher(): Matcher {
+  const cache = sigCache
+  let budget = NEAR_DUP_MAX_COMPARISONS
+  const sig = (content: string): Sig => {
+    let found = cache.get(content)
+    if (found) return found
+    const norm = normalizedKey(content)
+    const short = content.length <= NEAR_DUP_MAX_CHARS
+    found = { raw: content.length, norm, bucket: norm ? `n:${norm}` : `x:${exactKey(content)}`, short, neg: short && NEGATION.test(norm), nums: short ? (norm.match(NUMBERS) || []).join('|') : '' }
+    if (cache.size >= SIG_CACHE_MAX) cache.clear()
+    cache.set(content, found)
+    return found
+  }
+  const pairsOf = (item: Sig) => {
+    if (!item.pairs) { const pairs = new Set<string>(); for (let i = 0; i < item.norm.length - 1; i++) pairs.add(item.norm.slice(i, i + 2)); item.pairs = pairs }
+    return item.pairs
+  }
+  const same = (left: Sig, right: Sig) => {
+    if (left.bucket === right.bucket) return true
+    if (!left.short || !right.short || !left.norm || !right.norm || budget <= 0) return false
+    // 长度差太多不可能“几乎一样”，先跳过。
+    if (Math.min(left.raw, right.raw) / Math.max(left.raw, right.raw) < 0.6) return false
+    if (left.neg !== right.neg || left.nums !== right.nums) return false
+    budget -= 1
+    const a = left.norm, b = right.norm
+    const ratio = Math.min(a.length, b.length) / Math.max(a.length, b.length)
+    if ((a.includes(b) || b.includes(a)) && ratio >= .72) return true
+    const pa = pairsOf(left), pb = pairsOf(right)
+    if (!pa.size || !pb.size) return false
+    const [small, big] = pa.size <= pb.size ? [pa, pb] : [pb, pa]
+    let shared = 0
+    for (const pair of small) if (big.has(pair)) shared += 1
+    return shared / (pa.size + pb.size - shared) >= .72
+  }
+  return { sig, same }
+}
+
+/** 一组已留下的记忆的索引：按全文分桶 + 短条目列表，供“和已留下的哪一条几乎一样”快速查找。 */
+class KeptIndex {
+  private buckets = new Map<string, number[]>()
+  private shorts: number[] = []
+  private sigs: (Sig | null)[] = []
+  constructor(private matcher: Matcher) {}
+  set(at: number, content: string) {
+    const old = this.sigs[at]
+    if (old) {
+      const list = this.buckets.get(old.bucket)
+      if (list) { const i = list.indexOf(at); if (i >= 0) list.splice(i, 1) }
+      if (old.short) { const i = this.shorts.indexOf(at); if (i >= 0) this.shorts.splice(i, 1) }
+    }
+    if (!content) { this.sigs[at] = null; return }
+    const sig = this.matcher.sig(content)
+    this.sigs[at] = sig
+    const list = this.buckets.get(sig.bucket) || []
+    list.push(at); list.sort((a, b) => a - b)
+    this.buckets.set(sig.bucket, list)
+    if (sig.short) { this.shorts.push(at); this.shorts.sort((a, b) => a - b) }
+  }
+  /** 第一条（按留下的顺序）和 content 几乎一样、且 accept 通过的位置；没有返回 -1。 */
+  find(content: string, accept: (at: number) => boolean) {
+    const sig = this.matcher.sig(content)
+    let best = -1
+    for (const at of this.buckets.get(sig.bucket) || []) if (accept(at)) { best = at; break }
+    if (!sig.short) return best
+    for (const at of this.shorts) {
+      if (best >= 0 && at >= best) break
+      const other = this.sigs[at]
+      if (other && other.bucket !== sig.bucket && accept(at) && this.matcher.same(other, sig)) return at
+    }
+    return best
+  }
 }
 
 /** 核心、阶段整理、她手改过（有编辑历史）的长期记忆，清理时从不改、从不删。 */
@@ -86,15 +169,17 @@ type Slot<T> = { entry: T; index: number }
 function dedupeSlots<T extends { content: string; createdAt?: number }>(slots: Slot<T>[], isProtected: (entry: T) => boolean, merge: (older: T, newer: T) => T): Slot<T>[] {
   const order = slots.slice().sort((a, b) => (a.entry.createdAt ?? 0) - (b.entry.createdAt ?? 0) || a.index - b.index)
   const kept: Slot<T>[] = []
+  const index = new KeptIndex(createMatcher())
   for (const item of order) {
     const content = text(item.entry)
-    if (!content) { kept.push(item); continue }
-    const at = kept.findIndex((other) => text(other.entry) && sameText(text(other.entry), content) && !(isProtected(other.entry) && isProtected(item.entry)))
-    if (at < 0) { kept.push(item); continue }
+    if (!content) { kept.push(item); index.set(kept.length - 1, ''); continue }
+    const at = index.find(content, (other) => !(isProtected(kept[other].entry) && isProtected(item.entry)))
+    if (at < 0) { kept.push(item); index.set(kept.length - 1, content); continue }
     const older = kept[at]
     if (isProtected(older.entry)) continue
-    if (isProtected(item.entry)) { kept[at] = item; continue }
+    if (isProtected(item.entry)) { kept[at] = item; index.set(at, content); continue }
     kept[at] = { entry: merge(older.entry, item.entry), index: older.index }
+    index.set(at, text(kept[at].entry))
   }
   return kept
 }
@@ -117,22 +202,34 @@ export function dedupePersonaMemories<T extends PersonaMemoryLike>(list: T[]): P
 /** 导入 / 接回 / 恢复：把 incoming 并进 existing，同 id 或同一分支里几乎相同的不再追加。 */
 export function mergeLongMemoryLists<T extends LongMemoryLike>(existing: T[], incoming: T[]): T[] {
   const merged = existing.slice()
+  const ids = new Set(merged.map((item) => item.id).filter(Boolean))
+  const matcher = createMatcher()
+  const byRevision = new Map<number, KeptIndex>()
+  const indexFor = (revision: number) => { let found = byRevision.get(revision); if (!found) { found = new KeptIndex(matcher); byRevision.set(revision, found) } return found }
+  merged.forEach((item, at) => { const content = text(item); if (content) indexFor(revisionOf(item)).set(at, content) })
   for (const entry of incoming) {
-    if (entry.id && merged.some((item) => item.id === entry.id)) continue
+    if (entry.id && ids.has(entry.id)) continue
     const content = text(entry)
-    if (content && merged.some((item) => revisionOf(item) === revisionOf(entry) && text(item) && sameText(text(item), content))) continue
+    if (content && indexFor(revisionOf(entry)).find(content, () => true) >= 0) continue
     merged.push(entry)
+    if (entry.id) ids.add(entry.id)
+    if (content) indexFor(revisionOf(entry)).set(merged.length - 1, content)
   }
   return merged
 }
 
 export function mergePersonaMemoryLists<T extends PersonaMemoryLike>(existing: T[], incoming: T[]): T[] {
   const merged = existing.slice()
+  const ids = new Set(merged.map((item) => item.id))
+  const index = new KeptIndex(createMatcher())
+  merged.forEach((item, at) => { const content = text(item); if (content) index.set(at, content) })
   for (const entry of incoming) {
-    if (merged.some((item) => item.id === entry.id)) continue
+    if (ids.has(entry.id)) continue
     const content = text(entry)
-    if (content && merged.some((item) => text(item) && sameText(text(item), content))) continue
+    if (content && index.find(content, () => true) >= 0) continue
     merged.push(entry)
+    ids.add(entry.id)
+    if (content) index.set(merged.length - 1, content)
   }
   return merged
 }
