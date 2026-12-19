@@ -110,3 +110,58 @@ export function appendMention(draft: string, name: string) {
 }
 /** 长按头像多久算长按（跟气泡菜单一样）。 */
 export const AVATAR_PRESS_MS = 460
+
+/**
+ * v416 她那边的 @（小手机）：选人框插的「@名字 」、长按头像的、手打的都认。
+ * 先去掉零宽字符；@ 和名字之间允许各种空格（不换行空格、iOS 的 U+2005 等）；三字名可以只写后两字（@聿衡）。
+ * 返回按出现顺序的 id（去重），everyone = @所有人 / @全员。
+ */
+const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff\u00ad]/g
+const AT_GAP = /^[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*/
+export function normalizeMentionText(text: string) {
+  return String(text || '').replace(ZERO_WIDTH, '')
+}
+export function parsePhoneUserMentions(text: string, participants: Array<{ id: string; name: string }>) {
+  const value = normalizeMentionText(text)
+  const keys = participants.flatMap(({ id, name }) => {
+    const full = String(name || '').replace(ZERO_WIDTH, '').trim()
+    if (!full) return []
+    return [{ id, key: full }, ...(full.length === 3 ? [{ id, key: full.slice(1) }] : [])]
+  }).sort((a, b) => b.key.length - a.key.length)
+  const ids: string[] = []
+  const spans: Array<[number, number]> = []
+  let everyone = false
+  for (const match of value.matchAll(/[@＠]/g)) {
+    const at = match.index ?? 0
+    const rest = value.slice(at + 1)
+    const gap = (rest.match(AT_GAP) || [''])[0].length
+    const tail = rest.slice(gap)
+    const hit = keys.find((item) => tail.startsWith(item.key))
+    if (hit) {
+      if (!ids.includes(hit.id)) ids.push(hit.id)
+      spans.push([at, at + 1 + gap + hit.key.length])
+      continue
+    }
+    const all = tail.match(/^(?:所有人|全员|全体成员|everyone|all)(?![\p{L}\p{N}])/iu)
+    if (all) { everyone = true; spans.push([at, at + 1 + gap + all[0].length]) }
+  }
+  let rest = ''
+  let cursor = 0
+  for (const [start, end] of spans) { rest += value.slice(cursor, start); cursor = end }
+  rest += value.slice(cursor)
+  return { ids, everyone, rest }
+}
+/** 这条只有 @（一个或几个人 / 所有人），没有别的话：发出去不留气泡，只是把人叫出来。 */
+export function isPhoneMentionOnly(text: string, participants: Array<{ id: string; name: string }>) {
+  const parsed = parsePhoneUserMentions(text, participants)
+  if (!parsed.ids.length && !parsed.everyone) return false
+  return !parsed.rest.replace(/[\s\u00a0\u2000-\u200a\u202f\u205f\u3000，。、,.:：；;!！?？~～…]/g, '')
+}
+/** 只 @ 了人时，被叫到的人这一次请求挂的一句（只进这次请求）。 */
+export function phoneSummonNudge(userName: string) {
+  return `${userName}在群里 @ 了你，接着最近的聊天回她。`
+}
+/** 被 @ 的人回了 [不接话]：再请一次时挂的一句。 */
+export function phoneMentionRetryNudge(userName: string) {
+  return `${userName}在群里 @ 了你，直接回她，一句一行。`
+}

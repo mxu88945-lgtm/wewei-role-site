@@ -47,7 +47,7 @@ import type { Moment } from './moments'
 import { USER_AUTHOR, communityMemberIds, excerptFromMessage } from './moments'
 import { type PhoneArchiveSource, phoneBoundIds, PHONE_MAX_BINDINGS, buildBackstageNote, buildDmGroupPeek, buildGroupDmPeek, parsePhoneForumShare, stripPhoneForumShareTag, phoneDeliveryInstruction, phoneDmRules, phonePromptHistory, PHONE_COMPLETION_TIMEOUT_MS } from './phoneGroup'
 import { PhoneChatInfo } from './PhoneChatInfo'
-import { AVATAR_PRESS_MS, PHONE_GROUP_CALLS, appendMention, isPhoneGroupSkip, phoneBurstWait, phoneTurnNudge, phoneUnanswered, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
+import { AVATAR_PRESS_MS, PHONE_GROUP_CALLS, appendMention, isPhoneGroupSkip, isPhoneMentionOnly, normalizeMentionText, parsePhoneUserMentions, phoneMentionRetryNudge, phoneSummonNudge, phoneBurstWait, phoneTurnNudge, phoneUnanswered, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
 import { shortFailReason } from './phoneFailReason'
 import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
@@ -625,7 +625,7 @@ function App() {
   const pendingWelcomeRef = useRef<{ conversationId: string; ids: string[]; returning?: Record<string, string> } | null>(null)
   const phoneQuitRef = useRef(new Set<string>())
   /** v414 连发：她这一串还在等（计时器、哪个聊天、第一条的时间、这一串里 @ / 引用到的人）。 */
-  const phoneBurstRef = useRef<{ timer: number | null; convId: string; firstAt: number; mentioned: string[]; quoted: string[] }>({ timer: null, convId: '', firstAt: 0, mentioned: [], quoted: [] })
+  const phoneBurstRef = useRef<{ timer: number | null; convId: string; firstAt: number; mentioned: string[]; quoted: string[]; everyone?: boolean; summon?: boolean }>({ timer: null, convId: '', firstAt: 0, mentioned: [], quoted: [] })
   const firePhoneBurstRef = useRef<() => Promise<void>>(async () => undefined)
   /** v414：刚才那个人回了 [不接话]（记对话 id）。 */
   const phoneSkipRef = useRef<string | null>(null)
@@ -3589,8 +3589,20 @@ function App() {
       let completion = await runCompletion()
       cancelQueuedStreamRender()
       if (!output.trim()) throw new Error('模型没有返回内容')
+      // v416：被 @ / 被引用 / 被群友叫到的人不许 [不接话]——再请一次；还是不说就报错（不当成「这轮不出声」悄悄跳过）。
+      const phoneGroupSkipped = () => Boolean(conversation.phone && !conversation.phone.dm && !isDirector && isPhoneGroupSkip(output.replace(/<think>[\s\S]*?<\/think>/g, '')))
+      if (requestOptions.explicitlyMentioned && phoneGroupSkipped()) {
+        output = ''
+        stagedVisibleOutput = ''
+        thinkingIndicatorShown = false
+        showPhase('正在重新生成消息…')
+        promptMessages = withAssistantRetryInstruction(promptMessages, phoneMentionRetryNudge(identity.name), Boolean(capturedTemporaryPlot))
+        completion = await runCompletion()
+        cancelQueuedStreamRender()
+        if (!output.trim() || phoneGroupSkipped()) throw new Error(`${speaker.name}这次没回出来，可以再 @ 一次或换个模型。`)
+      }
       // v414 群里这轮不想说（[不接话]）：不留气泡、不重试，后面的人照常。
-      if (conversation.phone && !conversation.phone.dm && !isDirector && isPhoneGroupSkip(output.replace(/<think>[\s\S]*?<\/think>/g, ''))) {
+      if (phoneGroupSkipped()) {
         phoneSkipRef.current = conversationId
         setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, messages: item.messages.filter((message) => message.id !== assistantMessage.id) } : item))
         return nextMessages
@@ -3889,7 +3901,7 @@ function App() {
    * 一个一个请、从不并发，一轮最多 PHONE_GROUP_CALLS 次（角色 @ 别人叫出来的也算）；第二个人起可以 [不接话]；出错 / 停止 → 后面的人不再请。
    * 私聊 = 只有那一个人。continueWithoutUser = 她没说话，让大家自己聊几句。order = 游戏等指定好的顺序（不限次、不叫人、不跳过）。
    */
-  type PhoneTurnOptions = { mentionedIds?: string[]; quotedIds?: string[]; stopRevision?: number; continueWithoutUser?: boolean; order?: string[] }
+  type PhoneTurnOptions = { mentionedIds?: string[]; quotedIds?: string[]; stopRevision?: number; continueWithoutUser?: boolean; order?: string[]; /** v416 她只发了 @：没有新气泡，被 @ 的人接着最近的聊天回她 */ summon?: boolean; everyone?: boolean }
   const runPhoneTurn = async (conversation: Conversation, baseMessages: Message[], options: PhoneTurnOptions = {}) => {
     phoneTurnRunningRef.current.add(conversation.id)
     try { return await runPhoneTurnInner(conversation, baseMessages, options) }
@@ -3902,16 +3914,18 @@ function App() {
     const participantIds = conversation.participantIds || []
     const participants = participantIds.map((id) => ({ id, name: characters.find((item) => item.id === id)?.name || '' }))
     const present = participants.filter((item) => item.name && !phoneQuitRef.current.has(`${conversation.id}:${item.id}`))
-    const unanswered = options.continueWithoutUser ? [] : phoneUnanswered(baseMessages)
+    const summon = Boolean(options.summon && !dm && !options.order)
+    const unanswered = options.continueWithoutUser || summon ? [] : phoneUnanswered(baseMessages)
     const turnText = unanswered.map((item) => item.text || '').filter(Boolean).join('\n')
     const mentionedIds = options.mentionedIds || []
-    const everyone = !dm && !options.order && mentionsEveryone(turnText)
+    const everyone = !dm && !options.order && (Boolean(options.everyone) || mentionsEveryone(turnText))
     const plan: PhoneTurnPlan = options.order ? { mode: 'mention', order: options.order, banter: false }
       : dm ? { mode: 'natural', order: participantIds.slice(0, 1), banter: false }
       : planPhoneGroupTurn({ speakers: present, mentionedIds, everyone, namedIds: findNamedParticipantIds(turnText, present), quotedIds: options.quotedIds, messages: baseMessages })
     const cap = options.order ? options.order.length : PHONE_GROUP_CALLS
     let speakerIds = [...plan.order]
-    if (!options.order && !dm) {
+    // v416：@ 了人就只有被 @ 的人回——插队券不能把他挤掉（以前 @ 一个人时插队的人会顶掉他）。
+    if (!options.order && !dm && plan.mode !== 'mention') {
       const jump = takePriority(readShop(), participantIds, speakerIds)
       if (jump) { writeShop(jump.shop); speakerIds = jump.speakerIds.slice(0, Math.max(speakerIds.length, 1)) }
     }
@@ -3939,11 +3953,12 @@ function App() {
       const caller = summonedBy.get(speakerId)
       const allowSkip = !dm && !options.order && !caller && plan.mode === 'natural' && index > 0
       const banter = !dm && !caller && plan.banter && index === plan.order.length - 1
-      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : phoneTurnNudge({ userName: identity.name, allowSkip, banter })
+      const summoned = summon && !caller && (plan.mode === 'mention')
+      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : summoned ? phoneSummonNudge(identity.name) : phoneTurnNudge({ userName: identity.name, allowSkip, banter })
       const nudge = options.continueWithoutUser && extra && !caller ? `${phoneDeliveryInstruction(speaker.name, identity.name, dm, true)}\n${extra}` : extra
       phoneSkipRef.current = null
       const next = await generateAssistant(conversation, groupMessages, speaker, conversationApiFor(conversation, speakerId, api), {
-        ...(options.continueWithoutUser ? { continueWithoutUser: true } : {}),
+        ...(options.continueWithoutUser || summoned ? { continueWithoutUser: true } : {}),
         explicitlyMentioned: plan.mode === 'mention' || mentionedIds.includes(speakerId) || Boolean(options.quotedIds?.includes(speakerId)) || Boolean(caller),
         ...(nudge ? { phoneNudge: nudge } : {}),
       })
@@ -3981,21 +3996,24 @@ function App() {
   const firePhoneBurst = async () => {
     const burst = phoneBurstRef.current
     if (burst.timer) window.clearTimeout(burst.timer)
-    const { convId, mentioned, quoted } = burst
+    const { convId, mentioned, quoted, everyone, summon } = burst
     phoneBurstRef.current = { timer: null, convId: '', firstAt: 0, mentioned: [], quoted: [] }
     if (!convId) return
     const conversation = conversationsRef.current.find((item) => item.id === convId)
     if (!conversation?.phone) return
     if (generationControllers.current.has(convId) || phoneTurnRunningRef.current.has(convId)) {   // 还有人在回：稍后再看
-      phoneBurstRef.current = { timer: window.setTimeout(() => { void firePhoneBurstRef.current() }, 800), convId, firstAt: Date.now(), mentioned, quoted }
+      phoneBurstRef.current = { timer: window.setTimeout(() => { void firePhoneBurstRef.current() }, 800), convId, firstAt: Date.now(), mentioned, quoted, everyone, summon }
       return
     }
-    if (!phoneUnanswered(conversation.messages).length) return
-    try { await runPhoneTurn(conversation, conversation.messages, { mentionedIds: mentioned, quotedIds: quoted }) }
+    // v416：她只发了 @（没有气泡）→ 没有「还没人回的那串」也照样把被 @ 的人叫出来（v414 在这里直接 return，@ 就丢了）。
+    const unanswered = phoneUnanswered(conversation.messages).length > 0
+    const summonOnly = !unanswered && Boolean(summon) && (mentioned.length > 0 || Boolean(everyone))
+    if (!unanswered && !summonOnly) return
+    try { await runPhoneTurn(conversation, conversation.messages, { mentionedIds: mentioned, quotedIds: quoted, everyone, ...(summonOnly ? { summon: true } : {}) }) }
     catch (error) { setChatError(error instanceof Error ? error.message : '回复失败') }
   }
   firePhoneBurstRef.current = firePhoneBurst
-  const armPhoneBurst = (conversationId: string, mentionedIds: string[] = [], quotedIds: string[] = []) => {
+  const armPhoneBurst = (conversationId: string, mentionedIds: string[] = [], quotedIds: string[] = [], everyone = false, summon = false) => {
     const burst = phoneBurstRef.current
     if (burst.timer && burst.convId !== conversationId) void firePhoneBurstRef.current()   // 别的聊天里等着的那串先回
     const current = phoneBurstRef.current
@@ -4009,6 +4027,8 @@ function App() {
       firstAt,
       mentioned: [...new Set([...(fresh ? [] : current.mentioned), ...mentionedIds])],
       quoted: [...new Set([...(fresh ? [] : current.quoted), ...quotedIds])],
+      everyone: Boolean((!fresh && current.everyone) || everyone),
+      summon: Boolean((!fresh && current.summon) || summon),
     }
   }
   /** 她还在打字：再等等（只在已经有一串在等时）。 */
@@ -4539,13 +4559,16 @@ function App() {
         const character = characters.find((item) => item.id === id)
         return { id, name: character?.name || '' }
       })
-      const visibleText = stripParticipantMentions(text, participants)
+      // v416 小手机：@名字 像微信那样留在她的气泡里；只有 @（没别的话）就不留气泡，只把人叫出来。普通群聊照旧把 @ 去掉。
+      const phoneAt = conversation.phone && !conversation.phone.dm ? parsePhoneUserMentions(text, participants) : null
+      const mentionOnly = Boolean(phoneAt && !phoneGame && !images.length && !stickerSend && isPhoneMentionOnly(text, participants))
+      const visibleText = mentionOnly ? '' : conversation.phone ? normalizeMentionText(text) : stripParticipantMentions(text, participants)
       // 引用回复只属于小手机，并且只跟着输入框发送（编辑重发等路径不带）。
       const activeQuote = conversation.phone && textOverride === undefined && quoteDraft?.conversationId === conversation.id ? { messageId: quoteDraft.messageId, author: quoteDraft.author, text: quoteDraft.text } : undefined
       if (activeQuote && (visibleText || images.length)) setQuoteDraft(null)
       const quotedIds = conversation.phone ? quotedParticipantIds(activeQuote, participants, sourceMessages) : []
       // 被引用的成员和 @ 一样算被点名。
-      const mentionedIds = prioritizeAddressed(findMentionedParticipantIds(text, participants), quotedIds)
+      const mentionedIds = prioritizeAddressed(phoneAt ? phoneAt.ids : findMentionedParticipantIds(text, participants), quotedIds)
       const userMessage = visibleText || images.length ? { id: nextMessageId(sourceMessages), role: 'user' as const, text: visibleText, ...(phoneGame ? { phoneGame } : {}), ...(images.length ? { images } : {}), ...(activeQuote ? { quote: activeQuote } : {}), ...stickerField } : null
       let baseMessages: Message[] = userMessage ? [...sourceMessages, userMessage] : sourceMessages
       // v414 连发：同一串里前一条带来的剧情更新提示留到这一串回完。
@@ -4577,7 +4600,14 @@ function App() {
       // v414 小手机（群聊 + 私聊）：照顾祁砚——她停手 ~3 秒（最多 15 秒）才叫他们回，这一串一起回；谁回由 runPhoneTurn 定。
       if (conversation.phone) {
         // 引用不算 @：被引用的人在 planPhoneGroupTurn 里加分（几乎总是先回），别人也可以接。
-        const atIds = findMentionedParticipantIds(text, participants)
+        const atIds = phoneAt ? phoneAt.ids : findMentionedParticipantIds(text, participants)
+        if (mentionOnly) {
+          // v416：只 @ 了人。她还有一串在等 → 把 @ 并进去马上回；否则直接叫被 @ 的人接着最近的聊天回她（不等 3 秒、没有气泡可等）。
+          // 走连发那条路：还有人在回（刚被停住、还没收完）也会等一下再叫，不会被丢掉。
+          armPhoneBurst(conversation.id, atIds, quotedIds, Boolean(phoneAt?.everyone), true)
+          await firePhoneBurstRef.current()
+          return
+        }
         if (!phoneGame && (textOverride === undefined || stickerSend)) { armPhoneBurst(conversation.id, atIds, quotedIds); return }
         await runPhoneTurn(conversation, baseMessages, { mentionedIds: atIds, quotedIds, stopRevision, ...(phoneGame ? { order: phoneGameSpeakers(phoneGame, participantIds) } : {}) })
         return
@@ -5825,7 +5855,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v415 · 2026.12.19 小手机可以换聊天背景了：聊天里点右上角 ••• →「设置当前聊天背景」，每个聊天单独设，也可以给所有小手机聊天设一张默认的，能从相册选、恢复微信浅灰、调暗；「分段气泡」开关去掉了，小手机固定一句一个气泡</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v416 · 2026.12.19 小手机群里 @ 谁，谁一定回：只发一个 @（选人框、长按头像、手打都行）不会留下「@名字」气泡，被 @ 的人直接接着刚才的聊天回你；@ 加别的话时，@名字 像微信一样留在你的气泡里</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

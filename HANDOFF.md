@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v415**，全量测试 1396 过，`npm run lint` / `npm test` / `npm run build` 过。v415 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v416**，全量测试 1406 过，`npm run lint` / `npm test` / `npm run build` 过。v416 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  00. 小手机 @（v416）：群里只发 @谢聿衡（选人框 / 长按头像 / 手打）→ 不留气泡、谢聿衡 3 秒内开始回、接的是刚才的话；@ 加一句话 → 气泡里带 @谢聿衡、只有他回。
   0. 小手机聊天背景（v415）：iPhone 上「从相册选择」能不能弹出相册、选完是不是马上换上；深色图上名字/时间看不看得清；调暗滑条拖起来顺不顺；键盘弹出时背景会不会跳。
   1. 小手机谁来回（v414）：群里不 @ 时是不是太安静 / 太吵；连发 3 秒合不合适；长按群友头像 @TA 会不会冒系统菜单。
   2. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
@@ -15,6 +16,17 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v416（Hark）小手机群聊 @ 谁谁一定回
+- 她录屏（群「小群～戏外小手机（9）」）：秦放刚回完 → 选人框选谢聿衡 → 输入框只有「@谢聿衡 」→ 发送 → 没气泡、谢聿衡也没回。
+- 真正原因（v414 连发引入）：群聊发送时 `stripParticipantMentions` 把 @ 去掉 → 只剩空字 → 不建她的消息（userMessage=null），但照样 `armPhoneBurst` 等 3 秒；到点 `firePhoneBurst` 里 `if (!phoneUnanswered(...).length) return`——最后一条是秦放的，「还没人回的那串」是空的，带着的 @ 直接丢了。v414 以前是直接调 runPhoneTurn 所以没事。顺带查出的第二个坑：`takePriority`（商店插队券）在 @ 一个人时会 `slice(0,1)` 把被 @ 的人顶掉。解析器本身认得选人框的「@名字 」，零宽字符 / 特殊空格以前不认（现在认了）。
+- 改法（App.tsx sendMessage 群聊分支 + runPhoneTurn + firePhoneBurst；纯函数在 phoneGroupTurn.ts）：
+  - `parsePhoneUserMentions`：去零宽字符（U+200B–200D/2060/FEFF/00AD），@ 后允许各种空格（NBSP、U+2000–200A、U+2005、U+3000），三字名可只写后两字，全角＠，@所有人/全员。`isPhoneMentionOnly` = 去掉 @ 后只剩空白/标点。
+  - 只有 @（小手机群聊、无图无表情无游戏）：**不建任何气泡、也不加系统提示行**；走连发那条路 `armPhoneBurst(..., everyone, summon=true)` 再立刻 fire。fire 时没有未回的那串但 summon 有 @ → `runPhoneTurn({ summon:true, mentionedIds, everyone })`：被 @ 的人以 continueWithoutUser 请求，挂一句 `phoneSummonNudge`「{她}在群里 @ 了你，接着最近的聊天回她。」（只进这次请求）。她之前已经有一串在等 → @ 并进那串马上回。还有人在回 → 800ms 后再看（不会丢）。
+  - @ 加别的话：小手机里**不再去掉 @名字**，气泡原样（像微信），只去零宽字符；普通（非小手机）群聊照旧去掉。
+  - @ 了人（plan.mode==='mention'）不用插队券。
+  - 被 @ / 被引用 / 被群友叫到（explicitlyMentioned）的人回 [不接话]：再请一次（`phoneMentionRetryNudge`「{她}在群里 @ 了你，直接回她，一句一行。」），还是不说就报错「X这次没回出来…」，不再悄悄跳过。本来被 @ 时就不挂「可以 [不接话]」那句（allowSkip 只在 natural）。
+- 测试 src/phoneMentionV416.test.ts（只发 @ 的三种来源 + 零宽/特殊空格 + 多人/所有人；@ 加话；插队；[不接话] 重试）；wakePackage 版本断言随改。**未真机，也没在浏览器里点过**（单测 + 构建）。
 
 ### 2026-12-19 v415（Hark）小手机聊天背景 + 去掉「分段气泡」开关
 - 她截图：群「聊天信息」里还挂着「分段气泡（按句子一条条显示…）」开关；要像微信「设置当前聊天背景」那样给小手机换壁纸。
