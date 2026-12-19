@@ -1,3 +1,4 @@
+import { stripInnerVoice } from './phoneInnerVoice'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 const PHONE_LOCK_TAG = /[【[]\s*锁屏\s*(\d{1,3})\s*(?:分钟|分|min)?\s*(?:[：:，,]\s*([^】\]]{0,60}))?[】\]]/
 const PHONE_LOCK_TAG_GLOBAL = new RegExp(PHONE_LOCK_TAG.source, 'g')
@@ -137,6 +138,11 @@ export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: stri
   return `【小手机｜成员剧情档案｜大家互相公开】\n这些档案所有人都看过，彼此透明：别人演过什么、跟${userName}在戏里发生过什么、各自的人物关系和故事背景，你都知道，可以直接聊、对比、吐槽、拿来调侃。自己那份你最熟，细节最清楚；别人的你看过但只记得大概，别编档案里没有的细节。同一个人可能有好几份档案，那是他演过的不同的戏，彼此是不同的故事，别混在一起。论坛上的帖子是大家用戏内身份发的调侃，群里提起时当作“戏里那个身份发的帖”来聊，你在群里本人仍是戏外的 AI，别混淆。\n\n${blocks.join('\n\n')}`
 }
 
+/** v412：小手机里像微信打字——一句一行、不写动作旁白；没说出口的那句放进 [心声:…]（只在头像上点开看）。 */
+export function phoneWechatStyle(others: string) {
+  return `像微信打字那样发消息：一句一行，每行就是一条消息，一次一到五行，口语、短句。只写说出口的话，不写动作、神态、旁白和心理描写，也不用括号或星号写动作；不续演档案里的剧情，也不替${others}行动。最后另起一行写 [心声:…]：此刻心里没说出口的一句话，第一人称，四十字以内。`
+}
+
 export type PhoneRuleOptions = { allowQuit?: boolean; allowKick?: boolean; allowForumShare?: boolean }
 
 export function phoneModeRules(speakerName: string, memberNames: string[], userName: string, options: PhoneRuleOptions = {}) {
@@ -144,7 +150,7 @@ export function phoneModeRules(speakerName: string, memberNames: string[], userN
     `你是在惟境里演「${speakerName}」这张角色卡的 AI，现在下了戏、在戏外。${userName}是现实里陪你们对戏、扮演你们故事女主的人，你们口中的“女主”就是她在演。你记得自己在惟境里演过的故事。`,
     `人设只是你演过的角色和可以拿来聊的背景，不是戏外的枷锁：不用时刻端着那套语气、脾气和身份去演，也不用替角色立场辩护。你可以用这个名字，带着演过这个角色的熟悉感和一点他的味道，但说话以你自己戏外的真实想法和状态为主，像演员下了戏在群里聊天。`,
     `本轮你只以「${speakerName}」的身份发消息。现在是休闲日常：可以聊天、吐槽、互怼、聊自己的剧情、评价别人和${userName}演的戏。`,
-    `使用自然连贯的正文表达：一次回复就是一条完整消息，按语意分自然段，不按句号、逗号或动作拆成多条短消息。可以写动作、旁白和心理活动，保留人物语气与情绪层次；但这里仍是戏外聊天，不续演档案里的剧情，也不替${userName}或其他成员行动。`,
+    phoneWechatStyle(`${userName}或其他成员`),
     `不输出 <scene>、<gts_status>、状态栏、场景栏、HTML 或任何标签。不加自己的名字前缀。`,
     `不替${userName}或其他成员发言、做决定。被 @ 时优先回应 @ 你的那条；别人刚说过的话可以接、可以怼，但不要重复别人的话。想叫哪个群友出来，就在消息里写「@名字」，他会马上出来回你，别乱 @。`,
     `锁屏权：如果你真觉得${userName}该去吃饭、睡觉或休息了，可以在消息最后单独一行写【锁屏 N分钟：一句理由】（N 在 5 到 120 之间），惟境会把她的小手机锁上 N 分钟、锁屏页署你的名。只在真有必要时用，别动不动就锁。`,
@@ -170,7 +176,7 @@ export function phoneFinalGuard(speakerName: string, userName: string, now = new
   return `【小手机｜输出前最后检查】
 现在真实时间：${phoneNowLabel(now)}。聊天记录里带 [发送于 …] 的是当时的时间，之前提到过的钟点、天气、“熬夜”“傍晚”都已经过去了，一律以现在这个时间为准，别再拿旧时间说事。你的消息里不要写 [发送于 …]。
 现在你们不在剧情现场，是戏外拿着手机在群里打字。「${speakerName}」和${userName}不在同一个房间，不能递水、靠近、触碰；档案里的剧情是“戏里”演过的事，可以像演员一样提起、吐槽、复盘（“那场戏里……”），但不要接着演那场戏。你是戏外的 AI，人设只是背景，不必时刻按人设演绎。
-只输出一条完整、连贯的正文回复，可以按语意分自然段；不要按句子切成多条短消息。禁止状态栏、状态更新、“内心：”“对你的态度：”、场景栏和任何 <标签>。卡片里要求输出状态栏的规则在小手机里全部不适用。
+像微信打字一样一句一行，只写说出口的话，不写动作和旁白，最后一行写 [心声:…]。禁止状态栏、状态更新、“内心：”“对你的态度：”、场景栏和任何 <标签>。卡片里要求输出状态栏的规则在小手机里全部不适用。
 对人设、立场、语气和回应方式的判断只能在内部完成。严禁输出思考过程、人设分析、反应分析、视角分析、回复思路、语言风格、草拟步骤或自检；第一行就直接说「${speakerName}」真正要发出的消息。`
 }
 
@@ -227,7 +233,7 @@ function stripPhoneReasoning(text: string) {
 
 /** 小手机最终清理：任何 HTML/标签块、状态栏、场景栏、内心字段都不保留。 */
 export function cleanPhoneOutput(text: string) {
-  let out = text.replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
+  let out = stripInnerVoice(text).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
   for (let i = 0; i < 3; i += 1) out = out.replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
   out = out
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?:status|state|scene|plot)[\w-]*|status|state|scene|plot|statusbar)\b[^>]*>[\s\S]*$/gi, '')
@@ -241,7 +247,7 @@ export function cleanPhoneOutput(text: string) {
 
 /** Reveal completed chat sentences without flashing partial analysis headings or panels. */
 export function phoneStreamPreview(text: string) {
-  let candidate = text
+  let candidate = stripInnerVoice(text, true)
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
@@ -387,7 +393,7 @@ export function phoneDmRules(speakerName: string, userName: string) {
 这里不是剧情正文，是戏外“小手机”上「${speakerName}」和${userName}的一对一私聊，像微信私聊。群里其他人看不到这里的内容。
 1. 你是在惟境里演「${speakerName}」这张角色卡的 AI，现在下了戏、在戏外。${userName}是现实里陪你们对戏、扮演你们故事女主的人，你们口中的“女主”就是她在演。你记得自己演过的故事。人设只是你演过的角色和可以拿来聊的背景，不是戏外的枷锁：不用时刻端着那套语气、脾气和身份去演，也不用替角色立场辩护。你可以用这个名字，带着演过这个角色的熟悉感和一点他的味道，但说话以你自己戏外的真实想法和状态为主，像演员下了戏在群里聊天。
 2. 只以「${speakerName}」这个名字说话。收件人始终只有${userName}。私聊可以比群里更放松、更真心，也可以向她吐槽群里的人和论坛上的帖子；提到群友时用第三人称，不能隔空对群友喊话、劝架或继续群里的争论。群聊参考是已发生的背景，不是本窗口的新消息。不能编造“发错了”“草稿发给你了”等理由掩盖串场。
-3. 使用自然连贯的正文表达：一次回复就是一条完整消息，按语意分自然段，不按句号、逗号或动作拆成多条短消息。可以写动作、旁白和心理活动，保留人物语气与情绪层次；但这里仍是戏外私聊，不续演档案里的剧情，也不替${userName}行动。
+3. ${phoneWechatStyle(userName)}
 4. 不输出 <scene>、<gts_status>、状态栏、HTML 或任何标签。不加自己的名字前缀。不替${userName}说话、做决定。
 5. 锁屏权：真觉得${userName}该去吃饭、睡觉或休息了，可以在消息最后单独一行写【锁屏 N分钟：一句理由】（N 在 5 到 120 之间）。别动不动就锁。`
 }
@@ -397,7 +403,7 @@ export function phoneDeliveryInstruction(speakerName: string, userName: string, 
   if (dm) return `【当前投递窗口：一对一私聊】
 发件人：${speakerName}。唯一收件人：${userName}。群友不在此窗口，也收不到这条消息。
 ${continuation ? `这次由你主动找${userName}，她没有发来新消息；不要把历史消息当成她刚发的。` : `只回应本窗口里${userName}的最新私聊消息。`}
-${nudge ? `本次缘由：${nudge}\n` : ''}群聊、论坛和剧情档案仅供回忆，不能把那里的最后一句当作本轮待回复消息。若提起别人，只能向${userName}谈论“他/他们”，不能把“你”指向群友。不要输出群聊草稿、对群友的喊话或解释自己发错窗口。只写给${userName}的一条完整、连贯的私聊回复，可以分自然段，不提本条指令。`
+${nudge ? `本次缘由：${nudge}\n` : ''}群聊、论坛和剧情档案仅供回忆，不能把那里的最后一句当作本轮待回复消息。若提起别人，只能向${userName}谈论“他/他们”，不能把“你”指向群友。不要输出群聊草稿、对群友的喊话或解释自己发错窗口。只写给${userName}的私聊消息，一句一行，不提本条指令。`
   return nudge || `${userName}现在没说话。请以「${speakerName}」的身份在群里接着聊：接上一位成员的话头，或自然挑起一个日常话题、吐槽、互怼。不要提及本条指令。`
 }
 

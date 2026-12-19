@@ -1,0 +1,142 @@
+/* v412 小手机仿微信（照顾祁砚 src/xiaoshouji.css）。
+   规矩：消息区不用 backdrop-filter；浮层都是 div（不用裸 header）；最后 import，主题的 .wx-* / .message-row 规则管不到 .pwx-*。 */
+
+/* 底色：没设壁纸时就是微信的浅灰 */
+.phone-canvas:not(.has-wallpaper) .chat-page.phone-chat { background: #ededed; }
+
+/* 顶栏：‹  名字（N）  ••• */
+html .phone-canvas .chat-page.phone-chat > .chat-header {
+  grid-template-columns: 44px minmax(0, 1fr) 44px; min-height: calc(50px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 6px 0;
+  background: rgba(237, 237, 237, .97); border-bottom: .5px solid rgba(0, 0, 0, .08); pointer-events: auto;
+}
+html .phone-canvas .chat-page.phone-chat > .chat-header::before { display: none; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .drawer-trigger { width: 44px; height: 44px; padding: 0; border: 0 !important; background: transparent !important; box-shadow: none !important; color: #191919; display: grid; place-items: center; }
+.chat-page.phone-chat .pwx-back-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity { justify-content: center; min-width: 0; text-align: center; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity > img,
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity > span { display: none; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity > div { min-width: 0; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity strong { font-size: 17px !important; font-weight: 600 !important; color: #191919; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .chat-identity small { display: none; }
+html .phone-canvas .chat-page.phone-chat > .chat-header.pwx-typing-head .chat-identity small { display: block; margin-top: 1px; color: #8a8a8a; text-align: center; }
+html .phone-canvas .chat-page.phone-chat > .chat-header .more-button { color: #191919; font-size: 20px; letter-spacing: -1px; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+/* 消息列表 */
+html .phone-canvas .chat-page.phone-chat > .message-list { padding-left: 0; padding-right: 0; padding-top: calc(62px + env(safe-area-inset-top)); gap: 14px; }
+.chat-page.phone-chat .message-list > .phone-time-divider { align-self: center; margin: 2px auto; padding: 2px 6px; border-radius: 4px; background: none; color: #8a8a8a; font-size: 12px; }
+.phone-canvas.has-wallpaper .chat-page.phone-chat .message-list > .phone-time-divider { background: rgba(0, 0, 0, .18); color: #fff; }
+.chat-page.phone-chat .message-list > .phone-system-notice,
+.chat-page.phone-chat .message-list > .sensor-event-line,
+.chat-page.phone-chat .message-list > .context-summary-divider,
+.chat-page.phone-chat .message-list > .chat-load-earlier { margin-left: 12px; margin-right: 12px; }
+
+.pwx-msg { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 100%; }
+.pwx-row { display: flex; align-items: flex-start; gap: 10px; padding: 0 12px; min-width: 0; }
+.pwx-msg.me .pwx-row { flex-direction: row-reverse; }
+html .phone-canvas .pwx-avatar {
+  flex: 0 0 40px; width: 40px !important; height: 40px !important; min-height: 0 !important; margin: 0; padding: 0 !important;
+  position: relative; display: grid; place-items: center; overflow: visible; border: 0 !important; border-radius: 5px !important;
+  background: #c9c9c9 !important; box-shadow: none !important; color: #fff; font-size: 17px !important; font-weight: 600; -webkit-tap-highlight-color: transparent;
+}
+.pwx-avatar > img { width: 100%; height: 100%; border-radius: 5px; object-fit: cover; display: block; pointer-events: none; }
+.pwx-avatar > span { pointer-events: none; font-size: 17px; font-weight: 600; }
+.pwx-avatar.has-voice { cursor: pointer; }
+.pwx-avatar.has-voice::after {
+  content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1px rgba(0, 0, 0, .12);
+}
+.pwx-col { min-width: 0; max-width: calc(100% - 110px); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.pwx-msg.me .pwx-col { align-items: flex-end; }
+.pwx-name { font-size: 12px; line-height: 1.2; color: #8a8a8a; padding: 0 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-canvas.has-wallpaper.wallpaper-dark .pwx-name { color: rgba(255, 255, 255, .86); text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.pwx-bubble {
+  position: relative; max-width: 100%; padding: 9px 12px; border-radius: 8px;
+  background: #fff; color: #111;
+  font-size: var(--chat-font-size, 16px); line-height: 1.5; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.pwx-bubble::before {
+  content: ""; position: absolute; top: 14px; left: -5px; width: 10px; height: 10px;
+  background: inherit; transform: rotate(45deg); border-radius: 2px;
+}
+.pwx-msg.me .pwx-bubble { background: #95ec69; color: #111; }
+.pwx-msg.me .pwx-bubble::before { left: auto; right: -5px; }
+.pwx-bubble.pwx-act-only, .pwx-bubble.pwx-typing { color: #9a9a9a; }
+.pwx-col .message-images { margin: 0; max-width: 180px; }
+.pwx-col .message-images img { border-radius: 6px; }
+.pwx-col .phone-message-quote { max-width: 100%; margin: 0; padding: 6px 9px; border: 0; border-radius: 4px; background: rgba(0, 0, 0, .06); color: #7a7a7a; font-size: 12.5px; line-height: 1.45; text-align: left; }
+.phone-canvas.has-wallpaper .pwx-col .phone-message-quote { background: rgba(255, 255, 255, .78); color: #555; }
+.pwx-msg > .pwx-versions { align-self: flex-start; margin: -8px 0 0 62px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9a9a9a; }
+.pwx-msg > .pwx-versions button { border: 0; background: none; color: inherit; padding: 2px 6px; }
+
+/* 长按菜单（气泡上方深灰一条） */
+.pwx-menu-layer { position: fixed; inset: 0; z-index: 130; -webkit-touch-callout: none; user-select: none; }
+.pwx-menu { position: fixed; display: flex; border-radius: 8px; overflow: hidden; background: #4c4c4c; box-shadow: 0 6px 20px rgba(0, 0, 0, .22); max-width: calc(100vw - 16px); }
+html .phone-canvas .pwx-menu button, .pwx-menu button {
+  flex: 0 0 auto; min-height: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: #fff; font-size: 13px !important; font-weight: 400 !important; padding: 10px 11px; white-space: nowrap; cursor: pointer;
+}
+.pwx-menu button + button { border-left: .5px solid rgba(255, 255, 255, .16); }
+.pwx-menu button:active { background: rgba(255, 255, 255, .1); }
+
+/* 心声卡 */
+.pwx-voice-layer { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, .28); }
+.pwx-voice-card { width: min(300px, 86vw); padding: 16px 18px 18px; border-radius: 14px; background: #fff; color: #222; box-shadow: 0 14px 40px rgba(0, 0, 0, .2); }
+.pwx-voice-card small { display: block; font-size: 12px; color: #8a8a8a; margin: 0 0 8px; letter-spacing: .5px; }
+.pwx-voice-card p { margin: 0; font-size: 15.5px; line-height: 1.65; }
+.pwx-voice-card p + small { margin-top: 14px; }
+.pwx-voice-card .pwx-voice-act { font-size: 14px; color: #777; }
+.pwx-voice-card .pwx-voice-act + .pwx-voice-act { margin-top: 4px; }
+html .phone-canvas .pwx-voice-card .pwx-voice-pat { display: block; margin: 14px 0 0 auto; padding: 4px 0; border: 0; background: none; box-shadow: none; min-height: 0; color: #576b95; font-size: 13px !important; font-weight: 400 !important; }
+
+/* 输入栏：语音 | 输入框 | 😊 | ⊕（有字时 ⊕ 变绿色「发送」） */
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer {
+  left: 0 !important; right: 0 !important; bottom: 0 !important; transform: none !important; width: 100% !important; max-width: none;
+  min-height: 0; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)) !important;
+  border: 0 !important; border-top: .5px solid rgba(0, 0, 0, .08) !important; border-radius: 0 !important;
+  background: #f7f7f7 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px 34px; grid-template-rows: auto auto auto auto;
+  grid-template-areas: "thumbs thumbs thumbs thumbs" "quote quote quote quote" "voice input emoji plus" "panel panel panel panel";
+  column-gap: 8px; row-gap: 0; align-items: end;
+}
+html[data-kb] .phone-canvas .chat-page.phone-chat > .composer.pwx-composer { padding-bottom: 8px !important; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-ready { grid-template-columns: 34px minmax(0, 1fr) 34px auto; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer::before { display: none; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .composer-images { grid-area: thumbs; margin-bottom: 8px; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .composer-quote { grid-area: quote; margin-bottom: 8px; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > textarea {
+  grid-area: input; align-self: end; min-height: 40px; max-height: 146px; margin: 0; padding: 9px 10px !important;
+  border: 0; border-radius: 6px; background: #fff !important; color: #111 !important; caret-color: #07c160; text-shadow: none !important;
+  font-size: 17px; line-height: 1.3;
+}
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > textarea::placeholder { color: #a3a3a3 !important; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > :is(.pwx-key, .composer-plus) {
+  width: 34px; height: 34px; min-height: 0; margin: 0 0 3px; padding: 0; border: 0 !important; border-radius: 50% !important;
+  background: none !important; box-shadow: none !important; color: #191919; display: grid; place-items: center;
+}
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-voice-key { grid-area: voice; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-emoji-key { grid-area: emoji; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-emoji-key[aria-pressed="true"] { color: #07c160; }
+.pwx-key svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .composer-plus {
+  grid-area: plus; border: 1.6px solid #191919 !important; width: 30px; height: 30px; margin: 0 2px 5px; font-size: 22px !important; font-weight: 300 !important; line-height: 1; color: #191919;
+}
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .send-button { grid-area: plus; display: none; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-ready > .composer-plus { display: none; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-ready > .send-button {
+  display: block; width: auto; min-width: 56px; height: 34px; margin: 0 0 3px; padding: 0 12px; border: 0; border-radius: 5px;
+  background: #07c160 !important; color: #fff !important; box-shadow: none !important; font-size: 15px !important; font-weight: 500 !important;
+}
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-ready > .send-button.stop { background: #b9b9b9 !important; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .composer-expand { display: none; }
+
+.pwx-emoji-panel {
+  grid-area: panel; margin-top: 8px; height: 216px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); align-content: start; gap: 4px;
+}
+html .phone-canvas .pwx-emoji-panel button {
+  height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none;
+  font-size: 26px !important; font-weight: 400 !important; line-height: 1; color: #191919;
+}
+html .phone-canvas .pwx-emoji-panel button > span { font-size: 26px; font-weight: 400; line-height: 1; }
+html .phone-canvas .pwx-emoji-panel button:active { background: rgba(0, 0, 0, .06); }

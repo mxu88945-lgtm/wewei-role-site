@@ -3,18 +3,25 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-16 17:20 CST，Hark 写）
-- 线上版本：**v399**，全量测试 1328 过，`npm run build` 过。v386–v397 都**没真机测**，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-19 CST，Hark 写）
+- 线上版本：**v412**，全量测试 1368 过，`npm run lint` / `npm run build` 过。v412 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
-- 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。
+- 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
-  0. 工坊窗口（v399）：••• 改右侧抽屉（WorkshopCopilotDrawer.tsx，复用人格窗口 persona-drawer/persona-settings-* 样式）；助手头像/名字可改（workshopCopilotIdentity.ts，存 weijing.workshopCopilotIdentity，名字拼进唯一 system）。清空会话要点两次确认。v396 修抽屉被 .workshop-window(118) 盖住。v397 输入框改圆形＋（图片 / 文件，文件用 chatAttachments，只在发出那一轮给模型，24k 字预算）+ 小圆箭头。
-  1. 工坊助手（v399）：聊天记录是否换卡/保存后还在、压缩后旧记录还在、记忆库顶部「助手人设」写了是否生效。
-  2. 全局记忆模型她选了 Mistral Large 4（海获 `nv/mistral-large-4-1t-a52b`），约好聊几轮去记忆库看有没有新条目。
-  3. 谢聿衡卡（v399 状态栏顺序）：已开的聊天要编辑或重开才显示对。
+  0. 小手机微信样式（v412）：群聊/私聊一句一个气泡、长按气泡菜单、头像白点心声、输入栏 语音/😊/＋。语音键只是拉起键盘（用键盘上的麦克风），没有真的按住说话。小手机里不再走布丁/档案主题。
+  1. 工坊窗口 / 工坊助手记忆与人设（v399）、全局记忆模型 Mistral Large 4、谢聿衡卡状态栏顺序——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v412（Hark）小手机仿微信（照顾祁砚 1.0.116 小手机 + 心声）
+- 她截图：小手机里谢聿衡一大块白字 + 底下灰色动作旁白，不要；要顾祁砚那种微信。
+- 渲染（App.tsx renderChatMessage 里 `if (activeConversation?.phone)` 那段，样式 src/phone-wechat.css，最后 import，类名 .pwx-*）：他一行一个白气泡带小尖角、每个气泡都有 40px 方圆角头像，群里头像旁写名字；她的绿气泡 #95ec69 在右；没设壁纸时底色 #ededed；顶栏 ‹ 标题 •••。小手机不再用档案/布丁主题（archiveTheme 在小手机恒为 null）。旧消息：splitPhoneBubbles(text, { short: false }) 按行拆，>90 字的旧段落按句号切成 ≤60 字几条；（…）/*…* 动作不显示在气泡间，收进头像后面的卡片；整条只有动作 → 气泡「……」。分段气泡开关（phoneSplit）开着时仍按旧的细切+上限。
+- 长按（src/usePhoneLongPress.ts，460ms，挪 >10px/抬手/滚动取消，contextmenu 也行）→ PhoneMessageMenu（src/PhoneWechat.tsx）气泡上方深灰条：复制 引用 收藏 删除 重新生成（+ 最后一条私聊「接着说」、「更多」= 旧的操作面板：编辑/撤回/分线/转到群里）。消息上的 ☆ ••• ▶ 时间都不画了；多版本时消息下面一行「‹ 第 n / m 版 ›」。
+- 心声（src/phoneInnerVoice.ts）：提示词让他最后一行写 `[心声:…]`；生成时先 extractInnerVoice 再清理，withInnerVoice 放回存储正文末尾（重新生成各版各带）。cleanPhoneOutput / phoneStreamPreview 一律剥掉（显示、引用、复制、发回模型、群聊/私聊互看都看不到）。有心声或旧动作的那条第一个头像右上小白点，点头像弹 PhoneVoiceCard（点哪都关，卡里留「拍一拍」，因为这个头像的点按不再拍一拍）。
+- 提示词（phoneGroup.ts phoneWechatStyle，群聊规则第 4 条、私聊第 3 条共用）：一句一行、一到五行、只写说出口的话、不写动作神态旁白心理、最后 [心声:…]（≤40 字）；最后检查/私聊投递/内部分析重试三处「完整连贯、分自然段」改成「一句一行」。
+- 输入栏（同一个 .composer，键盘逻辑不变）：语音键（只 focus 输入框）| 输入框 | 😊（PhoneEmojiPanel 48 个系统 emoji，插进输入框）| ＋（有字/有图/生成中变绿色「发送」/停止）。整条贴底、无圆角、无 blur。
+- 测试 src/phoneWechatV412.test.ts；phoneGroup / themeFrostnote 两条断言随改。本地 Chromium 390px 截图看过群聊、长按菜单、心声卡、表情面板；**未真机**。
 
 ### 2026-12-16 v399（Hark）
 - AI 工坊窗口 ••• 底部弹层改右侧抽屉，分「一起做卡」「会话」两组，子页：头像与名字、参考卡、快捷说法、模型与渠道、已压缩会话记忆、草稿预览。顶栏头像点一下直接进改头像名字。

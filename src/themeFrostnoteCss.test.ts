@@ -39,7 +39,7 @@ describe('v367 磨砂信笺 is a selectable archive theme in the main chat', () 
 
   it('covers every view the archive themes cover: 主聊天 / 长剧情 (same chat page, single + group) and 人格窗口', () => {
     // 主聊天和长剧情是同一个 chat-page：除了小手机，档案主题都生效（和浅灰信笺同一个判断）。
-    expect(app).toMatch(/const archiveTheme = chatTheme === 'pudding' \? 'pudding' : !activeConversation\?\.phone && \([^)]*chatTheme === 'frostnote'\) \? chatTheme : null/)
+    expect(app).toMatch(/const archiveTheme = activeConversation\?\.phone \? null : chatTheme === 'pudding' \? 'pudding' : \([^)]*chatTheme === 'frostnote'\) \? chatTheme : null/)
     // 人格窗口：主题库里能选（不过滤），存得住，消息走同一套 messageThemeLayout。
     expect(app).toContain('appearanceControls={{ values: displayAppearance, themes: allThemes,')
     const stored = normalizePersonaAppearance({ theme: { id: 'frostnote', name: '磨砂信笺', mode: 'frostnote', baseColor: '#eeefef', textColor: '#33312f', narrationColor: '#6f6c69', quoteColor: '#3a6482' } })

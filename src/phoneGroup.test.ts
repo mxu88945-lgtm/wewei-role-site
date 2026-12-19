@@ -91,10 +91,11 @@ describe('phone group', () => {
     expect(archive).not.toContain('<scene>')
   })
 
-  it('rules keep one coherent body instead of splitting it into short chat bubbles', () => {
+  it('v412: rules ask for short WeChat lines (one per line), no actions, inner voice last', () => {
     const rules = phoneModeRules('谢聿衡', ['谢聿衡', '顾祁砚'], '惟惟')
-    expect(rules).toContain('一条完整消息')
-    expect(rules).toContain('不按句号、逗号或动作拆成多条短消息')
+    expect(rules).toContain('一句一行')
+    expect(rules).toContain('不写动作、神态、旁白和心理描写')
+    expect(rules).toContain('[心声:')
     expect(rules).not.toContain('每条一般不超过 40 字')
     expect(rules).toContain('不输出 <scene>')
   })

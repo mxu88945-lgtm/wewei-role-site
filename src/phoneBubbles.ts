@@ -19,23 +19,41 @@ function shortSentences(line: string) {
   return out.map((item) => item.replace(/[，,]$/, ''))
 }
 
+/** v412：不细分时，只把旧的长段落（>90 字）按句号切成每块 ≤60 字左右的几条，像连着发的几条微信。 */
+function longLineChunks(line: string) {
+  if (line.length <= 90) return [line]
+  const sentences = line.match(/[^。！？!?…~～]+(?:[。！？!?…~～]+[”’」』"'）)]*|$)/g)?.map((item) => item.trim()).filter(Boolean) || [line]
+  const out: string[] = []
+  for (const sentence of sentences) {
+    const last = out[out.length - 1]
+    if (last !== undefined && last.length + sentence.length <= 60) out[out.length - 1] = last + sentence
+    else out.push(sentence)
+  }
+  return out
+}
+
 /** 小手机微信样式：每行台词一个气泡，括号/星号里的动作变成气泡间的小灰字。 */
-export function splitPhoneBubbles(text: string): PhoneBubble[] {
+export function splitPhoneBubbles(text: string, options: { short?: boolean } = {}): PhoneBubble[] {
+  const short = options.short !== false
   const result: PhoneBubble[] = []
-  for (const raw of text.split(/\n+/)) {
+  // v412：转发论坛的卡片（【分享论坛…】起到末尾）整块一个气泡，不按行拆。
+  const card = text.search(/【分享论坛(?:帖子|楼层)】/)
+  const body = card >= 0 ? text.slice(0, card) : text
+  for (const raw of body.split(/\n+/)) {
     const line = raw.trim()
     if (!line) continue
     let cursor = 0
     for (const match of line.matchAll(ACT_PART)) {
       const before = line.slice(cursor, match.index).trim()
-      if (before) shortSentences(before).forEach((item) => result.push({ kind: 'say', text: item }))
+      if (before) (short ? shortSentences(before) : longLineChunks(before)).forEach((item) => result.push({ kind: 'say', text: item }))
       const inner = match[0].slice(1, -1).trim()
       if (inner) result.push({ kind: 'act', text: inner })
       cursor = (match.index || 0) + match[0].length
     }
     const rest = line.slice(cursor).trim()
-    if (rest) shortSentences(rest).forEach((item) => result.push({ kind: 'say', text: item }))
+    if (rest) (short ? shortSentences(rest) : longLineChunks(rest)).forEach((item) => result.push({ kind: 'say', text: item }))
   }
+  if (card >= 0 && text.slice(card).trim()) result.push({ kind: 'say', text: text.slice(card).trim() })
   // 只剩一个右引号/右括号的气泡（例如模型把 ” 或 」 单独换了一行）并回上一句。
   return result.reduce<PhoneBubble[]>((out, bubble) => {
     const prev = out[out.length - 1]

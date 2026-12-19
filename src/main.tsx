@@ -32,10 +32,11 @@ import './theme-scrapbook.css'
 import './theme-archives.css'
 import './theme-wide-text.css'
 import './story-composer.css'
+import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-19-settings-cards-longdup-v411'
+const SERVICE_WORKER_RELEASE = '2026-12-19-phone-wechat-v412'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
