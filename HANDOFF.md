@@ -4,18 +4,27 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v416**，全量测试 1406 过，`npm run lint` / `npm test` / `npm run build` 过。v416 没真机测，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v417**，全量测试 1415 过，`npm run lint` / `npm test` / `npm run build` 过。v417 没真机测，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  000. 小手机群聊放开（v417）：不 @ 时是不是像真群（有时没人接、有时几个人接连插嘴、互相聊）；会不会太吵 / 聊太久；人和人之间那一下停顿合不合适；@所有人 是不是每个人都回。
   00. 小手机 @（v416）：群里只发 @谢聿衡（选人框 / 长按头像 / 手打）→ 不留气泡、谢聿衡 3 秒内开始回、接的是刚才的话；@ 加一句话 → 气泡里带 @谢聿衡、只有他回。
   0. 小手机聊天背景（v415）：iPhone 上「从相册选择」能不能弹出相册、选完是不是马上换上；深色图上名字/时间看不看得清；调暗滑条拖起来顺不顺；键盘弹出时背景会不会跳。
-  1. 小手机谁来回（v414）：群里不 @ 时是不是太安静 / 太吵；连发 3 秒合不合适；长按群友头像 @TA 会不会冒系统菜单。
+  1. 小手机连发（v414）：连发 3 秒合不合适；长按群友头像 @TA 会不会冒系统菜单。
   2. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
   3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-19 v417（Hark）小手机群聊放开：谁想回谁接，像真人微信群
+- 她说：「谁想回谁接都可以」，不要一轮最多 3 个；「像人类微信群一样」——有时没人接、有时几个人一下子接上、角色之间闲聊也行，人和人之间要有点像打字的停顿。
+- 去掉：`PHONE_GROUP_CALLS = 3`、`PHONE_GROUP_BANTER_P`（30%）、45% 两人；@ 4 个以上 / @所有人 不再截到 3 个。
+- phoneGroupTurn.ts：`planPhoneGroupTurn` 只定「排好的人」——@ 了谁就全是谁（不限人数，按 @ 顺序）；@所有人 = 全员按相关度；没 @ = 打分最高的一个。新 `pickNextPhoneSpeaker`：每回完一条挑下一个——不挑刚说完的、不挑上一条之后已经 [不接话] 的；打分 = 随机 0–0.9 + 被上一条角色消息点到名 +3 + 她这串叫到/引用/@ 了但还没开口 +1.5 + 最近活跃 +0.8/+0.4 − 这轮已说条数×0.7；然后掷一次「有没有人接」：0.72×0.82^(已说条数−1)，被点名 +0.4、她叫到没开口 +0.25，分数为负减半，封顶 0.95；掷不中 = 没人接，这轮结束。挑中的人挂原来那句可以 [不接话]（v414 已有），上一条是角色说的时一半概率（被点名时一定）挂原来那句「接着群里别人刚说的话聊…」。没加任何新提示词。新 `phoneReplyGap`：35% 150–500ms（紧跟着插嘴），其余 400–1600ms。
+- 停下：连着 `PHONE_GROUP_DECLINES_TO_END = 2` 个人 [不接话]；或掷出来没人接；或没候选人；隐藏上限 `PHONE_GROUP_CEILING = 12` 次请求（含 [不接话] 和角色 @ 叫出来的；不是设置、她看不到）。停止 / 她又发（abortConversation 改 stop revision，停顿后也会检查）/ 出错 / 没发出去 → 照旧停。请求仍一个一个来。
+- App.tsx runPhoneTurnInner：for 循环改 while；先走排好的队列（含角色 @ 叫出来的 queueSummons，上限按 12 − 已请次数），队列空了再 pickNextPhoneSpeaker。接着聊挑出来的人 explicitlyMentioned=false（可以不接）；被 @ 的、被群友 @ 叫来的照旧必须回（v416 重试）。私聊、游戏顺序（options.order）不接着聊，跟以前一样。v416 只发 @ 不留气泡 / 3 秒连发 / 长按 @ 都没动。
+- 测试 src/phoneFreeGroupV417.test.ts（没有 3 人上限、挑人规则、越聊越不容易有人接、500 轮模拟不超 12 且有长有短、停顿范围、接线）；phoneGroupTurnV414 / phoneMentionV416 / wakePackage 随改。**未真机，没在浏览器里点过**（单测 + 构建）。
 
 ### 2026-12-19 v416（Hark）小手机群聊 @ 谁谁一定回
 - 她录屏（群「小群～戏外小手机（9）」）：秦放刚回完 → 选人框选谢聿衡 → 输入框只有「@谢聿衡 」→ 发送 → 没气泡、谢聿衡也没回。

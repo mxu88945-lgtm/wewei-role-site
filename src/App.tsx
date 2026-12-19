@@ -47,7 +47,7 @@ import type { Moment } from './moments'
 import { USER_AUTHOR, communityMemberIds, excerptFromMessage } from './moments'
 import { type PhoneArchiveSource, phoneBoundIds, PHONE_MAX_BINDINGS, buildBackstageNote, buildDmGroupPeek, buildGroupDmPeek, parsePhoneForumShare, stripPhoneForumShareTag, phoneDeliveryInstruction, phoneDmRules, phonePromptHistory, PHONE_COMPLETION_TIMEOUT_MS } from './phoneGroup'
 import { PhoneChatInfo } from './PhoneChatInfo'
-import { AVATAR_PRESS_MS, PHONE_GROUP_CALLS, appendMention, isPhoneGroupSkip, isPhoneMentionOnly, normalizeMentionText, parsePhoneUserMentions, phoneMentionRetryNudge, phoneSummonNudge, phoneBurstWait, phoneTurnNudge, phoneUnanswered, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
+import { AVATAR_PRESS_MS, PHONE_GROUP_CEILING, PHONE_GROUP_DECLINES_TO_END, appendMention, isPhoneGroupSkip, isPhoneMentionOnly, normalizeMentionText, parsePhoneUserMentions, phoneMentionRetryNudge, phoneSummonNudge, phoneBurstWait, phoneTurnNudge, phoneUnanswered, phoneReplyGap, pickNextPhoneSpeaker, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
 import { shortFailReason } from './phoneFailReason'
 import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
@@ -3897,8 +3897,9 @@ function App() {
   }
 
   /**
-   * v414 小手机一轮（照顾祁砚 1.0.124 群聊 + 1.0.121 连发）：谁回由 planPhoneGroupTurn 定（@ 了谁就是谁；没 @ 就 1–2 个相关的人，偶尔多一个接话），
-   * 一个一个请、从不并发，一轮最多 PHONE_GROUP_CALLS 次（角色 @ 别人叫出来的也算）；第二个人起可以 [不接话]；出错 / 停止 → 后面的人不再请。
+   * 小手机一轮（v414 照顾祁砚 1.0.124 群聊 + 1.0.121 连发；v417 像真人微信群）：先回的由 planPhoneGroupTurn 定（@ 了谁就全是谁，不限人数；没 @ 就打分挑一个），
+   * 之后每回完一条由 pickNextPhoneSpeaker 挑下一个接话的（可 [不接话]），连着 PHONE_GROUP_DECLINES_TO_END 个人不接 / 掷出来没人接就停；
+   * 隐藏上限 PHONE_GROUP_CEILING 次请求。一个一个请、从不并发，人和人之间停一小会儿（phoneReplyGap）；出错 / 停止 → 后面的人不再请。
    * 私聊 = 只有那一个人。continueWithoutUser = 她没说话，让大家自己聊几句。order = 游戏等指定好的顺序（不限次、不叫人、不跳过）。
    */
   type PhoneTurnOptions = { mentionedIds?: string[]; quotedIds?: string[]; stopRevision?: number; continueWithoutUser?: boolean; order?: string[]; /** v416 她只发了 @：没有新气泡，被 @ 的人接着最近的聊天回她 */ summon?: boolean; everyone?: boolean }
@@ -3922,7 +3923,7 @@ function App() {
     const plan: PhoneTurnPlan = options.order ? { mode: 'mention', order: options.order, banter: false }
       : dm ? { mode: 'natural', order: participantIds.slice(0, 1), banter: false }
       : planPhoneGroupTurn({ speakers: present, mentionedIds, everyone, namedIds: findNamedParticipantIds(turnText, present), quotedIds: options.quotedIds, messages: baseMessages })
-    const cap = options.order ? options.order.length : PHONE_GROUP_CALLS
+    const cap = options.order ? options.order.length : PHONE_GROUP_CEILING
     let speakerIds = [...plan.order]
     // v416：@ 了人就只有被 @ 的人回——插队券不能把他挤掉（以前 @ 一个人时插队的人会顶掉他）。
     if (!options.order && !dm && plan.mode !== 'mention') {
@@ -3942,38 +3943,77 @@ function App() {
     }
     let groupMessages = baseMessages
     let queue = speakerIds
+    let index = 0
     let calls = 0
+    let replies = 0
+    let declines = 0
+    let lastSpeakerId = ''
+    const declined: string[] = []
+    const spoken: Record<string, number> = {}
+    const freePicks = new Map<string, boolean>()   // v417 接着聊挑出来的人 → 这次挂不挂「接别人的话」
+    const userNamedIds = [...new Set([...mentionedIds, ...(options.quotedIds || []), ...findNamedParticipantIds(turnText, present)])]
+    const freeFlow = !dm && !options.order
     const summonedBy = new Map<string, string>()
-    for (let index = 0; index < queue.length && calls < cap; index += 1) {
-      const speakerId = queue[index]
+    while (calls < cap) {
       if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
+      let speakerId = ''
+      let free = false
+      if (index < queue.length) { speakerId = queue[index]; index += 1 }
+      else {
+        // v417 没有排好的人了：像群里那样，看还有没有人想接（连着两个人不接 / 掷出来没人接 → 这轮结束）。
+        if (!freeFlow || declines >= PHONE_GROUP_DECLINES_TO_END) break
+        const stillHere = present.filter((item) => !phoneQuitRef.current.has(`${conversation.id}:${item.id}`))
+        const lastText = groupMessages[groupMessages.length - 1]?.role === 'assistant' ? groupMessages[groupMessages.length - 1]?.text || '' : ''
+        const pick = pickNextPhoneSpeaker({ speakers: stillHere, messages: groupMessages, lastSpeakerId, replies, declinedIds: declined, lastNamedIds: lastText ? findNamedParticipantIds(cleanPhoneOutput(lastText), stillHere).filter((id) => id !== lastSpeakerId) : [], userNamedIds, spoken })
+        if (!pick) break
+        speakerId = pick.id
+        free = true
+        freePicks.set(speakerId, pick.banter)
+        queue = [...queue, speakerId]
+        index = queue.length
+      }
       const speaker = characters.find((item) => item.id === speakerId)
-      if (!speaker || phoneQuitRef.current.has(`${conversation.id}:${speakerId}`)) continue
+      if (!speaker || phoneQuitRef.current.has(`${conversation.id}:${speakerId}`)) { if (free && !declined.includes(speakerId)) declined.push(speakerId); continue }
+      if (calls > 0) {
+        // 不同的人之间停一小会儿，像在打字；她又发 / 停止 → 这一下之后就不再请。
+        await new Promise((resolve) => window.setTimeout(resolve, phoneReplyGap()))
+        if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
+      }
       calls += 1
-      const caller = summonedBy.get(speakerId)
-      const allowSkip = !dm && !options.order && !caller && plan.mode === 'natural' && index > 0
-      const banter = !dm && !caller && plan.banter && index === plan.order.length - 1
-      const summoned = summon && !caller && (plan.mode === 'mention')
+      const caller = free ? undefined : summonedBy.get(speakerId)
+      summonedBy.delete(speakerId)
+      const allowSkip = freeFlow && !caller && free
+      const banter = freeFlow && !caller && free && Boolean(freePicks.get(speakerId))
+      const summoned = summon && !caller && !free && (plan.mode === 'mention')
       const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : summoned ? phoneSummonNudge(identity.name) : phoneTurnNudge({ userName: identity.name, allowSkip, banter })
       const nudge = options.continueWithoutUser && extra && !caller ? `${phoneDeliveryInstruction(speaker.name, identity.name, dm, true)}\n${extra}` : extra
       phoneSkipRef.current = null
       const next = await generateAssistant(conversation, groupMessages, speaker, conversationApiFor(conversation, speakerId, api), {
         ...(options.continueWithoutUser || summoned ? { continueWithoutUser: true } : {}),
-        explicitlyMentioned: plan.mode === 'mention' || mentionedIds.includes(speakerId) || Boolean(options.quotedIds?.includes(speakerId)) || Boolean(caller),
+        explicitlyMentioned: (!free && plan.mode === 'mention') || (!free && mentionedIds.includes(speakerId)) || (!free && Boolean(options.quotedIds?.includes(speakerId))) || Boolean(caller),
         ...(nudge ? { phoneNudge: nudge } : {}),
       })
       if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
       if (next.length === groupMessages.length) {
-        if (phoneSkipRef.current === conversation.id) continue   // [不接话]：这轮不出声，后面的人照常
+        if (phoneSkipRef.current === conversation.id) {   // [不接话]：这轮不出声，不留气泡
+          declines += 1
+          if (!declined.includes(speakerId)) declined.push(speakerId)
+          continue
+        }
         break   // 没发出去（渠道没配好等）：后面的人不再请
       }
       groupMessages = next
       if (['request_failed', 'connection_interrupted'].includes(next[next.length - 1]?.finishReason || '')) break
+      replies += 1
+      declines = 0
+      declined.length = 0
+      lastSpeakerId = speakerId
+      spoken[speakerId] = (spoken[speakerId] || 0) + 1
       if (phoneKickRef.current) groupMessages = await runPhoneKickVote(conversation, groupMessages, stopRevision)
-      if (!dm && !options.order && calls < cap) {
-        const summoned = findAtMentionIds(next[next.length - 1]?.text || '', participants, speakerId)
-        const result = queueSummons(queue, index, summoned, cap - calls)
-        summoned.slice(0, result.used).forEach((id) => summonedBy.set(id, speaker.name))
+      if (freeFlow && calls < cap) {
+        const summonedIds = findAtMentionIds(next[next.length - 1]?.text || '', participants, speakerId)
+        const result = queueSummons(queue, index - 1, summonedIds, cap - calls)
+        summonedIds.slice(0, result.used).forEach((id) => summonedBy.set(id, speaker.name))
         queue = result.queue
       }
     }
@@ -3987,7 +4027,7 @@ function App() {
     return groupMessages
   }
 
-  /** 小手机：用户不说话，让群里的角色自己聊几句（同一套规则，一轮最多 PHONE_GROUP_CALLS 次）。 */
+  /** 小手机：用户不说话，让群里的角色自己聊几句（同一套规则：接着聊到没人接为止，隐藏上限 PHONE_GROUP_CEILING 次）。 */
   const phoneChatterRound = async (conversation: Conversation) => {
     await runPhoneTurn(conversation, conversation.messages, { continueWithoutUser: true })
   }
@@ -5855,7 +5895,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v416 · 2026.12.19 小手机群里 @ 谁，谁一定回：只发一个 @（选人框、长按头像、手打都行）不会留下「@名字」气泡，被 @ 的人直接接着刚才的聊天回你；@ 加别的话时，@名字 像微信一样留在你的气泡里</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v417 · 2026.12.19 小手机群聊像真的微信群了：谁想回谁就接，不再一轮最多 3 个人；有时没人接话，有时好几个人接连插嘴、互相聊起来，没人想说了就自然停下。@所有人 或 @ 好几个人时，被 @ 的每个人都会回</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

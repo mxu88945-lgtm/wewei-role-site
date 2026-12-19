@@ -1,15 +1,16 @@
 /**
- * v414 小手机群聊「谁来回」（照顾祁砚 1.0.124 xsjGroupPlan / 1.0.121 连发）。纯函数，测试直接调。
+ * 小手机群聊「谁来回」（v414 照顾祁砚 xsjGroupPlan；v417 像真人微信群那样放开）。纯函数，测试直接调。
  *
- * - @ 了人 → 只有被 @ 的人回，按 @ 的顺序（@所有人 = 全员按相关度排），最多 PHONE_GROUP_CALLS 个。
- * - 没 @ → 1–2 个：她这句话里叫到名字的 / 她引用了谁 / 最近说过话的优先，再加一点随机；
- *   之后有 PHONE_GROUP_BANTER_P 的概率再多一个人接别人的话。
- * - 第二个人起可以回 [不接话]（这轮不出声，气泡不留）。
- * - 一轮（她这一串消息）最多 PHONE_GROUP_CALLS 次请求，角色互相 @ 叫人也算在里面；
- *   出错 / 被停止 → 后面的人不再接着请。
+ * - @ 了人 → 被 @ 的人全都回（不限人数），按 @ 的顺序；@所有人 = 全员按相关度排。
+ * - 没 @ → 先回的那个按打分挑（她叫到名字 / 引用 / 最近说过话 + 一点随机）。
+ * - 之后每回完一条，`pickNextPhoneSpeaker` 再挑最可能接话的一个（被上一条点名的、她叫到还没开口的、最近活跃的；
+ *   已经说过的人分低一些），被挑到的人可以说话，也可以 [不接话]。有时没人再接，有时好几个人接连插话。
+ * - 这一轮停下：连着 PHONE_GROUP_DECLINES_TO_END 个人 [不接话]；或这一次掷出来没人接（越聊越不容易有人接）；
+ *   或碰到隐藏上限 PHONE_GROUP_CEILING 次请求（防死循环 / 中继费用，不是给她看的设置）。
+ *   出错 / 被停止 / 她又发了 / 离开聊天 → 照旧停。请求始终一个一个来。
  */
-export const PHONE_GROUP_CALLS = 3
-export const PHONE_GROUP_BANTER_P = 0.3
+export const PHONE_GROUP_CEILING = 12
+export const PHONE_GROUP_DECLINES_TO_END = 2
 export const PHONE_GROUP_SKIP = '[不接话]'
 /** 连发：她最后一次发送 / 打字后等 3 秒；从第一条算起最多等 15 秒。 */
 export const PHONE_BURST_MS = 3000
@@ -19,6 +20,15 @@ export type PhoneTurnPlan = { mode: 'mention' | 'natural' | 'none'; order: strin
 
 type Speaker = { id: string; name: string }
 type RecentMessage = { role: string; characterId?: string; phoneNotice?: boolean }
+
+function recentSpeakers(messages: RecentMessage[], limit = 3) {
+  const recent: string[] = []
+  for (let index = messages.length - 1; index >= 0 && recent.length < limit; index -= 1) {
+    const message = messages[index]
+    if (message?.role === 'assistant' && !message.phoneNotice && message.characterId && !recent.includes(message.characterId)) recent.push(message.characterId)
+  }
+  return recent
+}
 
 export function planPhoneGroupTurn(input: {
   speakers: Speaker[]
@@ -30,11 +40,8 @@ export function planPhoneGroupTurn(input: {
   quotedIds?: string[]
   messages?: RecentMessage[]
   random?: () => number
-  cap?: number
-  banterP?: number
 }): PhoneTurnPlan {
   const rand = input.random || Math.random
-  const cap = Math.max(1, Math.min(PHONE_GROUP_CALLS, input.cap || PHONE_GROUP_CALLS))
   const list = input.speakers.filter((item) => item && item.id)
   if (!list.length) return { mode: 'none', order: [], banter: false }
   const ids = list.map((item) => item.id)
@@ -43,26 +50,65 @@ export function planPhoneGroupTurn(input: {
   const score = new Map(ids.map((id) => [id, rand() * 0.9]))
   named.forEach((id) => score.set(id, score.get(id)! + 4))
   quoted.forEach((id) => score.set(id, score.get(id)! + 4))
-  const recent: string[] = []
-  const messages = input.messages || []
-  for (let index = messages.length - 1; index >= 0 && recent.length < 3; index -= 1) {
-    const message = messages[index]
-    if (message?.role === 'assistant' && !message.phoneNotice && message.characterId && !recent.includes(message.characterId)) recent.push(message.characterId)
-  }
-  recent.forEach((id, k) => { if (score.has(id)) score.set(id, score.get(id)! + (k === 0 ? 1.5 : k === 1 ? 0.8 : 0.4)) })
+  recentSpeakers(input.messages || []).forEach((id, k) => { if (score.has(id)) score.set(id, score.get(id)! + (k === 0 ? 1.5 : k === 1 ? 0.8 : 0.4)) })
   const ranked = [...ids].sort((a, b) => score.get(b)! - score.get(a)!)
-  if (input.everyone) return { mode: 'mention', order: ranked.slice(0, cap), banter: false }
+  if (input.everyone) return { mode: 'mention', order: ranked, banter: false }
   const mentioned = (input.mentionedIds || []).filter((id, index, all) => ids.includes(id) && all.indexOf(id) === index)
-  if (mentioned.length) return { mode: 'mention', order: mentioned.slice(0, cap), banter: false }
-  let count = list.length === 1 ? 1 : (named.size >= 2 || rand() < 0.45 ? 2 : 1)
-  count = Math.min(count, cap, ranked.length)
-  const banter = ranked.length > 1 && count < cap && rand() < (Number.isFinite(input.banterP) ? input.banterP! : PHONE_GROUP_BANTER_P)
-  const order = ranked.slice(0, count)
-  if (banter) {
-    const next = ranked.find((id) => !order.includes(id)) || (order.length > 1 ? order[0] : '')
-    if (next) order.push(next)
-  }
-  return { mode: 'natural', order, banter: banter && order.length > count }
+  if (mentioned.length) return { mode: 'mention', order: mentioned, banter: false }
+  return { mode: 'natural', order: ranked.slice(0, 1), banter: false }
+}
+
+/**
+ * v417 这一条回完了，下一个接话的是谁（没人接 → null）。
+ * replies = 这一轮已经说出口的条数；declinedIds = 上一条之后已经 [不接话] 的人（不再问）；
+ * lastNamedIds = 上一条角色消息里点到名字的人；userNamedIds = 她这一串里叫到 / 引用 / @ 的人；
+ * spoken = 这一轮每人已经说了几条。
+ */
+export function pickNextPhoneSpeaker(input: {
+  speakers: Speaker[]
+  messages: RecentMessage[]
+  lastSpeakerId?: string
+  replies: number
+  declinedIds?: string[]
+  lastNamedIds?: string[]
+  userNamedIds?: string[]
+  spoken?: Record<string, number>
+  random?: () => number
+}): { id: string; banter: boolean } | null {
+  const rand = input.random || Math.random
+  const declined = new Set(input.declinedIds || [])
+  const candidates = input.speakers.filter((item) => item && item.id && item.id !== input.lastSpeakerId && !declined.has(item.id)).map((item) => item.id)
+  if (!candidates.length) return null
+  const spoken = input.spoken || {}
+  const lastNamed = new Set(input.lastNamedIds || [])
+  const userNamed = new Set(input.userNamedIds || [])
+  const recent = recentSpeakers(input.messages).filter((id) => id !== input.lastSpeakerId)
+  const score = new Map(candidates.map((id) => [id, rand() * 0.9]))
+  candidates.forEach((id) => {
+    let value = score.get(id)!
+    if (lastNamed.has(id)) value += 3
+    if (userNamed.has(id) && !spoken[id]) value += 1.5
+    const k = recent.indexOf(id)
+    if (k >= 0) value += k === 0 ? 0.8 : 0.4
+    value -= 0.7 * (spoken[id] || 0)
+    score.set(id, value)
+  })
+  const best = [...candidates].sort((a, b) => score.get(b)! - score.get(a)!)[0]
+  // 越聊越不容易有人接；被点到名的 / 她叫到还没开口的更可能接。
+  const replies = Math.max(1, input.replies)
+  let chance = 0.72 * Math.pow(0.82, replies - 1)
+  if (lastNamed.has(best)) chance += 0.4
+  else if (userNamed.has(best) && !spoken[best]) chance += 0.25
+  if (score.get(best)! < 0) chance *= 0.5
+  if (rand() >= Math.min(0.95, chance)) return null
+  const last = input.messages[input.messages.length - 1]
+  const afterCharacter = last?.role === 'assistant' && Boolean(last.characterId)
+  return { id: best, banter: afterCharacter && (lastNamed.has(best) || rand() < 0.5) }
+}
+
+/** v417 不同的人回之间停一小会儿，像在打字；有时紧跟着插话。 */
+export function phoneReplyGap(random: () => number = Math.random) {
+  return random() < 0.35 ? 150 + Math.round(random() * 350) : 400 + Math.round(random() * 1200)
 }
 
 /** 这条回复是不是「这轮不说」：只有 [不接话] / [已读]（心声不算内容）。 */

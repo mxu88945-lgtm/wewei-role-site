@@ -1,42 +1,32 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { appendMention, PHONE_BURST_MAX_MS, PHONE_BURST_MS, PHONE_GROUP_CALLS, isPhoneGroupSkip, phoneBurstWait, phoneTurnNudge, phoneUnanswered, planPhoneGroupTurn, stripPhoneSkipTag } from './phoneGroupTurn'
+import { appendMention, PHONE_BURST_MAX_MS, PHONE_BURST_MS, isPhoneGroupSkip, phoneBurstWait, phoneTurnNudge, phoneUnanswered, planPhoneGroupTurn, stripPhoneSkipTag } from './phoneGroupTurn'
 import { phoneStreamPreview } from './phoneGroup'
 
 const people = [{ id: 'xie', name: '谢聿衡' }, { id: 'fu', name: '傅承砚' }, { id: 'shen', name: '沈衍' }, { id: 'gu', name: '顾荒' }]
 const seq = (...values: number[]) => { let i = 0; return () => values[i++ % values.length] }
 
 describe('v414 谁来回（照顾祁砚 xsjGroupPlan）', () => {
-  it('@ 了谁就只有谁，按 @ 的顺序，最多 3 个', () => {
+  it('@ 了谁就只有谁，按 @ 的顺序（v417 不限人数）', () => {
     expect(planPhoneGroupTurn({ speakers: people, mentionedIds: ['fu'] })).toEqual({ mode: 'mention', order: ['fu'], banter: false })
     expect(planPhoneGroupTurn({ speakers: people, mentionedIds: ['shen', 'xie'] }).order).toEqual(['shen', 'xie'])
-    expect(planPhoneGroupTurn({ speakers: people, mentionedIds: ['shen', 'xie', 'fu', 'gu'] }).order).toHaveLength(PHONE_GROUP_CALLS)
+    expect(planPhoneGroupTurn({ speakers: people, mentionedIds: ['shen', 'xie', 'fu', 'gu'] }).order).toEqual(['shen', 'xie', 'fu', 'gu'])
   })
-  it('@所有人 = 全员按相关度排，也只到上限', () => {
+  it('@所有人 = 全员按相关度排（v417 全员都回）', () => {
     const plan = planPhoneGroupTurn({ speakers: people, everyone: true, namedIds: ['gu'], random: () => 0.5 })
     expect(plan.mode).toBe('mention')
-    expect(plan.order).toHaveLength(PHONE_GROUP_CALLS)
+    expect(plan.order).toHaveLength(people.length)
     expect(plan.order[0]).toBe('gu')
   })
-  it('没 @：1–2 个人，叫到名字的先；没有固定轮流', () => {
+  it('没 @：先回的一个，叫到名字的先；后面的人由 pickNextPhoneSpeaker 接', () => {
     const one = planPhoneGroupTurn({ speakers: people, namedIds: ['shen'], random: seq(0.1, 0.2, 0.3, 0.4, 0.9, 0.9) })
     expect(one.mode).toBe('natural')
-    expect(one.order[0]).toBe('shen')
-    expect(one.order.length).toBeGreaterThanOrEqual(1)
-    expect(one.order.length).toBeLessThanOrEqual(PHONE_GROUP_CALLS)
-    const two = planPhoneGroupTurn({ speakers: people, namedIds: ['shen', 'xie'], random: () => 0.9 })
-    expect(two.order.slice(0, 2).sort()).toEqual(['shen', 'xie'])
-    expect(two.banter).toBe(false)
+    expect(one.order).toEqual(['shen'])
+    expect(one.banter).toBe(false)
   })
   it('最近说过话的人更可能接着回', () => {
     const plan = planPhoneGroupTurn({ speakers: people, messages: [{ role: 'assistant', characterId: 'fu' }, { role: 'user' }], random: () => 0.5 })
     expect(plan.order[0]).toBe('fu')
-  })
-  it('有时多一个人接别人的话（banter），排在最后', () => {
-    const plan = planPhoneGroupTurn({ speakers: people, namedIds: ['xie'], random: seq(0.1, 0.1, 0.1, 0.1, 0.9, 0.0), banterP: 0.3 })
-    expect(plan.banter).toBe(true)
-    expect(plan.order).toHaveLength(2)
-    expect(plan.order[0]).toBe('xie')
   })
   it('只有一个人 / 没人', () => {
     expect(planPhoneGroupTurn({ speakers: [people[0]] }).order).toEqual(['xie'])
@@ -91,9 +81,9 @@ describe('v414 接线', () => {
     expect(app).toContain('if (activeConversation?.phone) touchPhoneBurst()')
     expect(app).toMatch(/page !== 'chat' \|\| activeConversationId !== burst\.convId/)
   })
-  it('一轮最多 PHONE_GROUP_CALLS 次请求，出错就停，停止键照常', () => {
-    expect(app).toContain('for (let index = 0; index < queue.length && calls < cap; index += 1)')
-    expect(app).toContain('queueSummons(queue, index, summoned, cap - calls)')
+  it('出错就停，停止键照常（v417 上限改成隐藏的 PHONE_GROUP_CEILING）', () => {
+    expect(app).toContain('while (calls < cap) {')
+    expect(app).toContain('queueSummons(queue, index - 1, summonedIds, cap - calls)')
     expect(app).toMatch(/\['request_failed', 'connection_interrupted'\]\.includes\(next\[next\.length - 1\]\?\.finishReason \|\| ''\)\) break/)
     expect(app).toContain('conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break')
   })
