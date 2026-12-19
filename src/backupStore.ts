@@ -21,6 +21,8 @@ export async function collectBackupData(live: Record<string, unknown> = {}, stor
   // Failure to read the real database must not silently produce an incomplete backup.
   const durable = await durableSnapshot()
   for (const [key, value] of Object.entries(durable)) {
+    // v410：记忆清理的撤销快照是整库记忆的一份副本，不进备份（会让备份翻倍）。
+    if (key === 'weijing.memoryCleanupSnapshot') continue
     if (DURABLE_KEYS.has(key) || !(key in data)) data[key] = JSON.stringify(value)
   }
   for (const [key, value] of Object.entries(live)) if (key.startsWith('weijing.')) data[key] = JSON.stringify(value)

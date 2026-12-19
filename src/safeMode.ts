@@ -50,3 +50,54 @@ export function reloadApp(safe?: boolean) {
   if (safe !== undefined) setSafeMode(safe)
   try { location.replace(location.pathname) } catch { location.reload() }
 }
+
+/**
+ * v410 崩溃面包屑：记下最后进入的页面/阶段 + 版本（很小，只一条）。
+ * iOS 内存不够直接杀进程时 JS 来不及做任何事，所以每次进页面「之前」就先写好；
+ * 正常切后台标记 clean，下次启动只显示没正常结束的那一条。key 不带 weijing. 前缀，不进备份。
+ */
+export const BREADCRUMB_KEY = 'wj-last-stage'
+export type Breadcrumb = { s: string; v: string; t: number; clean?: boolean }
+
+export function readBreadcrumb(store: Store | null = storage()): Breadcrumb | null {
+  try {
+    const raw = store?.getItem(BREADCRUMB_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Breadcrumb
+    return parsed && typeof parsed.s === 'string' ? parsed : null
+  } catch { return null }
+}
+
+let currentVersion = ''
+export function setBreadcrumbVersion(version: string) { currentVersion = version }
+
+export function noteStage(stage: string, store: Store | null = storage()) {
+  try { store?.setItem(BREADCRUMB_KEY, JSON.stringify({ s: stage.slice(0, 40), v: currentVersion, t: Date.now() })) } catch { /* ignore */ }
+}
+
+export function markBreadcrumbClean(clean: boolean, store: Store | null = storage()) {
+  const crumb = readBreadcrumb(store)
+  if (!crumb || Boolean(crumb.clean) === clean) return
+  try { store?.setItem(BREADCRUMB_KEY, JSON.stringify({ ...crumb, clean })) } catch { /* ignore */ }
+}
+
+const STAGE_LABELS: Record<string, string> = { home: '首页', more: '设置', settings: '应用设置', chat: '聊天', 'persona-window': '人格窗口', memory: '长记忆', 'memory-list': '记忆库', 'memory-api': '记忆 API', api: 'API 连接', model: '模型设置', preset: '模型预设', worldbook: '全局世界书', identity: '用户身份', trash: '回收站', help: '使用说明', appearance: '外观', font: '字体', phone: '小手机', characters: '角色库', 'story-projects': '剧本项目', 'workshop-copilot': 'AI 工坊助手', boot: '启动中' }
+export function stageLabel(stage: string) {
+  const [page, sub] = stage.split(':')
+  return (STAGE_LABELS[page] || page) + (sub ? `·${sub}` : '')
+}
+
+/** v410 安全模式里的「检查更新」：不用进设置。更新并注销 Service Worker、清掉页面缓存、带参数重新打开。数据都在 IndexedDB/localStorage，不受影响。 */
+export async function safeUpdate() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map(async (registration) => { try { await registration.update() } catch { /* offline */ } try { await registration.unregister() } catch { /* ignore */ } }))
+    }
+    if (typeof caches !== 'undefined') {
+      const names = await caches.keys()
+      await Promise.all(names.filter((name) => name.startsWith('weijing-')).map((name) => caches.delete(name)))
+    }
+  } catch { /* still reload */ }
+  try { location.replace(`${location.pathname}?_refresh=${Date.now()}`) } catch { location.reload() }
+}

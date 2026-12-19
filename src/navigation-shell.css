@@ -217,3 +217,7 @@
 .connectivity-result small { grid-column: 2; color: #a35f68; font-size: 11px; }
 .connectivity-ok { color: #38836b; }
 .connectivity-fail { color: #b35c68; }
+
+/* v410 首页底部版本号 + 检查更新（不用进设置也能看到当前版本） */
+.home-version { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 4px; color: rgba(90, 80, 110, .62); font-size: 12px; }
+.home-version button { min-height: 0; padding: 3px 10px; border: 1px solid rgba(90, 80, 110, .22); border-radius: 999px; background: rgba(255, 255, 255, .5); color: inherit; font-size: 12px; }

@@ -1348,3 +1348,6 @@ button { cursor: pointer; }
 html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) { background: rgba(250, 249, 247, .95); border-color: rgba(64, 61, 66, .1); box-shadow: 0 10px 28px rgba(72, 68, 76, .12); }
 html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textarea { color: #403d42 !important; caret-color: #403d42; text-shadow: none; }
 html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textarea::placeholder { color: rgba(64, 61, 66, .5) !important; }
+.safe-mode-bar small{opacity:.85;font-size:11px}
+.safe-mode-bar span{min-width:0;line-height:1.3}
+.safe-mode-bar{width:min(440px,calc(100% - 24px));box-sizing:border-box}.safe-mode-bar span{flex:1}
