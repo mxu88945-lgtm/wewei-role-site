@@ -1,6 +1,8 @@
 import ErrorBoundary from './ErrorBoundary'
 import { fitComposer } from './composerOverflow'
 import { ExpandCornersIcon } from './ExpandCornersIcon'
+import { useDrawerGlass } from './drawerGlass'
+import './drawer-glass.css'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ApiSettingsPage from './ApiSettingsPage'
 import SemanticRecallPage from './SemanticRecallPage'
@@ -599,6 +601,8 @@ function App() {
   const [phoneEmojiOpen, setPhoneEmojiOpen] = useState(false)
   /** v422 输入栏切成「按住 说话」 */
   const [phoneHoldTalk, setPhoneHoldTalk] = useState(false)
+  const rightDrawerRef = useRef<HTMLElement | null>(null)
+  useDrawerGlass(rightDrawerRef, drawer === 'right')
   // v413 小手机表情包（照顾祁砚）：她存的表情库（IndexedDB）、粘贴来的图、小提示。
   const [phoneStickers, setPhoneStickers] = useState<PhoneStickerItem[]>([])
   const phoneStickerLoad = useRef<{ state: 'idle' | 'loading' | 'ok' | 'failed'; list: PhoneStickerItem[] }>({ state: 'idle', list: [] })
@@ -6000,7 +6004,7 @@ function App() {
         <nav className="drawer-bottom-nav"><button onClick={() => navigate('api', 'left')}><span>⌁</span><small>API 连接</small></button><button onClick={() => navigate('characters', 'left')}><span>◉</span><small>角色</small></button><button onClick={() => navigate('more', 'left')}><span>•••</span><small>更多</small></button></nav>
       </aside>}
 
-      {drawer === 'right' && <aside className="app-drawer right-drawer" aria-label="聊天设置">
+      {drawer === 'right' && <aside ref={rightDrawerRef} className="app-drawer right-drawer drawer-glass" aria-label="聊天设置">
         <header className="drawer-character compact"><div><small>{activeConversation?.kind === 'group' ? '群聊设置' : '聊天设置'}</small><h2>{(activeConversation ? shownTitle(activeConversation) : '') || activeCharacter.name}</h2></div><button onClick={() => { closeMemberManagement(); setDrawer(null) }}>×</button></header>
         <div className="right-drawer-scroll">
           {activeConversation?.fork && <section className="drawer-compact-group"><div className="drawer-section-title"><strong>独立剧情分线</strong></div><p className="branch-context-note">只沿这条分线的正文与记忆继续，不同步原线后来的事实。项目场记沿用分叉时快照；另行绑定剧本项目后使用新项目。</p><button disabled={isGenerating || !conversations.some((item) => item.id === activeConversation.fork?.parentId)} onClick={returnToParentConversation}><span>{conversations.some((item) => item.id === activeConversation.fork?.parentId) ? '返回原剧情（原线已保留）' : '原剧情已删除，分线仍独立保留'}</span><i>↩</i></button></section>}
@@ -6203,7 +6207,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v422 · 2026.12.20 小手机按住说话改成微信那样：点输入框左边的语音图标，输入栏变成「按住 说话」；按住说，松开字进输入框，改好再发；手指滑到左边「取消」再松开就不要了。听写照顾祁砚主聊天的做法重写，能听到了</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v423 · 2026.12.20 聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
