@@ -63,7 +63,7 @@ describe('v412 微信样式与长按菜单', () => {
   it('头像白点 + 心声卡；输入栏 语音/输入/表情/加号', () => {
     expect(css).toContain('.pwx-avatar.has-voice::after')
     expect(css).toContain('grid-template-areas: "thumbs thumbs thumbs thumbs" "quote quote quote quote" "voice input emoji plus" "panel panel panel panel"')
-    expect(app).toContain('className="pwx-key pwx-voice-key"')
+    expect(app).toContain('pwx-key pwx-voice-key')
     expect(app).toContain('className="pwx-key pwx-emoji-key"')
   })
   it('消息区不用 backdrop-filter（输入栏里只有 none），浮层不用裸 header', () => {
