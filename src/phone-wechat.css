@@ -270,11 +270,28 @@ html .phone-canvas .pwx-held .pwx-held-row button.danger { color: #e64340; }
 /* v420 留置区一直显示：空的时候一行灰字教她怎么移出。不用毛玻璃。 */
 .pwx-held .pwx-held-empty { margin: 0; padding: 12px 16px 14px; font-size: 13px; color: #a0a0a0; }
 
-/* v421 按住说话 */
-html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-voice-key { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-voice-key.is-holding { color: #07c160; }
-.pwx-dictation { position: fixed; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 160; width: min(300px, 82vw); padding: 14px 16px 10px; border-radius: 12px; background: rgba(30, 30, 30, .9); color: #fff; text-align: center; pointer-events: none; }
-.pwx-dictation p { margin: 0 0 8px; min-height: 22px; font-size: 16px; line-height: 1.45; word-break: break-all; }
-.pwx-dictation small { font-size: 12.5px; color: rgba(255, 255, 255, .7); }
-.pwx-dictation.is-cancel { background: rgba(190, 50, 50, .92); }
-.pwx-dictation.is-cancel small { color: #fff; }
+/* v421/v422 按住说话（照微信） */
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-hold-mode > textarea { display: none; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-hold-mode > .composer-plus { display: grid; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-hold-mode > .send-button { display: none !important; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-hold-talk {
+  grid-area: input; align-self: end; min-height: 40px; margin: 0; padding: 0; border: 0; border-radius: 6px;
+  background: #fff !important; color: #191919 !important; font-size: 16px; font-weight: 600; letter-spacing: 1px;
+  touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; box-shadow: none !important;
+}
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-hold-talk.is-holding { background: #c9c9c9 !important; }
+.pwx-dictation { position: fixed; inset: 0; z-index: 160; background: rgba(0, 0, 0, .58); pointer-events: none; display: flex; flex-direction: column; align-items: center; }
+.pwx-dictation-bubble { position: relative; margin-top: 38vh; min-width: 160px; max-width: min(300px, 80vw); padding: 18px 20px; border-radius: 14px; background: #95ec69; color: #111; text-align: center; }
+.pwx-dictation-bubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #95ec69; }
+.pwx-dictation-bubble p { margin: 0; min-height: 22px; font-size: 16px; line-height: 1.45; word-break: break-all; }
+.pwx-dictation-wave { display: inline-flex; align-items: center; gap: 2px; height: 22px; }
+.pwx-dictation-wave b { width: 2px; height: 8px; border-radius: 1px; background: #2d5a1e; animation: pwx-wave .7s ease-in-out infinite alternate; }
+@keyframes pwx-wave { from { height: 5px; } to { height: 20px; } }
+.pwx-dictation-tip { margin-top: 16px; font-size: 14px; color: rgba(255, 255, 255, .78); }
+.pwx-dictation-zones { position: absolute; left: 0; right: 0; bottom: calc(150px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; padding: 0 18px; }
+.pwx-dictation-zones span { width: 42%; padding: 22px 0; border-radius: 40px; background: rgba(90, 90, 90, .85); color: #fff; font-size: 16px; text-align: center; }
+.pwx-dictation.is-cancel .is-cancel-zone { background: #f4f4f4; color: #111; transform: scale(1.06); }
+.pwx-dictation.is-cancel .is-text-zone { opacity: .55; }
+.pwx-dictation.is-cancel .pwx-dictation-bubble { background: #f25c54; }
+.pwx-dictation.is-cancel .pwx-dictation-bubble::after { border-top-color: #f25c54; }
+.pwx-dictation-arc { position: absolute; left: -10%; right: -10%; bottom: -60px; height: calc(190px + env(safe-area-inset-bottom)); border-radius: 50% 50% 0 0; background: linear-gradient(#d8d8d8, #a9a9a9); }

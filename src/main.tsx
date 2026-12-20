@@ -36,7 +36,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-20-phone-dictation-v421'
+const SERVICE_WORKER_RELEASE = '2026-12-20-phone-holdtalk-v422'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
