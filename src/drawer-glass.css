@@ -63,3 +63,7 @@ html body .drawer-layer:has(.drawer-glass) > .drawer-backdrop { background: rgba
 .drawer-glass .drawer-color-setting label { color: var(--glass-dim) !important; background: rgba(255, 255, 255, .06) !important; }
 .drawer-glass span, .drawer-glass p, .drawer-glass small { color: inherit; }
 @media (prefers-reduced-motion: reduce) { html body .drawer-layer .app-drawer.right-drawer.drawer-glass { animation: none; } }
+/* v424 真机微调：头像下名字看得清；顶部别空太多（抽屉本身已经让出安全区） */
+.drawer-glass .drawer-member-chip, .drawer-glass .drawer-member-chip span, .drawer-glass .drawer-member-chip small, .drawer-glass .drawer-member-chip strong { color: var(--glass-text) !important; }
+.drawer-glass .drawer-member-chip.selected { color: #ffd9a8 !important; }
+html body .drawer-layer .app-drawer.right-drawer.drawer-glass > .drawer-character.compact { min-height: 72px; padding-top: 18px !important; }
