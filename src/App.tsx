@@ -2900,7 +2900,9 @@ function App() {
     }))
     setConversationMenuId(null)
     if (activeConversation?.id === conversation.id) {
-      const next = remaining.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      // v425：删长剧情只接到另一段长剧情（删小手机只接小手机），不会跳进小手机列表。
+      const sameKind = remaining.filter((item) => Boolean(item.phone) === Boolean(conversation.phone))
+      const next = sameKind.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (next) {
         setActiveId(next.participantIds?.[0] || next.characterId)
         setActiveConversationId(next.id)
@@ -6207,7 +6209,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v424 · 2026.12.20 磨砂抽屉微调：成员头像下的名字看得清了，顶部空白收紧。v423：聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v425 · 2026.12.21 删掉一段长剧情后，留在长剧情列表，不再跳到小手机聊天。v424：磨砂抽屉成员名字看得清了，顶部空白收紧。v423：聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
