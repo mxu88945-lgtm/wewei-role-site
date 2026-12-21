@@ -2777,6 +2777,11 @@ function App() {
     navigate('chat')
   }
 
+  // v426：首页「聊天」只接长剧情：当前就是长剧情就接它，否则接最近跑过的那段长剧情；
+  // 以前按“当前角色”找，从小手机出来时当前角色是群里第一个人（傅承砚），就跳去他的旧剧情。
+  const homeStoryConversation = activeConversation && !activeConversation.phone
+    ? activeConversation
+    : conversations.filter((item) => !item.phone).sort((a, b) => b.updatedAt - a.updatedAt)[0]
   const openConversation = (conversation: Conversation) => {
     requestChatLatestScroll(conversation.id)
     setActiveConversationId(conversation.id)
@@ -5693,7 +5698,7 @@ function App() {
     {page === 'home' && <section className="home-dashboard">
       <header className="home-heading"><p className="eyebrow">WeiWei Role</p><h1>{pageTitle}</h1><p>选择今天要进入的空间。</p></header>
       <div className="home-entrances">
-        <button onClick={() => continueConversation()}><HomeGlyph kind="chat" /><strong>聊天</strong><small>{activeConversation ? `继续「${activeConversation.title}」` : '开始一段新的共演'}</small><i>›</i></button>
+        <button onClick={() => homeStoryConversation ? openConversation(homeStoryConversation) : continueConversation()}><HomeGlyph kind="chat" /><strong>聊天</strong><small>{homeStoryConversation ? `继续「${homeStoryConversation.title}」` : '开始一段新的共演'}</small><i>›</i></button>
         <button onClick={() => navigate('persona-window')}><HomeGlyph kind="persona" /><strong>人格窗口</strong><small>每个角色一扇独立的窗 · 记忆互不相混</small><i>›</i></button>
         <button onClick={() => navigate('story-projects')}><HomeGlyph kind="story" /><strong>剧本项目</strong><small>{storyProjects.some((project) => project.status === 'active') ? `${storyProjects.filter((project) => project.status === 'active').length} 部戏正在进行` : '组织角色、对话与世界背景'}</small><i>›</i></button>
         <button onClick={() => navigate('characters')}><HomeGlyph kind="characters" /><strong>角色库</strong><small>导入、创建与管理角色</small><i>›</i></button>
@@ -6209,7 +6214,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v425 · 2026.12.21 删掉一段长剧情后，留在长剧情列表，不再跳到小手机聊天。v424：磨砂抽屉成员名字看得清了，顶部空白收紧。v423：聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v426 · 2026.12.21 首页「聊天」总是接你最近跑的那段长剧情，从小手机出来也不会跳到傅承砚的旧剧情。v425：删掉一段长剧情后留在长剧情列表。v424：磨砂抽屉成员名字看得清了。v423：聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

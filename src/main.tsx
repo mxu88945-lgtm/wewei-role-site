@@ -36,7 +36,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-21-delete-story-v425'
+const SERVICE_WORKER_RELEASE = '2026-12-21-home-story-v426'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
