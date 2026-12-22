@@ -21,6 +21,14 @@
 
 ## 改动记录（新的写最上面）
 
+### 2026-12-22 v427（Hark）新主题「奶油墨绿」creamink（长剧情 + 独立窗口）
+- 她看腻了布丁来信/暗夜流光/浅灰信笺/磨砂信笺/雾白来信/雾蓝长笺，说「你自己看着弄」，要简约好看不复杂。
+- 结构照浅灰信笺（ARCHIVE_THEMES 档案行 + ArchiveHeading + archive-body），只换配色：米白底 #f6f1e7、他的信纸 #fbf8f1 细线（墨绿 .12）、她的信纸淡鼠尾草 #e3e9e0、正文 #3a3631、“对白”墨绿 #2d5640 加粗不加底、「心声」浅墨绿细下划线、名字 23px 墨绿、副标题 来信/回信；输入框奶白细线 + 墨绿发送键；幕后手记/设置卡片/主题库选中跟墨绿。
+- 无 backdrop-filter、无渐变、无重阴影；小手机（.phone-chat / .pwx-composer）不受影响；其他主题未改（只在 App 判断里加一项、personaAppearance 白名单加一项）。
+- 文件：src/theme-creamink.css（新）、src/themeCreaminkCss.test.ts（新）、App.tsx、ArchiveHeading.tsx、MessageContent.tsx（iframe 卡片样式）、chatThemeLayout.ts、personaAppearance.ts、main.tsx。
+- 选法：长剧情 右上 ••• → 主题与背景 → 主题库「奶油墨绿」；独立窗口 ••• → 外观与文字 → 主题库「奶油墨绿」。
+- 未真机测；Playwright 390×844 截图看过对比度。
+
 ### 2026-12-19 v420（Hark）小手机聊天信息：拿掉积分榜，留置区一直显示
 - 她截图（聊天信息（9）里一大块积分榜：今日 + 总积分）说：「这个积分给我删了，在论坛那边有这个积分了」；另外她找不到留置区（v419 只在有人被移出时才显示）。
 - src/PhoneChatInfo.tsx：删掉积分榜整块（今日 / 总积分 / 「群里每个人都看得到排名」），不再 import phonePoints。**积分数据没动**：phonePoints.ts（readPoints / addPoints / todayTopPoints / buildPointsNote）、论坛 Forum.tsx 举报扣分、小商店、PhonePointsCard（小手机设置页的「⚖️ 服刑积分」裁决）都照旧。index.css 里只给积分榜用的 .wx-info-points / .wx-info-sub / .wx-info-empty 删了。

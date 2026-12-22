@@ -9,7 +9,7 @@ describe('v380 玫瑰塔罗', () => {
     expect(app).toContain("{ id: 'rosearcana', name: '玫瑰塔罗', mode: 'rosearcana'")
     expect(app).toContain("displayAppearance.theme.mode === 'rosearcana'")
     expect(readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')).toContain("import './theme-rosearcana.css'")
-    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'ember', 'rosearcana'].includes")
+    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'ember', 'rosearcana'")
   })
   it('her bubble is lavender, his dialogue soft rose, bubbles never clip with overflow', () => {
     expect(css).toContain('#f4eefa 0%, #e9def4 100%')

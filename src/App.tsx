@@ -187,7 +187,7 @@ type MemoryEntryMap = Record<string, MemoryEntry[]>
 type MemoryCleanupSnapshot = { at: number; kind: 'duplicate' | 'orphan'; count: number; memoryEntries: MemoryEntryMap; personaMemories: Record<string, PersonaMemoryEntry[]> }
 const MEMORY_CLEANUP_SNAPSHOT_KEY = 'weijing.memoryCleanupSnapshot'
 type UserIdentity = { id: string; name: string; description: string; avatar?: string }
-type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote' | 'frostnote' | 'ember' | 'rosearcana'
+type ChatThemeMode = 'mist' | 'pearl' | 'sage' | 'pudding' | 'strawberry' | 'blueberry' | 'liquid' | 'paper' | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'warmtea' | 'greynote' | 'frostnote' | 'ember' | 'rosearcana' | 'creamink'
 type ChatThemePreset = { id: string; name: string; mode: ChatThemeMode; baseColor: string; textColor: string; narrationColor: string; quoteColor: string; frost: number; custom?: boolean }
 
 const demoCharacter: Character = {
@@ -318,6 +318,7 @@ const builtInThemes: ChatThemePreset[] = [
   { id: 'warmtea', name: '暖茶笺', mode: 'warmtea', baseColor: '#fbf4ea', textColor: '#4a3426', narrationColor: '#8c6f5a', quoteColor: '#9a4f2e', frost: .5 },
   { id: 'ember', name: '焦糖暮色', mode: 'ember', baseColor: '#3a2c20', textColor: '#f3e7d8', narrationColor: '#c9b39a', quoteColor: '#fbe3c8', frost: .5 },
   { id: 'rosearcana', name: '玫瑰塔罗', mode: 'rosearcana', baseColor: '#fffdfb', textColor: '#4a3a3f', narrationColor: '#8c6f78', quoteColor: '#cc7488', frost: .5 },
+  { id: 'creamink', name: '奶油墨绿', mode: 'creamink', baseColor: '#f6f1e7', textColor: '#3a3631', narrationColor: '#776f64', quoteColor: '#2d5640', frost: .5 },
 ]
 
 const migrateMemoryConfigs = (configs: MemoryConfigMap) => Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, {
@@ -5560,7 +5561,7 @@ function App() {
     const selectOpening = isOpening ? (_index: number, text: string) => setConversations((current) => current.map((item) => item.id === openingConversationId ? { ...item, messages: item.messages.map((entry) => entry.id === message.id ? { ...entry, text } : entry), updatedAt: Date.now() } : item)) : undefined
     const phaseStartedAt = streaming && activeConversation ? phaseStartedAtRef.current.get(`${activeConversation.id}|${message.id}`) : undefined
     // v218：布丁来信在小手机里也用名字胶囊 + 小信封；其他档案主题仍只用于主剧情。
-    const archiveTheme = activeConversation?.phone ? null : chatTheme === 'pudding' ? 'pudding' : (chatTheme === 'academy' || chatTheme === 'vinyl' || chatTheme === 'mobile' || chatTheme === 'letter' || chatTheme === 'mistnote' || chatTheme === 'nightglow' || chatTheme === 'greynote' || chatTheme === 'frostnote') ? chatTheme : null
+    const archiveTheme = activeConversation?.phone ? null : chatTheme === 'pudding' ? 'pudding' : (chatTheme === 'academy' || chatTheme === 'vinyl' || chatTheme === 'mobile' || chatTheme === 'letter' || chatTheme === 'mistnote' || chatTheme === 'nightglow' || chatTheme === 'creamink' || chatTheme === 'greynote' || chatTheme === 'frostnote') ? chatTheme : null
     const textContent = phaseStartedAt !== undefined ? <PhaseElapsed label={displayText} startedAt={phaseStartedAt} /> : displayText ? <MessageContent text={displayText} role={message.role} character={messageCharacter} noStatus={Boolean(activeConversation?.phone)} paper={archiveTheme || (activeConversation?.phone ? false : chatTheme === 'scrapbook' ? 'scrapbook' : chatTheme === 'paper')} userName={identity.name} layout={archiveTheme ? 'flat' : chatLayout} streaming={streaming} greetings={openingGreetings} onSelectGreeting={selectOpening} messageId={message.id} filmAutoplay={filmAutoplay} filmLatest={filmLatest} opening={isOpening && !activeConversation?.phone} plotImages={message.plotImages} onOpenImage={setViewerImage} /> : null
     const quoteExists = Boolean(message.quote && messages.some((item) => String(item.id) === message.quote!.messageId))
     const quoteBlock = isUser && message.quote && activeConversation?.phone ? <button type="button" className={`phone-message-quote${quoteExists ? '' : ' missing'}`} aria-label={quoteExists ? `跳到被引用的消息：${message.quote.author}` : '被引用的消息已不在'} disabled={!quoteExists} onClick={() => jumpToQuoted(message.quote!.messageId)}><b>{message.quote.author}：</b>{message.quote.text}</button> : null
@@ -6214,7 +6215,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v426 · 2026.12.21 首页「聊天」总是接你最近跑的那段长剧情，从小手机出来也不会跳到傅承砚的旧剧情。v425：删掉一段长剧情后留在长剧情列表。v424：磨砂抽屉成员名字看得清了。v423：聊天右上「⋯」打开的设置抽屉换成液态磨砂玻璃：透出后面的聊天，每组前面有小图标，点组名可以收起/展开（会记住），功能都没变。上一版：小手机按住说话照微信</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v427 · 2026.12.22 新主题「奶油墨绿」：米白底、墨绿对白、细线信纸，长剧情和独立窗口都能用（聊天里 ⋯ → 主题与背景，或独立窗口 ••• → 外观里选）。v426：首页「聊天」总是接你最近跑的那段长剧情，从小手机出来也不会跳到傅承砚的旧剧情。v425：删掉一段长剧情后留在长剧情列表。v424：磨砂抽屉成员名字看得清了。上一版：聊天设置抽屉换成液态磨砂玻璃</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

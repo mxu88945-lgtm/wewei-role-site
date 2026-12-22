@@ -216,7 +216,7 @@ export function richRenderFallback(value: string) {
 
 type SceneHooks = { greetings?: string[]; onSelectGreeting?: (index: number, text: string) => void }
 
-type MessageTheme = boolean | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote'
+type MessageTheme = boolean | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote' | 'creamink'
 function SandboxHtml({ html, raw = false, paper = false, greetings, onSelectGreeting }: { html: string; raw?: boolean; paper?: MessageTheme } & SceneHooks) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const tokenRef = useRef(`render-${crypto.randomUUID()}`)
@@ -286,6 +286,11 @@ function SandboxHtml({ html, raw = false, paper = false, greetings, onSelectGree
     if (paper === 'frostnote' && !raw) {
       const style = document.createElement('style')
       style.textContent = `html,body{background:transparent!important;color:#33312f!important;font-family:-apple-system,'PingFang SC',sans-serif;line-height:2;text-align:left}p,.message-story-paragraph{margin:0 0 1.1em!important;line-height:2!important;text-align:left!important}p:last-child,.message-story-paragraph:last-child{margin-bottom:0!important}.message-quote,.chat-quote{display:inline!important;margin:0 .06em!important;padding:.1em .5em!important;border:1px solid rgba(255,255,255,.55)!important;border-radius:10px!important;background:rgba(225,232,245,.45)!important;-webkit-box-decoration-break:clone!important;box-decoration-break:clone!important;box-shadow:0 1px 2px rgba(60,80,110,.08)!important;color:#3a6482!important;font-weight:600!important;line-height:inherit!important}section,[class*=status-card],[class*=scene-card],[class*=private],details{margin:18px 0!important;padding:14px 16px!important;background:rgba(255,255,255,.45)!important;color:#4a4744!important;border:1px solid rgba(255,255,255,.55)!important;border-radius:14px!important;box-shadow:none!important}`
+      document.head.append(style)
+    }
+    if (paper === 'creamink' && !raw) {
+      const style = document.createElement('style')
+      style.textContent = `html,body{background:transparent!important;color:#3a3631!important;font-family:-apple-system,'PingFang SC',sans-serif;line-height:2;text-align:left}p,.message-story-paragraph{margin:0 0 1.1em!important;line-height:2!important;text-align:left!important}p:last-child,.message-story-paragraph:last-child{margin-bottom:0!important}.message-quote,.chat-quote{display:inline!important;margin:0!important;padding:0 1px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:#2d5640!important;font-weight:600!important;line-height:inherit!important}section,[class*=status-card],[class*=scene-card],[class*=private],details{margin:18px 0!important;padding:14px 16px!important;background:#f1ecdf!important;color:#4a463f!important;border:1px solid rgba(47,74,58,.12)!important;border-radius:14px!important;box-shadow:none!important}`
       document.head.append(style)
     }
     if (paper === 'mistnote' && !raw) {

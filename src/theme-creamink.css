@@ -1,0 +1,119 @@
+/*
+ * v427 奶油墨绿（creamink）：米白奶油底 + 墨绿点睛，简约不复杂。
+ * 结构照浅灰信笺（archive-row + 档案头 + 信纸正文），只换配色：
+ * 他的信纸奶白细线、她的信纸淡鼠尾草绿；“对白”墨绿加粗、不加底；旁白暖灰；
+ * 细线边框（墨绿 .12），不用重阴影、不用渐变；消息区不用 backdrop-filter。
+ * 覆盖长剧情（.chat-page）和独立窗口（人格窗口 .chat-canvas），两边同一套 archive 结构；小手机（.phone-chat / .pwx-composer）不动。
+ */
+.phone-canvas.theme-creamink {
+  --theme-accent: #3d5a48;
+  --theme-accent-strong: #2f4a3a;
+  --theme-accent-end: #5b7a66;
+  --theme-accent-soft: #e6ebe2;
+  --theme-accent-soft-strong: #d7dfd2;
+  --theme-accent-text: #2f4a3a;
+  --theme-accent-shadow: rgba(47,74,58,.12);
+  --composer-dock-rgb: 246,241,231;
+  --ci-ink: #3a3631;
+  --ci-green: #2f4a3a;
+  --ci-quote: #2d5640;
+  --ci-green-2: #3d5a48;
+  --ci-dim: #776f64;
+  --ci-paper: #fbf8f1;
+  --ci-sage: #e3e9e0;
+  --ci-line: rgba(47,74,58,.12);
+  --ci-line-2: rgba(47,74,58,.2);
+  background: #f6f1e7;
+  color: var(--ci-ink);
+}
+.theme-choice-grid button.creamink i { border: 1px solid rgba(47,74,58,.2); border-radius: 11px; background: linear-gradient(145deg,#f6f1e7 0 56%,#e3e9e0 57% 78%,#2f4a3a 79%); }
+
+/* ---------- 顶栏 / 底色 ---------- */
+.theme-creamink.chat-canvas > .wallpaper-layers { background-color: #f6f1e7; }
+.theme-creamink :not(.phone-chat) > .chat-header::before { background: rgba(246,241,231,.94); }
+.theme-creamink.chat-canvas .chat-identity strong { color: var(--ci-green); }
+.theme-creamink.chat-canvas .chat-identity small { color: var(--ci-dim); }
+.theme-creamink.chat-canvas .chat-header > .icon-button { color: var(--ci-green); }
+.theme-creamink .chat-identity > span { color: #f6f1e7; background: var(--ci-green-2); box-shadow: none; }
+.theme-creamink .chat-identity > img { box-shadow: 0 0 0 1px var(--ci-line-2); }
+
+/* ---------- 输入框：奶白卡 + 细线，墨绿发送键 ---------- */
+.theme-creamink .composer:not(.pwx-composer) { border: 1px solid var(--ci-line-2); border-radius: 26px; background: rgba(251,248,241,.97); box-shadow: 0 4px 14px rgba(47,74,58,.06); }
+.theme-creamink .composer:not(.pwx-composer) textarea { color: var(--ci-ink); }
+.theme-creamink .composer:not(.pwx-composer) textarea::placeholder { color: #a39a8c; }
+.theme-creamink .composer:not(.pwx-composer) .composer-plus { color: var(--ci-green); background: var(--ci-sage); }
+.theme-creamink .composer:not(.pwx-composer) .send-button { color: #f6f1e7; background: var(--ci-green); box-shadow: 0 3px 10px rgba(47,74,58,.18); }
+.theme-creamink .composer:not(.pwx-composer) .send-button.stop { background: #23382c; }
+.theme-creamink.chat-canvas .chat-jump-controls button { color: var(--ci-green); background: rgba(251,248,241,.96); border: 1px solid var(--ci-line); box-shadow: 0 3px 10px rgba(47,74,58,.08); }
+
+/* ---------- 消息：档案行（头像 + 名字 + 信纸） ---------- */
+.theme-creamink :not(.phone-chat) > .message-list { gap: 26px; padding-left: 8px; padding-right: 8px; }
+.theme-creamink .archive-creamink { box-sizing: border-box; width: 100%; min-width: 0; align-self: stretch; color: var(--chat-text-color,#3a3631); }
+.theme-creamink .archive-creamink.user { width: min(94%,460px); margin-left: auto; align-self: flex-end; }
+.theme-creamink .archive-creamink .archive-heading { display: flex; align-items: center; gap: 12px; min-height: 0; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+.theme-creamink .archive-creamink .archive-portrait { flex: 0 0 auto; width: 56px; height: 56px; padding: 3px; border: 1px solid var(--ci-line-2); border-radius: 50%; background: var(--ci-paper); box-shadow: none; }
+.theme-creamink .archive-creamink .archive-disc { display: none; }
+.theme-creamink .archive-creamink .archive-cover { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; border-radius: 50%; color: var(--ci-green); background: var(--ci-sage); font: 21px/1 Georgia,'Songti SC',serif; }
+.theme-creamink .archive-creamink .archive-cover img { width: 100%; height: 100%; object-fit: cover; }
+.theme-creamink .archive-creamink .archive-heading-copy { min-width: 0; }
+.theme-creamink .archive-creamink .archive-name { display: block; color: var(--ci-green); font-size: calc(23px * var(--ui-font-scale, 1)); line-height: 1.2; font-weight: 700; letter-spacing: .02em; overflow-wrap: anywhere; }
+.theme-creamink .archive-creamink .archive-heading-copy > small { display: block; margin-top: 3px; color: #8d8577; font-size: 11px; letter-spacing: .18em; }
+
+/* 信纸：他的奶白细线，她的淡鼠尾草绿 */
+.theme-creamink .archive-creamink .archive-body { box-sizing: border-box; width: 100%; min-width: 0; margin-top: 10px; padding: 17px 18px; border: 1px solid var(--ci-line); border-radius: 18px; background: var(--ci-paper); box-shadow: none; font-size: var(--chat-font-size,16px); line-height: 2; text-align: left; overflow-wrap: anywhere; }
+.theme-creamink .archive-creamink .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: 100%; max-width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; line-height: inherit; }
+.theme-creamink .archive-creamink .archive-body :is(.message-story-paragraph,p) { margin: 0 0 1.1em; line-height: 2; }
+.theme-creamink .archive-creamink .archive-body :is(.message-story-paragraph,p):last-child { margin-bottom: 0; }
+/* “对白”：墨绿加粗，不加底 */
+.theme-creamink .archive-creamink .archive-body :is(.message-quote,.chat-quote) { display: inline; margin: 0; padding: 0 1px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--chat-quote-color,#2d5640); font-weight: 600; line-height: inherit; }
+/* 「心声」：浅一档的墨绿，细下划线 */
+.theme-creamink .archive-creamink .archive-body :is(.message-quote,.chat-quote)[data-quote="corner"] { color: #4f6b59; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(61,90,72,.32); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.theme-creamink .archive-creamink .archive-body :is(.message-narration,.chat-narration,em) { color: var(--chat-narration-color,#776f64); font-style: normal; }
+.theme-creamink .archive-creamink .archive-body :is(strong,h1,h2,h3) { color: var(--ci-green); }
+.theme-creamink .archive-creamink .archive-body a { color: var(--ci-green-2); }
+.theme-creamink .archive-creamink .archive-body :is(section,[class*='status-card'],[class*='scene-card'],[class*='private'],details) { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--ci-line); border-radius: 14px; color: #4a463f; background: #f1ecdf; box-shadow: none; }
+.theme-creamink .archive-creamink .message-action-row { justify-content: flex-start; margin-top: 8px; }
+.theme-creamink .archive-creamink .message-time { color: #a39a8c; }
+
+.theme-creamink .archive-creamink.user .archive-heading { flex-direction: row-reverse; }
+.theme-creamink .archive-creamink.user .archive-heading-copy { text-align: right; }
+.theme-creamink .archive-creamink.user .archive-portrait { border-color: rgba(47,74,58,.28); }
+.theme-creamink .archive-creamink.user .archive-cover { color: #f6f1e7; background: var(--ci-green-2); }
+.theme-creamink .archive-creamink.user .archive-body { width: fit-content; min-width: 160px; max-width: 100%; margin-left: auto; border-color: rgba(47,74,58,.14); background: var(--ci-sage); color: #2b2f2a; }
+.theme-creamink .archive-creamink.user .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: fit-content; max-width: 100%; margin-left: auto; text-align: left; }
+.theme-creamink .archive-creamink.user .archive-body :is(.message-quote,.chat-quote) { color: #24402f; }
+.theme-creamink .archive-creamink.user .archive-body :is(.message-narration,.chat-narration,em) { color: #66705f; }
+.theme-creamink .archive-creamink.user .archive-body :is(section,[class*='status-card'],[class*='scene-card'],[class*='private'],details) { background: rgba(251,248,241,.6); }
+.theme-creamink .archive-creamink.user .message-action-row { justify-content: flex-end; }
+
+/* 有壁纸：信纸更实一点，字始终在不透明底上（不用 backdrop-filter） */
+.theme-creamink.has-wallpaper .archive-creamink .archive-body { background: rgba(251,248,241,.95); }
+.theme-creamink.has-wallpaper .archive-creamink.user .archive-body { background: rgba(227,233,224,.95); }
+.theme-creamink.has-wallpaper .archive-creamink .archive-name { text-shadow: 0 1px 2px rgba(251,248,241,.9), 0 0 8px rgba(251,248,241,.75); }
+
+@media (max-width: 430px) { .theme-creamink .archive-creamink.user { width: 94%; } .theme-creamink .archive-creamink .archive-body { padding: 15px 15px; } }
+
+/* 引用小条、图片、文件卡（长剧情 / 独立窗口） */
+.theme-creamink :is(.persona-message-quote,.phone-message-quote) { border-left: 2px solid rgba(47,74,58,.35); background: rgba(227,233,224,.6); color: #4a463f; }
+.theme-creamink .persona-attachment-card { border: 1px solid var(--ci-line); background: var(--ci-paper); }
+.theme-creamink .message-continue { color: var(--ci-green); border-color: var(--ci-line-2); background: var(--ci-paper); }
+
+/* ---------- 幕后手记 / 设置页 / 卡片 ---------- */
+.theme-creamink .page-header { background: rgba(246,241,231,.95); }
+.theme-creamink .page-header::before { background: #f6f1e7; }
+.theme-creamink :is(.settings-group,.appearance-card,.theme-choice-card,.update-card) { border: 1px solid var(--ci-line); background: rgba(251,248,241,.96); box-shadow: none; }
+.theme-creamink .theme-choice-grid button.active { border-color: var(--ci-green); }
+.theme-creamink .duplicate-theme-button { color: var(--ci-green); border-color: var(--ci-line-2); }
+.theme-creamink .backstage-note { border-color: var(--ci-line); background: var(--ci-paper); box-shadow: none; }
+.theme-creamink .backstage-note.unread { border-color: rgba(47,74,58,.45); }
+.theme-creamink .backstage-reply { background: rgba(227,233,224,.7); }
+.theme-creamink .backstage-notes-page .backstage-tabs button { border-color: var(--ci-line-2); background: rgba(251,248,241,.9); }
+.theme-creamink .backstage-notes-page .backstage-tabs button[aria-selected="true"] { border-color: var(--ci-green); color: var(--ci-green); background: var(--ci-paper); }
+.theme-creamink .backstage-note-actions .backstage-reply-open { border-color: var(--ci-line-2); background: var(--ci-paper); color: var(--ci-green); }
+.theme-creamink .backstage-reply-box textarea { border-color: var(--ci-line-2); background: var(--ci-paper); }
+.theme-creamink .backstage-reply-box button.send { background: var(--ci-green); color: #f6f1e7; }
+.theme-creamink .backstage-notebook-group .backstage-open em { background: var(--ci-green); }
+.theme-creamink .persona-settings-group { border-color: var(--ci-line); background: rgba(251,248,241,.85); }
+
+/* 独立窗口：输入框左边的圆形 ＋ 换成奶白细线、墨绿符号 */
+.theme-creamink .chat-page.persona-window-page > .composer.persona-composer > .composer-plus { border: 1px solid var(--ci-line-2) !important; background: rgba(251,248,241,.97) !important; box-shadow: 0 3px 10px rgba(47,74,58,.08) !important; color: var(--ci-green); }
