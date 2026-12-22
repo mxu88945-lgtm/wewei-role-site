@@ -26,3 +26,17 @@ describe('v427 奶油墨绿', () => {
     expect(css).not.toContain('overflow: hidden;\n')
   })
 })
+
+describe('v428 奶油墨绿 她的气泡', () => {
+  it('shrink-wraps to its text (no 160px min-width, content not pushed right)', () => {
+    expect(css).not.toContain('min-width: 160px')
+    expect(css).toMatch(/\.archive-creamink\.user \.archive-body \{[^}]*width: fit-content; min-width: 0;/)
+    expect(css).toMatch(/\.archive-creamink\.user \{ display: flex; flex-direction: column; align-items: flex-end; \}/)
+  })
+  it('fake frost without backdrop-filter, darker subline', () => {
+    expect(css).toContain('rgba(227,233,224,.8)')
+    expect(css).toContain('feTurbulence')
+    expect(css).toContain('inset 0 1px 0 rgba(255,255,255,.55)')
+    expect(css).toContain('color: #6b6358')
+  })
+})

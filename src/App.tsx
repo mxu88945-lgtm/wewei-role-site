@@ -6215,7 +6215,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v427 · 2026.12.22 新主题「奶油墨绿」：米白底、墨绿对白、细线信纸，长剧情和独立窗口都能用（聊天里 ⋯ → 主题与背景，或独立窗口 ••• → 外观里选）。v426：首页「聊天」总是接你最近跑的那段长剧情，从小手机出来也不会跳到傅承砚的旧剧情。v425：删掉一段长剧情后留在长剧情列表。v424：磨砂抽屉成员名字看得清了。上一版：聊天设置抽屉换成液态磨砂玻璃</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v428 · 2026.12.22 「奶油墨绿」里你的气泡按字数自适应宽度，短句不再是大空框；气泡改成磨砂质感，名字下的「来信 / 回信」字加深，背景图上也看得清。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

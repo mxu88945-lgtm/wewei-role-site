@@ -57,7 +57,7 @@
 .theme-creamink .archive-creamink .archive-cover img { width: 100%; height: 100%; object-fit: cover; }
 .theme-creamink .archive-creamink .archive-heading-copy { min-width: 0; }
 .theme-creamink .archive-creamink .archive-name { display: block; color: var(--ci-green); font-size: calc(23px * var(--ui-font-scale, 1)); line-height: 1.2; font-weight: 700; letter-spacing: .02em; overflow-wrap: anywhere; }
-.theme-creamink .archive-creamink .archive-heading-copy > small { display: block; margin-top: 3px; color: #8d8577; font-size: 11px; letter-spacing: .18em; }
+.theme-creamink .archive-creamink .archive-heading-copy > small { display: block; margin-top: 3px; color: #6b6358; font-size: 11px; letter-spacing: .18em; }
 
 /* 信纸：他的奶白细线，她的淡鼠尾草绿 */
 .theme-creamink .archive-creamink .archive-body { box-sizing: border-box; width: 100%; min-width: 0; margin-top: 10px; padding: 17px 18px; border: 1px solid var(--ci-line); border-radius: 18px; background: var(--ci-paper); box-shadow: none; font-size: var(--chat-font-size,16px); line-height: 2; text-align: left; overflow-wrap: anywhere; }
@@ -79,8 +79,14 @@
 .theme-creamink .archive-creamink.user .archive-heading-copy { text-align: right; }
 .theme-creamink .archive-creamink.user .archive-portrait { border-color: rgba(47,74,58,.28); }
 .theme-creamink .archive-creamink.user .archive-cover { color: #f6f1e7; background: var(--ci-green-2); }
-.theme-creamink .archive-creamink.user .archive-body { width: fit-content; min-width: 160px; max-width: 100%; margin-left: auto; border-color: rgba(47,74,58,.14); background: var(--ci-sage); color: #2b2f2a; }
-.theme-creamink .archive-creamink.user .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: fit-content; max-width: 100%; margin-left: auto; text-align: left; }
+/* v428：她的气泡贴着字收缩（之前 min-width:160px + 内容 margin-left:auto，短句变成一个大框、字被挤到右边）。
+   整行改成右对齐的纵向 flex，气泡不再被拉宽；同时写 -webkit-fit-content 给老 iOS。 */
+.theme-creamink .archive-creamink.user { display: flex; flex-direction: column; align-items: flex-end; }
+.theme-creamink .archive-creamink.user > :not(.archive-body) { align-self: stretch; }
+.theme-creamink .archive-creamink.user .archive-body { width: auto; width: -webkit-fit-content; width: fit-content; min-width: 0; max-width: 100%; margin-left: auto; border-color: rgba(47,74,58,.14); color: #2b2f2a;
+  /* v428 磨砂感（不用 backdrop-filter）：半透明鼠尾草绿 + 极淡颗粒 + 顶部 1px 内高光 */
+  background-color: rgba(227,233,224,.8); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.18 0 0 0 0 0.29 0 0 0 0 0.23 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E"); background-size: 120px 120px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55); }
+.theme-creamink .archive-creamink.user .archive-body :is(.message-content,.message-content-flat,.message-flat-body,.message-content-rich) { width: auto; max-width: 100%; margin-left: 0; text-align: left; }
 .theme-creamink .archive-creamink.user .archive-body :is(.message-quote,.chat-quote) { color: #24402f; }
 .theme-creamink .archive-creamink.user .archive-body :is(.message-narration,.chat-narration,em) { color: #66705f; }
 .theme-creamink .archive-creamink.user .archive-body :is(section,[class*='status-card'],[class*='scene-card'],[class*='private'],details) { background: rgba(251,248,241,.6); }
@@ -88,7 +94,8 @@
 
 /* 有壁纸：信纸更实一点，字始终在不透明底上（不用 backdrop-filter） */
 .theme-creamink.has-wallpaper .archive-creamink .archive-body { background: rgba(251,248,241,.95); }
-.theme-creamink.has-wallpaper .archive-creamink.user .archive-body { background: rgba(227,233,224,.95); }
+.theme-creamink.has-wallpaper .archive-creamink.user .archive-body { background-color: rgba(227,233,224,.86); }
+.theme-creamink.has-wallpaper .archive-creamink .archive-heading-copy > small { color: #5a5348; font-weight: 600; text-shadow: 0 0 2px rgba(251,248,241,.95), 0 1px 3px rgba(251,248,241,.9), 0 0 8px rgba(251,248,241,.85); }
 .theme-creamink.has-wallpaper .archive-creamink .archive-name { text-shadow: 0 1px 2px rgba(251,248,241,.9), 0 0 8px rgba(251,248,241,.75); }
 
 @media (max-width: 430px) { .theme-creamink .archive-creamink.user { width: 94%; } .theme-creamink .archive-creamink .archive-body { padding: 15px 15px; } }
