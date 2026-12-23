@@ -51,3 +51,5 @@
 .backstage-notes-page .backstage-note > p,
 .backstage-notes-page .backstage-reply.from-character { font-size: 15px !important; line-height: 1.85 !important; letter-spacing: normal !important; font-weight: 400 !important; font-family: inherit !important; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .backstage-notes-page .backstage-reply.from-character .message-narration { font-size: inherit !important; }
+/* v430 手记正文其实吃的是界面字号（runtime-enhancements .phone-canvas :where(p) = 14px × --ui-font-scale，带 !important、特异性更高），v282 的 15px 只落到了他的回复上 → 回复比正文大。以正文为准：他的回复跟正文用同一个界面字号和字重 */
+.phone-canvas .backstage-notes-page .backstage-reply.from-character { font-size: calc(14px * var(--ui-font-scale, 1)) !important; font-weight: var(--ui-font-weight, 500) !important; }

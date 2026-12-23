@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-23 CST，Hark 写）
-- 线上版本：**v429**，全量测试 1473 过（201 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v429 没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v430**，全量测试 1475 过（202 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v430 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  00000000. 幕后手记私聊字号（v430）：他的回复和（括号）动作行是不是跟手记正文一样大、行距一样。
   0000000. 幕后手记（v429）：她纠正过谢聿衡「苏苒是独立卡」之后，新写的手记还会不会再说「你演苏苒」；白天的手记还会不会说「大半夜」。
   000000. 小手机聊天信息（v420）：积分榜没了；成员头像下面一直有「已移出（留置区）」，空的时候写「暂无。点成员头像 → 移出群聊」——她找不找得到、点成员能不能看到禁言框最下面的「移出群聊」。
   00000. 小手机群聊移出 + 留置区（v419）：点群友头像 → 卡片「移出群聊」（或 聊天信息 → 点成员 → 禁言框下面「移出群聊」）→ 理由 → 群里灰字对不对、人数有没有 -1；被移出的人是不是一句都不说；App 开着时大约 5 分钟后他会不会在群里出一张「申请重新入群」卡；同意 / 拒绝的灰字；聊天信息 →「已移出（留置区）」里拉回群 / 彻底删除；••• 上的小红点会不会太显眼。
@@ -21,6 +22,12 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-23 v430（Hark）幕后手记私聊字号和手记一致
+- 她截图（iPhone）：手记下面他回的私聊（正文 + 灰色括号动作行）比上面手记正文字大、行距大；她自己的深色气泡没问题。
+- 原因：手记正文 `<p>` 实际吃的是 runtime-enhancements.css `.phone-canvas :where(p, li, …)` = `calc(14px * var(--ui-font-scale, 1)) !important`（界面字号，特异性 0,3,0 高过 v282 的 `.backstage-notes-page .backstage-note > p` 15px）；他的回复是 `<div>` 不吃那条，落到 v282 的 15px → 界面字号不是 100%×15/14 时就对不上（Playwright 里 12.6px vs 15px）。
+- src/backstage-notes.css 末尾加一条：`.phone-canvas .backstage-notes-page .backstage-reply.from-character { font-size: calc(14px * var(--ui-font-scale, 1)) !important; font-weight: var(--ui-font-weight, 500) !important; }`——以正文为准，跟正文同一个算式和字重；行距本来两边都是 1.85，括号行 inherit，段间空行（pre-wrap 的空行）随字号一起变回一样。她的气泡（from-user）没动。
+- 测试 src/backstageReplySizeV430.test.ts（新）；wakePackage 版本号。截图 /workspace/work/ww430/before.png（修前 15px）/ after-390.png（修后 12.6px = 正文）。**未真机**。
 
 ### 2026-12-23 v429（Hark）幕后手记：回过的话不掉、分清谁演谁、现实时段（照顾祁砚 1.0.142 / dcd6598 移植）
 - 她截图：谢聿衡手记「你演苏苒…」，她回「苏苒是独立卡，不是我演的」，他回「……等等，独立卡？」；之后新手记又写「你演苏苒」；下午写「你大半夜…」。原因：主线 buildBackstagePrompt 只带最近 10 篇手记原文 + **最近一次**一来一回（latestBackstageExchange），更早的纠正一有新私聊就掉；没告诉他谁演谁；没有现实时间。
