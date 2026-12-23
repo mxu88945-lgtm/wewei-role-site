@@ -37,7 +37,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-22-creamink-bubble-v428'
+const SERVICE_WORKER_RELEASE = '2026-12-23-backstage-cast-v429'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

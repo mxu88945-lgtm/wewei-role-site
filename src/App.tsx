@@ -3188,6 +3188,17 @@ function App() {
     return captureConversationContext(conversation, memoriesForConversation(memoryEntries, conversation.id, conversation.characterId, conversation.historyRevision || 0), projectContext)
   }
 
+  /** v429：幕后手记的「谁演谁」——群里除了他自己和导演，其他成员都是独立卡（自己演）。 */
+  const backstageCastFor = (conversation: Conversation, speakerId: string) => {
+    if (conversation.kind !== 'group') return { independentNames: [] as string[], directorName: '' }
+    const nameOf = (id: string) => characters.find((item) => item.id === id)?.name || ''
+    const directorId = conversation.directorCharacterId || ''
+    return {
+      independentNames: (conversation.participantIds || []).filter((id) => id !== speakerId && id !== directorId).map(nameOf).filter(Boolean),
+      directorName: directorId ? nameOf(directorId) : '',
+    }
+  }
+
   const prepareAssistantRequest = (conversation: Conversation, nextMessages: Message[], speaker: Character, requestOptions: AssistantRequestOptions = {}) => {
     const identity = identityFor(conversation)
     const capturedTemporaryPlot = captureTemporaryPlot(conversation, Boolean(requestOptions.explicitlyMentioned), speaker.id)
@@ -3329,7 +3340,9 @@ function App() {
       // 长剧情里的他私底下知道小手机上的戏外日常，但戏里不提。
       const backstage = buildBackstageNote(conversations, speaker.id, speaker.name, identity.name, (id) => characters.find((item) => item.id === id)?.name || '角色', conversation.backstageGroupIds)
       if (backstage) promptMessages.push({ role: 'system', content: backstage })
-      const notebookPrompt = buildBackstagePrompt({ notebook: conversation.backstageNotebook, speakerId: speaker.id, speakerName: speaker.name, userName: phoneIdentity.name, heroineName: identity.name !== phoneIdentity.name ? identity.name : '', statusTag: requiresCharacterStatus ? statusTag : '' })
+      // v429：手记里写清谁演谁（群里其他成员是独立卡，自己演，不是她演的）
+      const cast = backstageCastFor(conversation, speaker.id)
+      const notebookPrompt = buildBackstagePrompt({ notebook: conversation.backstageNotebook, speakerId: speaker.id, speakerName: speaker.name, userName: phoneIdentity.name, heroineName: identity.name !== phoneIdentity.name ? identity.name : '', statusTag: requiresCharacterStatus ? statusTag : '', ...cast })
       // v201：她在手记里的回复由他在手记里当场回，主线不再附图、不再要求正文末尾回她。
       if (notebookPrompt) promptMessages.push({ role: 'system', content: notebookPrompt })
     }
@@ -4564,6 +4577,7 @@ function App() {
       personaWindow: isPersonaStoreHydrated() ? personaWindowForBackstage(getPersonaState(), [speaker.id, ...characterAliasIds(speaker, characters).filter((id) => id !== speaker.id)], phoneIdentity.name) : undefined,
       // v365：小手机戏外日常里属于他的记忆（打通三处；窗口记忆已在上面，幕后手记是当前上下文）。
       channelDigest: channelDigestFor(speaker.id, ['backstage', 'persona-window']),
+      ...backstageCastFor(conversation, speaker.id),
     })
     if (!messagesForModel.length) return
     const echoContext = { noteText: note.text, userReplies: (note.replies || []).filter((item) => backstageReplyFrom(item) === 'user').map((item) => item.text) }
@@ -6215,7 +6229,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v428 · 2026.12.22 「奶油墨绿」里你的气泡按字数自适应宽度，短句不再是大空框；气泡改成磨砂质感，名字下的「来信 / 回信」字加深，背景图上也看得清。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v429 · 2026.12.23 幕后手记：你在手记里回过、纠正过他的话（比如谁是独立卡）以后一直记得；写清这本戏谁演谁，独立卡的言行不再算到你头上；按现实时间写时段，白天不再说「大半夜」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

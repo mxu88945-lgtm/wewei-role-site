@@ -3,11 +3,12 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**v420**，全量测试 1459 过，`npm run lint` / `npm test` / `npm run build` 过。v420、v419、v418 都没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-23 CST，Hark 写）
+- 线上版本：**v429**，全量测试 1473 过（201 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v429 没真机测、也没在浏览器里点过，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  0000000. 幕后手记（v429）：她纠正过谢聿衡「苏苒是独立卡」之后，新写的手记还会不会再说「你演苏苒」；白天的手记还会不会说「大半夜」。
   000000. 小手机聊天信息（v420）：积分榜没了；成员头像下面一直有「已移出（留置区）」，空的时候写「暂无。点成员头像 → 移出群聊」——她找不找得到、点成员能不能看到禁言框最下面的「移出群聊」。
   00000. 小手机群聊移出 + 留置区（v419）：点群友头像 → 卡片「移出群聊」（或 聊天信息 → 点成员 → 禁言框下面「移出群聊」）→ 理由 → 群里灰字对不对、人数有没有 -1；被移出的人是不是一句都不说；App 开着时大约 5 分钟后他会不会在群里出一张「申请重新入群」卡；同意 / 拒绝的灰字；聊天信息 →「已移出（留置区）」里拉回群 / 彻底删除；••• 上的小红点会不会太显眼。
   0000. 小手机群聊禁言（v418）：点群友头像 → 卡片「禁言」→ 选时长 + 理由 → 群里那行灰字对不对；禁言中的人是不是真的一句都不说（@ 他、@所有人、别人 @ 他都不回）；其他人会不会自然拿这事起哄；到点有没有自动出「…的禁言已到期」；头像角上的 🔇 会不会太显眼。
@@ -20,6 +21,14 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-23 v429（Hark）幕后手记：回过的话不掉、分清谁演谁、现实时段（照顾祁砚 1.0.142 / dcd6598 移植）
+- 她截图：谢聿衡手记「你演苏苒…」，她回「苏苒是独立卡，不是我演的」，他回「……等等，独立卡？」；之后新手记又写「你演苏苒」；下午写「你大半夜…」。原因：主线 buildBackstagePrompt 只带最近 10 篇手记原文 + **最近一次**一来一回（latestBackstageExchange），更早的纠正一有新私聊就掉；没告诉他谁演谁；没有现实时间。
+- src/backstageNotes.ts：`backstageExchangeText(notes, cap=1200, exceptId)` 最近 6 篇里她回过、他也接过的（v201：没接的那句由手记私聊当场回，主线不带），「你写 → 她回（最后 2 句）→ 你回她」一行，新的优先进 1200 字、按时间旧→新排，标题「【最近幕后你们私下说过的话｜她纠正过的事实，以后不许再弄错】」+ 纠正即事实。取代 latestBackstageExchange，后面接「【戏外私聊余温｜只在你心里，绝不写进正文】」隔离句。`backstageCastText` 「【这本戏谁演谁｜写手记前先对清楚】」她演 heroineName（没有就「她在剧本里的女主」）、他演自己（单聊外加路人 NPC；有导演时写导演负责旁白和路人）、独立卡 = 群里除他和导演的其他成员 +「独立卡的言行不是X演的，不要算到她头上」；没有就「除此之外没有独立卡角色」。`BACKSTAGE_REAL_TIME_RULE` + `backstageNowText()`「【写幕后手记时的现实时间】现在是现实里的下午 15:49…」（用手机本地时间，不依赖任何时间感知开关）。
+- 排布：这块（notebookPrompt）本来就是 prepareAssistantRequest 末尾 push 的 system，foldPromptForRelay 折进「本轮背景」尾巴，不在稳定第一条 system 里，所以缓存前缀不受影响；块内顺序 = 固定规则 + 谁演谁 → 最近手记 → 私聊过的话 → 现实时间（最后）。没把固定规则挪进稳定 system（以前就不在那里）。
+- 手记私聊 buildBackstageChatMessages 也带：别的篇里的私聊（exceptId 排掉正在聊的这篇）、谁演谁、现实时间；按 v202 规矩私聊 system 不出现【…】，改成「— … —」。BACKSTAGE_CHAT_LIMITS.system 11000 → 13000（「这一篇手记」在最后，免得被截）。
+- App.tsx `backstageCastFor(conversation, speakerId)`：群聊 participantIds 去掉他自己和 directorCharacterId = 独立卡；导演名单独传；单聊为空。主线和手记私聊两处都传。
+- 测试 src/backstageCastV429.test.ts（新）；backstageNotes.test.ts 一处改成新格式「你回她：「…」」；wakePackage 版本号。**未真机，没在浏览器里点过**；苏苒是不是在群里当成员（独立卡判断只看群成员）没核对她的数据。
 
 ### 2026-12-22 v427（Hark）新主题「奶油墨绿」creamink（长剧情 + 独立窗口）
 - 她看腻了布丁来信/暗夜流光/浅灰信笺/磨砂信笺/雾白来信/雾蓝长笺，说「你自己看着弄」，要简约好看不复杂。

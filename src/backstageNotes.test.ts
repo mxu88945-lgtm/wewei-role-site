@@ -113,7 +113,7 @@ describe('幕后手记独立私聊 (v201)', () => {
     expect(appendBackstageCharacterReply(book, id, '   ', 5)).toBe(book)
     const main = buildBackstagePrompt({ notebook: book, speakerId: 'a', speakerName: 'A', userName: '周惟惟' })
     expect(main).toContain('戏外私聊余温')
-    expect(main).toContain('你：没有。就一点点。')
+    expect(main).toContain('你回她：「没有。就一点点。」')
     expect(main).toContain('不许因此改变剧情走向')
     expect(main).not.toContain('必须在最末写一条 [幕后:…] 回她')
   })
