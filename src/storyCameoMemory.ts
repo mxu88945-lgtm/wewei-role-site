@@ -21,7 +21,7 @@ import { chunkPastLife, recallPastLife, type PastLifeChunk, type PastLifeRecall 
 import { personaMemoryEntryAvailable } from './personaWindowMemory'
 import { isGuestMessage } from './personaGroup'
 import { stripUiOnlyStatusBlocks } from './modelContext'
-import { buildCameoMainBlock, buildCameoSpeakerBlock, buildCameoTurnTail, cameoActive, cameoOf, cameoSpokeIds, canHostCameos, presentCameos } from './storyCameo'
+import { buildCameoMainBlock, buildCameoSpeakerBlock, buildCameoTurnTail, buildGroupCameoMemberBlock, buildGroupCameoSpeakerBlock, cameoActive, cameoOf, cameoSpokeIds, canHostCameos, canHostGroupCameos, groupCameoActive, groupCameoGoneIds, groupCameoOf, groupCameoWorldCard, groupOriginalMemberIds, presentCameos, presentGroupCameos } from './storyCameo'
 
 export const CAMEO_RECALL_BUDGET = 1200
 export const CAMEO_RECALL_MAX_CHUNKS = 3
@@ -108,7 +108,8 @@ export function cameoCrossPool(main: Character, others: readonly Character[], so
   const all = [...blocks, ...windows]
   const names = others.filter((item) => {
     const ids = characterAliasIds(item, sources.characters)
-    return conversations.some((conversation) => conversationInvolvesCharacter(conversation, ids)) || windows.some((block) => block.names?.includes(item.name))
+    // v433：要两人都在的会话里真有这一段才算交集（以前只看客串者在不在，主角不在的会话也会被算上）。
+    return blocks.some((block) => { const conversation = conversations.find((entry) => entry.id === block.conversationId); return Boolean(conversation && conversationInvolvesCharacter(conversation, ids)) }) || windows.some((block) => block.names?.includes(item.name))
   }).map((item) => item.name)
   return { chunks: keyed(chunkPastLife(all), `cross:${main.id}`), names }
 }
@@ -116,7 +117,7 @@ export function cameoCrossPool(main: Character, others: readonly Character[], so
 /** 他自己的戏里：去别人戏里客串的那几段（没客串过 = 空，请求不动）。 */
 export function cameoStintPool(character: Character, sources: CameoMemorySources, currentConversationId: string): PastLifeChunk[] {
   const ids = characterAliasIds(character, sources.characters)
-  const stints = sources.conversations.filter((item) => item.id !== currentConversationId && !item.phone && item.kind !== 'group' && !ids.includes(item.characterId) && item.cameos?.some((cameo) => ids.includes(cameo.characterId)) && conversationInvolvesCharacter(item, ids))
+  const stints = sources.conversations.filter((item) => item.id !== currentConversationId && !item.phone && (item.kind === 'group' || !ids.includes(item.characterId)) && item.cameos?.some((cameo) => ids.includes(cameo.characterId)) && conversationInvolvesCharacter(item, ids))
   if (!stints.length) return []
   const past = collectPastLifeMemory({ character, characters: sources.characters, conversations: stints, memoryEntries: sources.memoryEntries, userName: sources.userName, maxChars: 6000, includeBackstage: false })
   return keyed(chunkPastLife((past.blocks || []).filter((block) => block.kind === '长剧情·客串')), `stint:${character.id}`)
@@ -172,6 +173,7 @@ export function workshopReferenceMemory(cards: readonly Character[], sources: Ca
 export function cameoRequestParts(input: { conversation: Conversation; nextMessages: Message[]; speaker: Character; characters: readonly Character[]; userName: string; sources: CameoMemorySources; ledger?: Record<string, number>; allowSkip?: boolean }): { stable: string; tail: string[]; keys: string[] } {
   const { conversation, nextMessages, speaker, characters, userName, sources, ledger } = input
   const out = { stable: '', tail: [] as string[], keys: [] as string[] }
+  if (canHostGroupCameos(conversation)) return groupCameoRequestParts(input)
   if (!canHostCameos(conversation) || (conversation.directorCharacterId && speaker.id === conversation.directorCharacterId)) return out
   const turn = nextMessages.filter((message) => message.role === 'user').length
   const into = (recall: PastLifeRecall | null) => { if (recall?.text) { out.tail.push(recall.text); out.keys.push(...recall.keys) } }
@@ -193,6 +195,37 @@ export function cameoRequestParts(input: { conversation: Conversation; nextMessa
   const cross = present.length ? cameoCrossPool(speaker, present.map((item) => item.character), sources, conversation.id) : { chunks: [], names: [] }
   const spokeNames = cameoSpokeIds({ ...conversation, messages: nextMessages }).map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean)
   out.stable = buildCameoMainBlock({ main: speaker, cameos: present, spokeNames, userName, cross: cross.names })
+  into(recallCameoMemory(cross.chunks, { messages: nextMessages, name: speaker.name, userName, kind: 'cross', ledger, turn }))
+  return out
+}
+
+/**
+ * v433 群剧情（群聊长剧情）里客串要加的东西。没有客串标记 / 没人在场也没人说过话 → 全空，群剧情请求逐字不变。
+ * - 客串者：本剧世界（原成员的卡）+ 他在本剧的身份 + 过往指路（稳定块）；他以往剧本/群聊/独立窗口记忆按需召回（尾巴）。
+ * - 原成员：客串名单 + 她写的背景（稳定块）；只召回他和在场客串者的交集（尾巴）。
+ * 谁开口、能不能不接话按群剧情现有规则，不另加「轮到谁」。
+ */
+function groupCameoRequestParts(input: { conversation: Conversation; nextMessages: Message[]; speaker: Character; characters: readonly Character[]; userName: string; sources: CameoMemorySources; ledger?: Record<string, number> }): { stable: string; tail: string[]; keys: string[] } {
+  const { conversation, nextMessages, speaker, characters, userName, sources, ledger } = input
+  const out = { stable: '', tail: [] as string[], keys: [] as string[] }
+  if (conversation.directorCharacterId && speaker.id === conversation.directorCharacterId) return out
+  const working = { ...conversation, messages: nextMessages }
+  if (!groupCameoActive(working, characters)) return out
+  const turn = nextMessages.filter((message) => message.role === 'user').length
+  const into = (recall: PastLifeRecall | null) => { if (recall?.text) { out.tail.push(recall.text); out.keys.push(...recall.keys) } }
+  const present = presentGroupCameos(conversation, characters)
+  const selfCameo = groupCameoOf(conversation, speaker.id)
+  if (selfCameo) {
+    const world = groupCameoWorldCard(conversation, characters) || speaker
+    const members = groupOriginalMemberIds(conversation).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
+    const pool = cameoSelfPool(speaker, sources, conversation.id)
+    out.stable = buildGroupCameoSpeakerBlock({ title: conversation.title, world, members, self: { ...selfCameo, character: speaker }, others: present.filter((item) => item.characterId !== speaker.id), userName, pastLife: pool.length > 0 })
+    into(recallCameoMemory(pool, { messages: nextMessages, name: speaker.name, userName, kind: 'self', ledger, turn }))
+    return out
+  }
+  const cross = present.length ? cameoCrossPool(speaker, present.map((item) => item.character), sources, conversation.id) : { chunks: [], names: [] }
+  const goneNames = groupCameoGoneIds(working).map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean)
+  out.stable = buildGroupCameoMemberBlock({ speaker, cameos: present, goneNames, userName, cross: cross.names })
   into(recallCameoMemory(cross.chunks, { messages: nextMessages, name: speaker.name, userName, kind: 'cross', ledger, turn }))
   return out
 }

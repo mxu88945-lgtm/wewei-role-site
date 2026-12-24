@@ -3,11 +3,13 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-23 CST，Hark 写）
-- 线上版本：**v430**，全量测试 1475 过（202 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v430 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-24 CST，Hark 写）
+- 线上版本：**v433**，全量测试 1511 过（3 个 shard 共 205 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v433 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
 - 等她反馈的：
+  v433. 群剧情拉客串：群聊设置 →「成员」下面「拉客串」→ 拉虞山行这类别的世界观的人进「谢聿衡(二)」，写背景；@ 他时他是不是按本剧身份开口、记不记得他自己以往的事；谢聿衡/苏苒是不是只在聊到交集时才想起和他在别处的事。
+  v432. 一对一长剧情拉客串（••• → 拉客串）。
   00000000. 幕后手记私聊字号（v430）：他的回复和（括号）动作行是不是跟手记正文一样大、行距一样。
   0000000. 幕后手记（v429）：她纠正过谢聿衡「苏苒是独立卡」之后，新写的手记还会不会再说「你演苏苒」；白天的手记还会不会说「大半夜」。
   000000. 小手机聊天信息（v420）：积分榜没了；成员头像下面一直有「已移出（留置区）」，空的时候写「暂无。点成员头像 → 移出群聊」——她找不找得到、点成员能不能看到禁言框最下面的「移出群聊」。
@@ -22,6 +24,17 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-24 v433（Hark）群剧情（群聊长剧情）也能拉客串
+- 她真机那本「谢聿衡(二)」是群剧情：••• 打开的是「群聊设置」，v432 的入口只在一对一长剧情里。
+- 入口：群聊设置「成员」卡片正下方、幕后手记上方，同样式一行「拉客串 · 从别的世界观拉人来客串 ＋」（有人在场时「客串中 · 名字 ›」）→ 同一个 'story-cameo' 页（StoryCameoPage 加 group prop：说明文字改群剧情版、不显示「开口方式」、原成员不在候选里）。一对一长剧情入口和开口路径没动。
+- 做法 = 「加成员 + 客串标记」（没另起一套）：addGroupCameos 把他追加进 participantIds，conversation.cameos 同一个 id 就是客串标记（背景、present、memoryThrough）。所以开口完全走群剧情现有规则（selectGroupSpeakerIds：@ 点名 / 群里的回复方式），成员卡片里能看到他、能 @。渠道就是群成员那份 participantApiIds，默认抄第一位原成员的；客串面板里的渠道框和「添加 / 配置 API」改的是同一份。请出 = 从 participantIds 拿掉（不走 removeConversationParticipant，免得群只剩 1 人时变单聊）、标记/背景/渠道/记忆留着；请回来放回末尾；移除 = 删标记。同时 ≤4 位在场。原成员、导演不能被标成客串。
+- 纯逻辑都在 src/storyCameo.ts 末尾 v433 段：canHostGroupCameos / groupCameoOf / anyCameoOf / presentGroupCameos / groupOriginalMemberIds / groupCameoActive / groupCameoGoneIds / groupCameoWorldCard / addGroupCameos / dismissGroupCameo / removeGroupCameo / buildGroupCameoMemberBlock / buildGroupCameoSpeakerBlock。storyCameoMemory.cameoRequestParts 遇到群剧情转 groupCameoRequestParts。
+- 请求（prepareAssistantRequest）：groupCameoHere = 群剧情 && 非导演 && groupCameoActive（有标记且有人在场或说过话）。客串者那次：卡 = cameoCharacterCard(他, groupCameoWorldCard)（借人不借戏：清掉他的开场白/scenario/美化，世界书换成原成员世界书合并（去重、几本合并时重新编号））；不带状态栏、临时剧情、幕后手记（照 v432 selfCameo）；群聊发言边界照旧；稳定块【本剧客串｜你是来客串的X】（群名 + 原成员的世界 + 原成员一句话人设 + 她写的背景/默认说明 + 过往指路）进第一条 system；他以往剧本/群聊/独立窗口记忆（cameoSelfPool，不含本群）按需召回进【本轮背景】。原成员那次：稳定块【本剧客串｜跨世界观】（名单 + 背景 + 离场的人 + 交集指路），只召回他和在场客串者的交集（cameoCrossPool）。群剧情不加 v432 的「轮到谁 / [不接话]」尾巴（按群里现有规则）。历史标注用群剧情原来的【名字｜其他成员的发言】。
+- 记忆：群剧情整群核心记忆提炼（summarizeMemory 的 memoryTargetCharacters）排掉客串者；他只记自己在场那段（extractCameoMemory / pendingCameoMessages 改用 anyCameoOf，「主角」= 原成员），记到 conversation.characterMemories[他]。collectPastLifeMemory：群剧情里 cameos 有他 → 〔长剧情·客串〕块（「去谢聿衡、苏苒的群剧情里客串」+ 他记得的 + 他在场那段，不带整群长期记忆）；cameoStintPool 也认群剧情。
+- 顺手修 v432：cameoCrossPool 的 names 以前只看客串者在不在那段会话（主角不在也算交集，会写一句空的交集指路），现在要两人都在、真有那一段。
+- 没有客串标记时：groupCameoHere=false、cameoRequestParts 返回空，群剧情请求逐字不变——单测断言 + Playwright 里同一份数据 v432 构建和 v433 构建各发一句群剧情消息，请求 messages JSON 完全一致（/workspace/work/ww433/no-cameo-requests.json）。
+- 测试 src/storyCameoGroupV433.test.ts（新）；wakePackage 版本号。截图 /workspace/work/ww433/（group-drawer-entry / group-cameo-picker / group-cameo-panel / group-drawer-after / group-cameo-chat(-up)），脚本 shot.py（假 API，真跑了 @虞山行（客串者一条 system + 尾巴召回桂花酿）、@谢聿衡 @苏苒（谢聿衡召回麻将群交集，苏苒只有名单））。**未真机**。
 
 ### 2026-12-24 v431（Hark）新主题「山河」shanhe（长剧情 + 独立窗口，照顾祁砚移植，只有浅色）
 - 照顾祁砚 src/theme-shanhe.css（1.0.107–1.0.113）的浅色「山河」移植，不做「山河 · 夜」。底 #e6ebed、正文 #1f3f4d、主色 #00709f。

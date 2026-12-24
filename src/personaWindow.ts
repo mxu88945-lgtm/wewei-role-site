@@ -887,13 +887,16 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
     const isBoundStory = boundStorySet.has(conversation.id)
     const excerptLines = excerpt ? excerpt.split('\n') : []
     // v432：他是去别人的长剧情里客串的——只带他记下的事和他在场那段，不带那本戏的整体剧情记忆。
-    const cameoStint = !isBoundStory && !conversation.phone && conversation.kind !== 'group' && !ids.includes(conversation.characterId) && Boolean(conversation.cameos?.some((item) => ids.includes(item.characterId)))
+    // v433：群剧情（群聊长剧情）里他是客串者（cameos 有他的标记）也一样。
+    const groupStint = !isBoundStory && !conversation.phone && conversation.kind === 'group' && Boolean(conversation.cameos?.some((item) => ids.includes(item.characterId)))
+    const cameoStint = groupStint || (!isBoundStory && !conversation.phone && conversation.kind !== 'group' && !ids.includes(conversation.characterId) && Boolean(conversation.cameos?.some((item) => ids.includes(item.characterId))))
     if (cameoStint) {
-      const hostName = characters.find((item) => item.id === conversation.characterId)?.name || '别人'
+      const groupHosts = groupStint ? (conversation.participantIds || []).filter((id) => !ids.includes(id) && id !== conversation.directorCharacterId && !conversation.cameos?.some((item) => item.characterId === id)).map((id) => characters.find((item) => item.id === id)?.name).filter(Boolean).join('、') : ''
+      const hostName = groupStint ? groupHosts || '别人' : characters.find((item) => item.id === conversation.characterId)?.name || '别人'
       const cameo = (conversation.cameos || []).find((item) => ids.includes(item.characterId))
       const stint = cameoStintExcerpt(conversation, ids, character.name, hostName, userName, characters)
       const cameoParts = [
-        `${character.name}去${hostName}的长剧情里客串（那是${hostName}的世界观，不是他自己的戏）${cameo?.background?.trim() ? `；在那本戏里他是：${clip(cameo.background.trim().replace(/\s+/g, ' '), 300)}` : ''}`,
+        `${character.name}去${hostName}的${groupStint ? '群剧情' : '长剧情'}里客串（那是${hostName}的世界观，不是他自己的戏）${cameo?.background?.trim() ? `；在那本戏里他是：${clip(cameo.background.trim().replace(/\s+/g, ' '), 300)}` : ''}`,
         core.length ? `他记得的事：\n${core.join('\n')}` : '',
         stint ? `他在场时：\n${stint}` : '',
       ].filter(Boolean)

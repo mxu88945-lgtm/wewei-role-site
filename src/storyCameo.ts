@@ -228,8 +228,9 @@ export function stripCameoMentions(text: string, names: readonly string[]) {
 }
 
 /** 他待整理的客串消息：他的记忆游标之后、他说过话的那一段起（含她和主角的接话）。 */
-export function pendingCameoMessages(conversation: Pick<Conversation, 'messages' | 'cameos' | 'characterId' | 'phone' | 'kind'>, characterId: string) {
-  const cameo = cameoOf(conversation, characterId)
+export function pendingCameoMessages(conversation: Pick<Conversation, 'messages' | 'cameos' | 'characterId' | 'phone' | 'kind' | 'directorCharacterId'>, characterId: string) {
+  // v433：群剧情的客串者也一样（客串标记在 conversation.cameos）。
+  const cameo = anyCameoOf(conversation, characterId)
   if (!cameo) return []
   const through = cameo.memoryThrough || 0
   const messages = conversation.messages.filter((message) => message.id > through && message.text?.trim() && !message.phoneNotice)
@@ -297,4 +298,146 @@ export function removeCameo(conversation: Conversation, characterId: string): Co
   if (list.length) next.cameos = list
   else delete next.cameos
   return next
+}
+
+/** ———— v433 群剧情（群聊长剧情）拉客串 ————
+ *
+ * 做法 = 「加成员 + 客串标记」：客串者直接加进 participantIds（群剧情本来就是每人单独请求、有成员机制，
+ * 被 @ / 轮流 / 自然接话都按群里现有规则挑人），conversation.cameos 里同一个 id 就是客串标记，
+ * 记着她写的跨世界观背景、在不在场、客串记忆整理到哪。请出 = 从 participantIds 拿掉、标记留着；请回来 = 放回去。
+ * 渠道/模型就是群成员那份（participantApiIds），默认跟群里第一位原成员。
+ * 没有客串标记（cameos 为空）时，下面所有判断都返回 false/空，群剧情请求逐字不变。
+ */
+
+/** 这段会话是不是群剧情（长剧情群聊，非小手机）。 */
+export const canHostGroupCameos = (conversation: Pick<Conversation, 'phone' | 'kind'> | undefined | null) => Boolean(conversation && !conversation.phone && conversation.kind === 'group')
+
+/** 群剧情里的客串标记（在不在场都算）。导演不能当客串者。 */
+export function groupCameoOf(conversation: Pick<Conversation, 'cameos' | 'phone' | 'kind' | 'directorCharacterId'> | undefined | null, characterId: string | undefined) {
+  if (!conversation || !characterId || !canHostGroupCameos(conversation) || characterId === conversation.directorCharacterId) return undefined
+  return normalizeStoryCameos(conversation.cameos).find((item) => item.characterId === characterId)
+}
+
+/** 单聊或群剧情里的客串标记。 */
+export const anyCameoOf = (conversation: Pick<Conversation, 'cameos' | 'characterId' | 'phone' | 'kind' | 'directorCharacterId'> | undefined | null, characterId: string | undefined) => cameoOf(conversation, characterId) || groupCameoOf(conversation, characterId)
+
+/** 群剧情此刻在场的客串者：标记 present，而且人在成员里。 */
+export function presentGroupCameos(conversation: Pick<Conversation, 'cameos' | 'participantIds' | 'phone' | 'kind' | 'directorCharacterId'> | undefined | null, characters: readonly Character[]): ResolvedCameo[] {
+  if (!conversation || !canHostGroupCameos(conversation)) return []
+  const members = conversation.participantIds || []
+  return normalizeStoryCameos(conversation.cameos).filter((item) => item.present && members.includes(item.characterId) && item.characterId !== conversation.directorCharacterId).flatMap((item) => {
+    const character = characters.find((card) => card.id === item.characterId)
+    return character ? [{ ...item, character }] : []
+  })
+}
+
+/** 群里的原成员（不是客串者、不是导演），按群里的顺序。 */
+export function groupOriginalMemberIds(conversation: Pick<Conversation, 'cameos' | 'participantIds' | 'directorCharacterId'>) {
+  const marked = new Set(normalizeStoryCameos(conversation.cameos).map((item) => item.characterId))
+  return (conversation.participantIds || []).filter((id) => !marked.has(id) && id !== conversation.directorCharacterId)
+}
+
+/** 群剧情现在是不是「有客串」：有客串标记，并且有人在场或说过话。没有标记 = false（请求不动）。 */
+export function groupCameoActive(conversation: Pick<Conversation, 'cameos' | 'participantIds' | 'messages' | 'phone' | 'kind' | 'directorCharacterId'>, characters: readonly Character[]) {
+  if (!canHostGroupCameos(conversation)) return false
+  const ids = normalizeStoryCameos(conversation.cameos).map((item) => item.characterId)
+  if (!ids.length) return false
+  return presentGroupCameos(conversation, characters).length > 0 || conversation.messages.some((message) => message.role === 'assistant' && Boolean(message.characterId) && ids.includes(message.characterId!))
+}
+
+/** 群剧情说过话、已经请出的客串者 id。 */
+export function groupCameoGoneIds(conversation: Pick<Conversation, 'cameos' | 'participantIds' | 'messages' | 'phone' | 'kind' | 'directorCharacterId'>) {
+  if (!canHostGroupCameos(conversation)) return []
+  const members = conversation.participantIds || []
+  const ids = normalizeStoryCameos(conversation.cameos).map((item) => item.characterId).filter((id) => !members.includes(id))
+  return ids.filter((id) => conversation.messages.some((message) => message.role === 'assistant' && message.characterId === id))
+}
+
+/** 群剧情客串者的「本剧世界」：原成员的卡（第一位为主）。世界书合并原成员的。 */
+export function groupCameoWorldCard(conversation: Pick<Conversation, 'cameos' | 'participantIds' | 'directorCharacterId' | 'characterId'>, characters: readonly Character[]): Character | undefined {
+  const originals = groupOriginalMemberIds(conversation).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
+  const host = originals[0] || characters.find((item) => item.id === conversation.characterId)
+  if (!host) return undefined
+  const seen = new Set<string>()
+  const entries = originals.flatMap((card) => card.characterBook?.entries || []).filter((entry) => {
+    const key = JSON.stringify([entry.keys, entry.content])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const merged = originals.filter((card) => card.characterBook?.entries?.length).length > 1
+  // 几本世界书合在一起时重新编号，免得 id 撞车（只用在客串者这次请求里）。
+  return { ...host, characterBook: entries.length ? { ...(host.characterBook || { name: '本剧世界书' }), entries: merged ? entries.map((entry, index) => ({ ...entry, id: index + 1 })) : entries } : host.characterBook }
+}
+
+/** 拉进群剧情：加成员 + 客串标记（同时 ≤4 位在场）。原成员、导演不拉。 */
+export function addGroupCameos(conversation: Conversation, characterIds: readonly string[], defaults: { apiId?: string; modelName?: string } = {}, now = Date.now()): Conversation {
+  if (!canHostGroupCameos(conversation)) return conversation
+  const list = normalizeStoryCameos(conversation.cameos)
+  const originals = groupOriginalMemberIds(conversation)
+  const participantIds = [...(conversation.participantIds || [])]
+  const participantApiIds = { ...(conversation.participantApiIds || {}) }
+  const participantModelNames = { ...(conversation.participantModelNames || {}) }
+  const host = originals[0]
+  for (const id of characterIds) {
+    if (!id || originals.includes(id) || id === conversation.directorCharacterId) continue
+    const existing = list.find((item) => item.characterId === id)
+    const presentCount = list.filter((item) => item.present && participantIds.includes(item.characterId)).length
+    if (!(existing?.present && participantIds.includes(id)) && presentCount >= STORY_CAMEO_LIMIT) break
+    if (existing) existing.present = true
+    else list.push({ characterId: id, present: true, joinedAt: now })
+    if (!participantIds.includes(id)) participantIds.push(id)
+    // 渠道默认跟群里第一位原成员（她之后可以在客串面板或「添加 / 配置 API」里改）。
+    if (!participantApiIds[id]) { const apiId = (host && participantApiIds[host]) || defaults.apiId; if (apiId) participantApiIds[id] = apiId }
+    if (!participantModelNames[id]) { const model = (host && participantModelNames[host]) || defaults.modelName; if (model) participantModelNames[id] = model }
+  }
+  return { ...conversation, cameos: list, participantIds, participantApiIds, participantModelNames }
+}
+
+/** 请出群剧情：从成员里拿掉，标记、背景、渠道、他记下的事都留着。 */
+export function dismissGroupCameo(conversation: Conversation, characterId: string): Conversation {
+  if (!groupCameoOf(conversation, characterId)) return conversation
+  const next = updateCameo(conversation, characterId, { present: false })
+  return { ...next, participantIds: (conversation.participantIds || []).filter((id) => id !== characterId) }
+}
+
+/** 彻底移除群剧情客串设置（也不在成员里了；他说过的话和记忆留着）。 */
+export function removeGroupCameo(conversation: Conversation, characterId: string): Conversation {
+  const next = removeCameo(conversation, characterId)
+  return { ...next, participantIds: (conversation.participantIds || []).filter((id) => id !== characterId) }
+}
+
+const personaBrief = (character: Character) => clip(personaOf(character, 200).replace(/\n+/g, ' '), 80)
+
+/** 群剧情里原成员那次请求的稳定块：谁来客串、在本剧里是谁；客串者自己演。 */
+export function buildGroupCameoMemberBlock(input: { speaker: Character; cameos: readonly ResolvedCameo[]; goneNames: readonly string[]; userName: string; cross?: readonly string[] }) {
+  const { speaker, cameos, userName } = input
+  return [
+    `【本剧客串｜跨世界观】`,
+    cameos.length ? `这本群剧情里临时来了客串的人：${cameos.map((item) => item.character.name).join('、')}。他们来自别的世界观，是群里的临时成员，各自由独立的卡单独回复（和群里其他成员一样）。` : '',
+    ...cameos.map((item) => cameoLine(item, speaker.name, userName)),
+    `- 你仍然只演${speaker.name}，不替客串者说话、行动或决定；可以观察、回应、对他们说话，他们会自己接。`,
+    input.goneNames.length ? `- ${input.goneNames.join('、')}之前来客串过，现在已经离场：记得发生过的事，但别再替他们开口。` : '',
+    input.cross?.length ? `- ${cameoCrossPointer(speaker.name, input.cross)}` : '',
+  ].filter(Boolean).join('\n')
+}
+
+/** 群剧情里客串者那次请求的稳定块：本剧的世界（原成员的卡 + 本剧场世界观背景）、他在本剧里是谁。 */
+export function buildGroupCameoSpeakerBlock(input: { title: string; world: Character; members: readonly Character[]; self: ResolvedCameo; others: readonly ResolvedCameo[]; userName: string; pastLife?: boolean }) {
+  const { world: host, self, userName } = input
+  const name = self.character.name
+  const world = clip([host.scenario, host.description].map((part) => stripPersonaFormatInstructions(part || '')).filter((part) => part.trim()).join('\n').replace(/\{\{char\}\}/gi, host.name).replace(/\{\{user\}\}/gi, userName).trim(), MAIN_WORLD_MAX)
+  const memberNames = input.members.map((item) => item.name)
+  return [
+    `【本剧客串｜你是来客串的${name}】`,
+    `这是群剧情《${input.title || memberNames.join('、')}》（${memberNames.join('、')}的世界观）。你从另一个世界观来客串，是群里的临时成员，这一次你只演${name}一个人；群里每位成员由各自的卡单独回复。`,
+    world ? `本剧的世界（来自${host.name}的卡，和上面的本剧场世界观背景一起，只供你理解所在的世界，不是你的人设）：\n${world}` : '',
+    input.members.length ? `群里的原成员：${input.members.map((item) => `${item.name}${personaBrief(item) ? `（${personaBrief(item)}）` : ''}`).join('；')}。` : '',
+    `${name}在这本戏里：\n${self.background?.trim() ? clip(self.background.trim(), STORY_CAMEO_BACKGROUND_MAX).replace(/\{\{user\}\}/gi, userName).replace(/\{\{char\}\}/gi, name) : STORY_CAMEO_DEFAULT_NOTE}`,
+    input.others.length ? `一起客串的还有：${input.others.map((item) => `${item.character.name}（${clip((item.background || '').replace(/\s+/g, ' ').trim() || '身份未写明，别替他编', 80)}）`).join('、')}。` : '',
+    `- 你的性格、说话方式、外貌按你自己卡里写的人设；你在本剧的身份、关系以上面「在这本戏里」为准，没写明的按性格自然融进本剧世界观，不搬你原卡世界里的职位、关系和剧情。`,
+    input.pastLife ? `- ${cameoMemoryPointer(name, userName)}你可以因此对${userName}有熟悉感、认出她，但别把那些故事当成这本戏里已经发生的事。` : '',
+    `- 只写${name}自己的话、动作和心思，不替群里其他成员、其他客串者或${userName}发言、行动、决定。`,
+    `- 不输出状态栏、面板或你原卡的美化格式；正文按本剧的叙述风格写。`,
+  ].filter(Boolean).join('\n')
 }
