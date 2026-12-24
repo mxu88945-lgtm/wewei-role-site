@@ -23,6 +23,17 @@
 
 ## 改动记录（新的写最上面）
 
+### 2026-12-24 v431（Hark）新主题「山河」shanhe（长剧情 + 独立窗口，照顾祁砚移植，只有浅色）
+- 照顾祁砚 src/theme-shanhe.css（1.0.107–1.0.113）的浅色「山河」移植，不做「山河 · 夜」。底 #e6ebed、正文 #1f3f4d、主色 #00709f。
+- 背景：src/theme-shanhe-bg.webp（极淡枯树）+ 底色半透明遮罩铺在 .wallpaper-layers 上；开了自己壁纸（.has-wallpaper）就让位、卡片加厚；小手机不铺。
+- 字体：思源宋体 Noto Serif SC，index.html 加了 fonts.loli.net 的非阻塞 <link>（同 zeoseven 写法），没到就回落宋体/系统衬线。
+- 消息结构照档案类主题（ARCHIVE_THEMES + ArchiveHeading + archive-body）：小圆头像 + 宋体小名字；他的正文浅卡（不 blur，半透明浅底 + 细线 + 淡投影近似磨砂）；她的淡蓝灰半透明块 + 亮边 + 内高光。
+- 他的“对白”：主色蓝字 + src/theme-shanhe-quote.webp 玻璃描边贴图 border-image 九宫格（切 60 fill）；整段只有一句对白的段落 MessageContent 新加 class p.message-quote-solo（其他主题没写样式、看起来不变），山河做成块感玻璃框。她的对白淡色实底小气泡；「心声」虚线细框。
+- 输入栏 / ＋ 用同一张玻璃贴图（切 80 fill），发送键主色。全文件无 backdrop-filter。
+- 主题库卡片：src/theme-shanhe-drawer.webp 缩略 + 衬线「山河」；独立窗口主题按钮加了 data-theme-mode 属性（只山河用到）。
+- 文件：theme-shanhe.css / themeShanheCss.test.ts / 三张 webp（新）、App.tsx、ArchiveHeading.tsx、MessageContent.tsx、chatThemeLayout.ts、personaAppearance.ts、PersonaAppearanceSettings.tsx、main.tsx、index.html；themeCreaminkCss.test.ts 白名单断言放宽。
+- 未真机测；Playwright 390×844 截图看过（字体请求用 curl 代取才能在沙箱里显示宋体）。
+
 ### 2026-12-23 v430（Hark）幕后手记私聊字号和手记一致
 - 她截图（iPhone）：手记下面他回的私聊（正文 + 灰色括号动作行）比上面手记正文字大、行距大；她自己的深色气泡没问题。
 - 原因：手记正文 `<p>` 实际吃的是 runtime-enhancements.css `.phone-canvas :where(p, li, …)` = `calc(14px * var(--ui-font-scale, 1)) !important`（界面字号，特异性 0,3,0 高过 v282 的 `.backstage-notes-page .backstage-note > p` 15px）；他的回复是 `<div>` 不吃那条，落到 v282 的 15px → 界面字号不是 100%×15/14 时就对不上（Playwright 里 12.6px vs 15px）。

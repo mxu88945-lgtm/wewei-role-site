@@ -87,6 +87,8 @@ function styledPlainText(value: string) {
   })
 }
 
+// v431：整段只有一句完整的“对白”（「心声」不算）标成 p.message-quote-solo，山河主题做成块感玻璃框；没写样式的主题看起来不变。
+const SOLO_QUOTE_RE = /^(?:“[^”\n]+”|"[^"\n]+"|＂[^＂\n]+＂)$/
 const SENTENCE_RE = /[^。！？!?…]+(?:[。！？!?]+[”」』】）)]*|…+[”」』】）)]*|$)/g
 const COMPACT_MARKUP_TAG = /^(?:scene|status|[a-z][\w-]*_status)$/i
 
@@ -179,7 +181,7 @@ export function normalizeMixedMarkup(value: string) {
     const autoParagraph = !compactPanel && !part.includes('```') && part.trim().length >= 100
     const visualParagraphs = autoParagraph ? plainTextParagraphs(part) : [part]
     if (autoParagraph && visualParagraphs.length > 1) {
-      return visualParagraphs.map((paragraph) => `<p class="message-story-paragraph">${renderInlineMarkdown(paragraph)}</p>`).join('')
+      return visualParagraphs.map((paragraph) => `<p class="message-story-paragraph${SOLO_QUOTE_RE.test(paragraph.trim()) ? ' message-quote-solo' : ''}">${renderInlineMarkdown(paragraph)}</p>`).join('')
     }
     const renderedPart = visualParagraphs.map(renderInlineMarkdown).join('')
     return renderedPart
@@ -216,7 +218,7 @@ export function richRenderFallback(value: string) {
 
 type SceneHooks = { greetings?: string[]; onSelectGreeting?: (index: number, text: string) => void }
 
-type MessageTheme = boolean | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote' | 'creamink'
+type MessageTheme = boolean | 'scrapbook' | 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote' | 'creamink' | 'shanhe'
 function SandboxHtml({ html, raw = false, paper = false, greetings, onSelectGreeting }: { html: string; raw?: boolean; paper?: MessageTheme } & SceneHooks) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const tokenRef = useRef(`render-${crypto.randomUUID()}`)
@@ -291,6 +293,11 @@ function SandboxHtml({ html, raw = false, paper = false, greetings, onSelectGree
     if (paper === 'creamink' && !raw) {
       const style = document.createElement('style')
       style.textContent = `html,body{background:transparent!important;color:#3a3631!important;font-family:-apple-system,'PingFang SC',sans-serif;line-height:2;text-align:left}p,.message-story-paragraph{margin:0 0 1.1em!important;line-height:2!important;text-align:left!important}p:last-child,.message-story-paragraph:last-child{margin-bottom:0!important}.message-quote,.chat-quote{display:inline!important;margin:0!important;padding:0 1px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:#2d5640!important;font-weight:600!important;line-height:inherit!important}section,[class*=status-card],[class*=scene-card],[class*=private],details{margin:18px 0!important;padding:14px 16px!important;background:#f1ecdf!important;color:#4a463f!important;border:1px solid rgba(47,74,58,.12)!important;border-radius:14px!important;box-shadow:none!important}`
+      document.head.append(style)
+    }
+    if (paper === 'shanhe' && !raw) {
+      const style = document.createElement('style')
+      style.textContent = `html,body{background:transparent!important;color:#1f3f4d!important;font-family:'Noto Serif SC','Songti SC','STSong',serif;letter-spacing:.03em;line-height:1.9;text-align:left}p,.message-story-paragraph{margin:0 0 .9em!important;line-height:1.9!important;text-align:left!important}p:last-child,.message-story-paragraph:last-child{margin-bottom:0!important}.message-quote,.chat-quote{display:inline!important;margin:0 .08em!important;padding:.2em .7em!important;border:1px solid rgba(0,112,159,.22)!important;border-radius:10px!important;background:rgba(240,244,246,.7)!important;box-shadow:none!important;color:#00709f!important;font-weight:500!important;line-height:inherit!important;-webkit-box-decoration-break:clone!important;box-decoration-break:clone!important}section,[class*=status-card],[class*=scene-card],[class*=private],details{margin:16px 0!important;padding:14px 16px!important;background:rgba(238,243,245,.92)!important;color:#1f3f4d!important;border:1px solid rgba(31,63,77,.16)!important;border-radius:14px!important;box-shadow:none!important}`
       document.head.append(style)
     }
     if (paper === 'mistnote' && !raw) {
@@ -479,7 +486,7 @@ function RenderedBlock({ rendered: raw, role, layout, paper = false, plotImages,
     ? splitPlotImages(paragraph, plotImages).map((piece, part) => piece.kind === 'image'
       ? <figure key={`${index}-img-${part}`} className="message-plot-image"><button type="button" aria-label={`查看图片：${piece.image.name}`} onClick={() => onOpenImage?.(piece.image)}><img src={piece.image.dataUrl} alt={piece.image.name} loading="lazy" decoding="async" style={{ aspectRatio: `${piece.image.width} / ${piece.image.height}` }} /></button></figure>
       : piece.text ? <p key={`${index}-t-${part}`}>{styledPlainText(piece.text)}</p> : null)
-    : <p key={`${index}-${paragraph.slice(0, 12)}`}>{styledPlainText(paragraph)}</p>)}</div></div>
+    : <p key={`${index}-${paragraph.slice(0, 12)}`} className={SOLO_QUOTE_RE.test(paragraph.trim()) ? 'message-quote-solo' : undefined}>{styledPlainText(paragraph)}</p>)}</div></div>
 }
 
 export default memo(MessageContent)

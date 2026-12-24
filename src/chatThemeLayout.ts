@@ -1,13 +1,13 @@
 /**
  * v207：主题 → 消息怎么排。和主聊天（App.tsx 渲染消息处）同一套规则，人格窗口直接复用，
  * 这样 theme-*.css 里写给主聊天的消息样式（archive-row / paper / 气泡）在人格窗口里也能命中。
- * - 档案类主题（秋日批注、青橙唱片、白笺通讯、雾白来信、雾蓝长笺、暗夜流光、浅灰/磨砂信笺、奶油墨绿）：archive-row + 档案头，正文平铺。
+ * - 档案类主题（秋日批注、青橙唱片、白笺通讯、雾白来信、雾蓝长笺、暗夜流光、浅灰/磨砂信笺、奶油墨绿、山河）：archive-row + 档案头，正文平铺。
  * - 雾蓝纸笺 / 莓红剪贴簿：正文走 paper 渲染。
  * - 其他主题：跟随「显示与回复」里的气泡 / 平铺。
  */
 import type { ArchiveTheme } from './ArchiveHeading'
 
-export const ARCHIVE_THEMES = ['academy', 'vinyl', 'mobile', 'letter', 'mistnote', 'nightglow', 'pudding', 'greynote', 'frostnote', 'creamink'] as const
+export const ARCHIVE_THEMES = ['academy', 'vinyl', 'mobile', 'letter', 'mistnote', 'nightglow', 'pudding', 'greynote', 'frostnote', 'creamink', 'shanhe'] as const
 export type ChatMessageTheme = boolean | 'scrapbook' | ArchiveTheme
 
 export type MessageThemeLayout = { archive: ArchiveTheme | null; paper: ChatMessageTheme; layout: 'bubble' | 'flat'; rowClass: string }

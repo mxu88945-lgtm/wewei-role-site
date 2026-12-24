@@ -28,6 +28,7 @@ import './theme-warmtea.css'
 import './theme-ember.css'
 import './theme-rosearcana.css'
 import './theme-creamink.css'
+import './theme-shanhe.css'
 import './theme-paper.css'
 import './theme-scrapbook.css'
 import './theme-archives.css'
@@ -37,7 +38,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-23-backstage-reply-size-v430'
+const SERVICE_WORKER_RELEASE = '2026-12-24-shanhe-v431'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

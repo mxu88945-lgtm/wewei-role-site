@@ -10,7 +10,7 @@ describe('v427 奶油墨绿', () => {
     expect(app).toContain("{ id: 'creamink', name: '奶油墨绿', mode: 'creamink'")
     expect(app).toContain("chatTheme === 'creamink' || chatTheme === 'greynote' || chatTheme === 'frostnote') ? chatTheme : null")
     expect(readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')).toContain("import './theme-creamink.css'")
-    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'rosearcana', 'creamink'].includes")
+    expect(readFileSync(new URL('./personaAppearance.ts', import.meta.url), 'utf8')).toContain("'rosearcana', 'creamink'")
   })
   it('persona window uses the same archive layout as 长剧情', () => {
     const look = messageThemeLayout('creamink', 'bubble', 'assistant')

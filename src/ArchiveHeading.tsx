@@ -1,4 +1,4 @@
-export type ArchiveTheme = 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote' | 'creamink'
+export type ArchiveTheme = 'academy' | 'vinyl' | 'mobile' | 'letter' | 'mistnote' | 'nightglow' | 'pudding' | 'greynote' | 'frostnote' | 'creamink' | 'shanhe'
 
 export default function ArchiveHeading({ theme, name, avatar, user }: { theme: ArchiveTheme; name: string; avatar?: string; user: boolean }) {
   return <div className="archive-heading">

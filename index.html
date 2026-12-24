@@ -120,6 +120,8 @@
     <!-- v373：第三方字体 CSS 不再挡首屏。以前它是 <head> 里的普通样式表，fontsapi.zeoseven.com 慢/挂住时
          iPhone 会一直白屏等它；现在先按 print 下载、到了再切成 all，等不到就先用系统字体。 -->
     <link rel="stylesheet" href="https://fontsapi.zeoseven.com/256/main/result.css" media="print" onload="this.media='all'" />
+    <!-- v431：山河主题的思源宋体（国内镜像，同样不挡首屏；字体文件只在山河主题用到时才下载）。 -->
+    <link rel="stylesheet" href="https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;500;600&display=swap" media="print" onload="this.media='all'" />
     <style>
       #weijing-boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:var(--launch-theme-color,#f6f2fb);color:rgba(128,128,128,.9);font:500 15px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;letter-spacing:.12em;z-index:2147483000;pointer-events:none}
       #weijing-boot small{font-size:12px;letter-spacing:.04em;opacity:0;transition:opacity .4s}
