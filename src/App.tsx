@@ -24,7 +24,7 @@ import PhoneStatusWidget from './PhoneStatusWidget'
 import PhoneLockScreen from './PhoneLockScreen'
 import PhoneWebSettings from './PhoneWebSettings'
 import { TAVILY_KEY_STORAGE, buildSearchQuery, needsWebSearch, tavilySearch } from './phoneWeb'
-import { createBlankCharacter, importCharacterCard, normalizeStoredCharacter, LIBRARY_ROLES, type Character, type LibraryRole } from './characterCard'
+import { createBlankCharacter, createCharacterMemoryEntry, importCharacterCard, normalizeStoredCharacter, LIBRARY_ROLES, type Character, type LibraryRole } from './characterCard'
 import { type MomentSeed } from './Moments'
 import { Forum } from './Forum'
 import { DAY_DM_KEY, LATE_NIGHT_KEY, PAT_LINE, canDayDm, dayDmReason, nextDayDmState, type DayDmState, applyPatTags, applyRedPacketTags, buildRedPacketNote, createRedPacket, findRedPacket, lateNightKey, parseRedPacketLine, parseTransferLine, transferText, TRANSFER_NOTE, readRedPackets, redPacketOrdinal, redPacketText, userPatText, writeRedPackets, type RedPacketLineInfo } from './phoneFun'
@@ -159,14 +159,18 @@ import { estimateDataBytesAsync, formatBytes } from './dataSize'
 import { useFrostBackdrop, type FrostSource } from './frostBackdrop'
 import { buildPlotImagePrompt, generatePlotImage, readPlotImageGenerationConfig, readTodayGeneratedPlotImageCount, savePlotImageGenerationConfig, type PlotImageGenerationConfig } from './plotImageGeneration'
 import { joinDictation, usePhoneDictation } from './usePhoneDictation'
+import { addCameos, cameoActive, cameoAuthorId, cameoCharacterCard, cameoMemoryExtractionPrompt, cameoOf, cameoOtherLabel, canHostCameos, dismissCameo, followUpCameos, parseCameoMemories, pendingCameoMessages, planCameoTurn, presentCameos, removeCameo, stripCameoMentions, updateCameo, STORY_CAMEO_MEMORY_EVERY, type CameoTurnStep } from './storyCameo'
+import { cameoRequestParts, workshopReferenceMemory, type CameoMemorySources } from './storyCameoMemory'
+import { isGroupSkip } from './personaGroup'
+import StoryCameoPage from './StoryCameoPage'
 import { readRelayConfig, recoverRelayPending, startRelay, writeRelayConfig, type RelayConfig } from './relayService'
 
 /** v205：手记页的（…）小动作用正文旁白色（.message-narration 读 --chat-narration-color）。 */
 const renderBackstageText = (text: string) => splitBackstageActions(text).map((part, index) => part.action ? <span className="message-narration" key={index}>{part.text}</span> : part.text)
 
-type Page = 'home' | 'persona-window' | 'workshop-copilot' | 'phone' | 'story-projects' | 'characters' | 'create' | 'character-workshop' | 'group-create' | 'director-template' | 'group-greeting-picker' | 'import-preview' | 'character-detail' | 'card-data' | 'card-worldbook' | 'card-regex' | 'card-memory' | 'greeting-picker' | 'chat' | 'more' | 'api' | 'reply-helper-api' | 'semantic-recall' | 'model' | 'settings' | 'help' | 'trash' | 'appearance' | 'font' | 'display-reply' | 'identity' | 'worldbook' | 'theater-world' | 'temporary-plot' | 'story-scripts' | 'chat-search' | 'request-preview' | 'preset' | 'memory' | 'memory-api' | 'memory-list' | 'backstage-notes'
+type Page = 'home' | 'story-cameo' | 'persona-window' | 'workshop-copilot' | 'phone' | 'story-projects' | 'characters' | 'create' | 'character-workshop' | 'group-create' | 'director-template' | 'group-greeting-picker' | 'import-preview' | 'character-detail' | 'card-data' | 'card-worldbook' | 'card-regex' | 'card-memory' | 'greeting-picker' | 'chat' | 'more' | 'api' | 'reply-helper-api' | 'semantic-recall' | 'model' | 'settings' | 'help' | 'trash' | 'appearance' | 'font' | 'display-reply' | 'identity' | 'worldbook' | 'theater-world' | 'temporary-plot' | 'story-scripts' | 'chat-search' | 'request-preview' | 'preset' | 'memory' | 'memory-api' | 'memory-list' | 'backstage-notes'
 type MessageEditor = { mode: 'assistant' | 'resend'; messageId: number; text: string }
-type AssistantRequestOptions = { /** 语义召回块（只来自本对话；关闭时不传） */ semanticRecall?: string; /** v252：语义原始分（滑出窗口原文 / 核心记忆较早条目的混合召回）。 */ semanticScores?: { messages: ReadonlyMap<number, number>; core: ReadonlyMap<string, number> }; continueWithoutUser?: boolean; phoneNudge?: string; explicitlyMentioned?: boolean; replacement?: Message; rollbackConversation?: Conversation; contextOverride?: ConversationContextSnapshot; sensorPrompt?: string }
+type AssistantRequestOptions = { /** 语义召回块（只来自本对话；关闭时不传） */ semanticRecall?: string; /** v252：语义原始分（滑出窗口原文 / 核心记忆较早条目的混合召回）。 */ semanticScores?: { messages: ReadonlyMap<number, number>; core: ReadonlyMap<string, number> }; continueWithoutUser?: boolean; phoneNudge?: string; explicitlyMentioned?: boolean; replacement?: Message; rollbackConversation?: Conversation; contextOverride?: ConversationContextSnapshot; sensorPrompt?: string; /** v432：这次是客串者开口，能不能只回 [不接话]。 */ cameoAllowSkip?: boolean }
 type Drawer = 'left' | 'right'
 type HistoryEntry = { page: Page; reopenDrawer?: Drawer }
 type LegacySessionMap = Record<string, Message[]>
@@ -819,6 +823,9 @@ function App() {
   const [loreIndex] = useState(() => { try { return localStorage.getItem('weijing.loreIndex') !== '0' } catch { return true } })
   // v251：长剧情「滑出窗口原文」按需召回的冷却账本（会话 id → 小段 key → 轮次），只在内存里。
   const evictedRecallLedgerRef = useRef(new Map<string, Record<string, number>>())
+  // v432：客串记忆按需召回的冷却账本（会话 id|说话人 id → 小段 key → 轮次），只在内存里。
+  const cameoRecallLedgerRef = useRef(new Map<string, Record<string, number>>())
+  const cameoMemoryRunsRef = useRef(new Set<string>())
   const [maxTokens, setMaxTokens] = useState(() => read('weijing.maxTokens', 8000))
   const [streaming, setStreaming] = useState(() => read('weijing.streaming', true))
   const [chatLayout, setChatLayout] = useState<'bubble' | 'flat'>(() => read('weijing.chatLayout', 'bubble'))
@@ -951,12 +958,20 @@ function App() {
   const groupLeadId = explicitConversation?.kind === 'group' ? explicitConversation.participantIds?.[0] : undefined
   const activeCharacter = characters.find((item) => item.id === (groupLeadId || activeId)) || characters[0] || demoCharacter
   const api = apiChannels.find((item) => item.id === activeApiId) || apiChannels[0]
-  const conversationApiFor = (conversation: Conversation, characterId: string, fallback = api) => resolveApiChannel(
-    apiChannels,
-    fallback,
-    conversation.participantApiIds?.[characterId],
-    conversation.participantModelNames?.[characterId],
-  )
+  const conversationApiFor = (conversation: Conversation, characterId: string, fallback = api): ApiChannel => {
+    // v432：客串者默认跟主角同一个渠道/模型；她给他单独选了就用他自己的。
+    const cameo = cameoOf(conversation, characterId)
+    if (cameo) {
+      const mainChannel = resolveApiChannel(apiChannels, fallback, conversation.participantApiIds?.[conversation.characterId], conversation.participantModelNames?.[conversation.characterId])
+      return cameo.apiChannelId ? resolveApiChannel(apiChannels, mainChannel, cameo.apiChannelId, cameo.modelName) : mainChannel
+    }
+    return resolveApiChannel(
+      apiChannels,
+      fallback,
+      conversation.participantApiIds?.[characterId],
+      conversation.participantModelNames?.[characterId],
+    )
+  }
   const activeConversation = (explicitConversation?.kind === 'group' ? explicitConversation : conversations.find((item) => item.id === activeConversationId && item.characterId === activeCharacter.id))
     || conversations.filter((item) => !item.phone && item.characterId === activeCharacter.id).sort((a, b) => b.updatedAt - a.updatedAt)[0]
   // v318：感知运行时只建一次；事件按当前页面分流（主聊天 / 人格窗口），用 ref 读最新状态，避免闭包拿到旧页面。
@@ -3202,17 +3217,23 @@ function App() {
 
   const prepareAssistantRequest = (conversation: Conversation, nextMessages: Message[], speaker: Character, requestOptions: AssistantRequestOptions = {}) => {
     const identity = identityFor(conversation)
-    const capturedTemporaryPlot = captureTemporaryPlot(conversation, Boolean(requestOptions.explicitlyMentioned), speaker.id)
     const isPhone = Boolean(conversation.phone)
-    const capturedCharacter = {
+    // v432 拉客串：只在长剧情单聊。selfCameo = 这次开口的是客串者；cameoMulti = 本剧现在有客串者（在场或说过话）。
+    const cameoHere = !isPhone && canHostCameos(conversation) && !(conversation.directorCharacterId && speaker.id === conversation.directorCharacterId)
+    const selfCameo = cameoHere ? cameoOf(conversation, speaker.id) : undefined
+    const cameoMulti = cameoHere && (Boolean(selfCameo) || cameoActive({ ...conversation, messages: nextMessages }, characters))
+    const cameoMain = cameoMulti ? characters.find((item) => item.id === conversation.characterId) || speaker : undefined
+    const capturedTemporaryPlot = selfCameo ? undefined : captureTemporaryPlot(conversation, Boolean(requestOptions.explicitlyMentioned), speaker.id)
+    const capturedCharacter = selfCameo && cameoMain ? cameoCharacterCard(speaker, cameoMain, conversation) : {
       ...(isPhone ? phoneCharacter(speaker) : speaker),
       characterMemory: memoriesForConversationCharacter(conversation, speaker),
     }
-    const capturedMemoryConfig = memoryConfigFor(capturedCharacter.id)
-    const capturedMemories = (requestOptions.contextOverride?.memories ?? memoriesForConversation(memoryEntries, conversation.id, capturedCharacter.id, conversation.historyRevision || 0)) as MemoryEntry[]
+    const memoryOwnerId = selfCameo ? conversation.characterId : capturedCharacter.id
+    const capturedMemoryConfig = memoryConfigFor(memoryOwnerId)
+    const capturedMemories = (requestOptions.contextOverride?.memories ?? memoriesForConversation(memoryEntries, conversation.id, memoryOwnerId, conversation.historyRevision || 0)) as MemoryEntry[]
     const isGroup = conversation.kind === 'group'
     const isDirector = Boolean(conversation.directorCharacterId && speaker.id === conversation.directorCharacterId)
-    const statusProtocol = !isDirector && !isPhone ? getStatusProtocol(capturedCharacter) : { tag: '', fields: [] }
+    const statusProtocol = !isDirector && !isPhone && !selfCameo ? getStatusProtocol(capturedCharacter) : { tag: '', fields: [] }
     const statusTag = statusProtocol.tag
     const requiresCharacterStatus = Boolean(statusTag)
     const groupNames = (conversation.participantIds || []).map((id) => characters.find((item) => item.id === id)?.name).filter((name): name is string => Boolean(name))
@@ -3305,13 +3326,20 @@ function App() {
       messages: sanitizedHistory.map((message) => {
         // 引用前缀只给小手机；剧情聊天里即使有旧数据也不带。
         if (!isPhone && message.quote) { const { quote: _quote, ...rest } = message; void _quote; return rest }
+        // v432：有客串者时，别人（主角/其他客串者）的发言标成别人的，和群戏一样不让模型接着演。
+        if (cameoMulti && cameoMain && message.role === 'assistant') {
+          const author = cameoAuthorId(message, conversation)
+          if (author === speaker.id) return message
+          const authorIsMain = author === conversation.characterId
+          return { ...message, promptRole: 'user' as const, text: `${cameoOtherLabel(authorIsMain ? cameoMain.name : characters.find((item) => item.id === author)?.name || '客串者', authorIsMain)}\n${message.text}` }
+        }
         if (!isGroup || message.role !== 'assistant') return message
         if (message.characterId === speaker.id) return message
         return { ...message, promptRole: 'user' as const, text: `【${messageCharacterName(message, conversation)}｜其他成员的发言，不是你写的，不要接着演他】\n${message.text}` }
       }),
       preset: isPhone
         ? [enabledPresetText(presetSections, 'phone'), phonePreset].filter(Boolean).join('\n\n')
-        : [enabledPresetText(presetSections, 'story'), isGroup && `【群聊发言边界｜最高优先级】\n本轮你只能扮演 ${speaker.name}。群聊成员为：${groupNames.join('、')}。不得替用户发言、行动或思考；不得代替其他群聊角色说话、行动或决定。你可以观察并回应其他成员，但本轮输出只能属于 ${speaker.name}。`].filter(Boolean).join('\n\n'),
+        : [enabledPresetText(presetSections, 'story'), selfCameo && cameoMain && `【客串发言边界｜最高优先级】\n本轮你只能扮演客串的 ${speaker.name}。这是 ${cameoMain.name} 的长剧情；不得替用户发言、行动或思考；不得代替 ${cameoMain.name} 或其他客串者说话、行动或决定。你可以观察并回应他们，但本轮输出只能属于 ${speaker.name}。`, isGroup && `【群聊发言边界｜最高优先级】\n本轮你只能扮演 ${speaker.name}。群聊成员为：${groupNames.join('、')}。不得替用户发言、行动或思考；不得代替其他群聊角色说话、行动或决定。你可以观察并回应其他成员，但本轮输出只能属于 ${speaker.name}。`].filter(Boolean).join('\n\n'),
       globalWorldbook: worldbook,
       theaterWorldBackground: conversation.theaterWorldBackground || '',
       storyProjectContext: isPhone ? '' : storyProjectContext,
@@ -3320,7 +3348,7 @@ function App() {
       memory: { entries: capturedMemories, injectPosition: capturedMemoryConfig.injectPosition, injectPrompt: capturedMemoryConfig.injectPrompt },
       memoryLength,
       historyTokenBudget,
-      speakerName: (message) => message.role === 'user' ? identity.name : !isGroup || (message as Message).characterId === speaker.id ? speaker.name : `〔${messageCharacterName(message as Message, conversation)}〕`,
+      speakerName: (message) => message.role === 'user' ? identity.name : cameoMulti && cameoMain ? (cameoAuthorId(message as Message, conversation) === speaker.id ? speaker.name : `〔${cameoAuthorId(message as Message, conversation) === conversation.characterId ? cameoMain.name : messageCharacterName(message as Message, conversation)}〕`) : !isGroup || (message as Message).characterId === speaker.id ? speaker.name : `〔${messageCharacterName(message as Message, conversation)}〕`,
       evictedRecall: isPhone || isDirector ? undefined : { ledger: evictedRecallLedgerRef.current.get(conversation.id), turn: nextMessages.filter((message) => message.role === 'user').length, semantic: requestOptions.semanticScores?.messages, coreSemantic: requestOptions.semanticScores?.core },
       contextSummary: hasValidContextSummary ? (isPhone ? conversation.contextSummary?.slice(0, 4000) : conversation.contextSummary) : undefined,
       semanticRecall: isDirector ? undefined : requestOptions.semanticRecall,
@@ -3332,12 +3360,25 @@ function App() {
       // v250：续演 / 自动活跃不是她的新一轮，不重发图片。
       noLiveImages: Boolean(requestOptions.continueWithoutUser),
     })
+    // v432 拉客串：稳定块进第一条 system（只随客串名单/她写的背景变），召回与「轮到谁」进【本轮背景】。
+    const cameoRecallKeys: string[] = []
+    const cameoTail: string[] = []
+    if (cameoHere) {
+      const parts = cameoRequestParts({ conversation, nextMessages, speaker, characters, userName: identity.name, allowSkip: Boolean(requestOptions.cameoAllowSkip), ledger: cameoRecallLedgerRef.current.get(`${conversation.id}|${speaker.id}`), sources: { conversations, memoryEntries: memoryEntries as unknown as CameoMemorySources['memoryEntries'], characters, personaState: isPersonaStoreHydrated() ? getPersonaState() : null, userName: identity.name } })
+      cameoTail.push(...parts.tail)
+      cameoRecallKeys.push(...parts.keys)
+      if (parts.stable) {
+        const firstTurn = promptMessages.findIndex((message) => message.role !== 'system')
+        promptMessages.splice(firstTurn < 0 ? promptMessages.length : firstTurn, 0, { role: 'system', content: parts.stable })
+      }
+    }
     // v371 定时唤醒：长剧情单聊记下第一条 system（缓存布局下是稳定前缀），聊完同步给 role-wake。
-    if (!isPhone && !isGroup && !isDirector && promptMessages[0]?.role === 'system' && typeof promptMessages[0].content === 'string') setStoryWakeSnapshot(conversation.id, promptMessages[0].content)
+    if (!isPhone && !isGroup && !isDirector && !selfCameo && promptMessages[0]?.role === 'system' && typeof promptMessages[0].content === 'string') setStoryWakeSnapshot(conversation.id, promptMessages[0].content)
     const storedRelationshipStage: RelationshipStage | 0 = capturedCharacter.name === '顾霆深' && !isPhone
       ? Math.max(conversation.relationshipStages?.[capturedCharacter.id] || 0, highestRelationshipStage(nextMessages, capturedCharacter.id) || 0) as RelationshipStage
       : 0
-    if (!isPhone && !isDirector) {
+    if (cameoTail.length) promptMessages.push({ role: 'system', content: cameoTail.join('\n\n') })
+    if (!isPhone && !isDirector && !selfCameo) {
       // 长剧情里的他私底下知道小手机上的戏外日常，但戏里不提。
       const backstage = buildBackstageNote(conversations, speaker.id, speaker.name, identity.name, (id) => characters.find((item) => item.id === id)?.name || '角色', conversation.backstageGroupIds)
       if (backstage) promptMessages.push({ role: 'system', content: backstage })
@@ -3395,7 +3436,7 @@ function App() {
       isDirector,
       capturedTemporaryPlot?.images,
     )
-    return { promptMessages, promptStats, capturedCharacter, capturedMemoryConfig, capturedMemories, isGroup, isDirector, statusTag, requiresCharacterStatus, groupNames, storedRelationshipStage, capturedTemporaryPlot }
+    return { promptMessages, promptStats, capturedCharacter, capturedMemoryConfig, capturedMemories, isGroup, isDirector, statusTag, requiresCharacterStatus, groupNames, storedRelationshipStage, capturedTemporaryPlot, cameoRecallKeys, selfCameo: Boolean(selfCameo) }
   }
 
   const previewFor = (conversation: Conversation, nextMessages: Message[], speaker: Character, requestOptions: AssistantRequestOptions = {}): RequestPreview => {
@@ -3410,8 +3451,11 @@ function App() {
     const mentionedIds = findMentionedParticipantIds(draft, members)
     const text = conversation.kind === 'group' ? stripParticipantMentions(draft, members) : draft.trim()
     const nextMessages: Message[] = text ? [...messages, { id: nextMessageId(messages), role: 'user', text }] : messages
-    const speakers = conversation.kind === 'group' ? mentionedIds.map((id) => members.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)) : [activeCharacter]
-    setRequestPreviews(speakers.map((speaker) => previewFor(conversation, nextMessages, speaker, { explicitlyMentioned: mentionedIds.includes(speaker.id), continueWithoutUser: conversation.kind !== 'group' && !text })))
+    // v432：有客串者时，预览这一轮会开口的每个人（主角 + 被点到的客串者）。
+    const cameoList = conversation.kind !== 'group' ? presentCameos(conversation, characters) : []
+    const cameoPlan = cameoList.length && text ? planCameoTurn({ text, main: { id: activeCharacter.id, name: activeCharacter.name }, cameos: cameoList, mode: conversation.cameoReplyMode }) : null
+    const speakers = conversation.kind === 'group' ? mentionedIds.map((id) => members.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)) : cameoPlan ? cameoPlan.map((step) => step.main ? activeCharacter : cameoList.find((item) => item.characterId === step.id)?.character).filter((item): item is Character => Boolean(item)) : [activeCharacter]
+    setRequestPreviews(speakers.map((speaker) => previewFor(conversation, nextMessages, speaker, { explicitlyMentioned: mentionedIds.includes(speaker.id) || speaker.id !== activeCharacter.id, continueWithoutUser: conversation.kind !== 'group' && !text })))
     navigate('request-preview', 'right')
   }
 
@@ -3468,6 +3512,54 @@ function App() {
     replacePage('chat')
   }
 
+  /**
+   * v432：客串者在本剧里新经历的事记到他自己名下（conversation.characterMemories[他的 id]）。
+   * 以后他的前世记忆（独立窗口、他自己的长剧情召回）读〔长剧情·客串〕那段时就有这些。
+   */
+  const extractCameoMemory = async (conversationId: string, characterId: string, source?: Message[]) => {
+    const key = `${conversationId}|${characterId}`
+    if (cameoMemoryRunsRef.current.has(key)) return 0
+    const conversation = conversationsRef.current.find((item) => item.id === conversationId)
+    if (!conversation) return 0
+    const working = source ? { ...conversation, messages: source } : conversation
+    const pending = pendingCameoMessages(working, characterId)
+    const cameoCharacter = characters.find((item) => item.id === characterId)
+    const main = characters.find((item) => item.id === conversation.characterId)
+    if (!cameoCharacter || !main || !pending.some((message) => message.role === 'assistant' && message.characterId === characterId)) return 0
+    const config = memoryConfigFor(conversation.characterId)
+    if (!isApiChannelComplete(config.api)) return 0
+    cameoMemoryRunsRef.current.add(key)
+    try {
+      const identity = identityFor(conversation)
+      const who = (message: Message) => message.role === 'user' ? identity.name : (characters.find((item) => item.id === cameoAuthorId(message, conversation))?.name || main.name)
+      const transcript = pending.map((message) => `${who(message)}：${modelVisibleMessageText(message)}`).join('\n').slice(-16000)
+      let raw = ''
+      await completeChat({
+        api: config.api, temperature: 0.2, topP: 1, maxTokens: 1500, streaming: false,
+        signal: AbortSignal.timeout(120000),
+        onDelta: (delta) => { raw += delta },
+        messages: [
+          { role: 'system', content: cameoMemoryExtractionPrompt(cameoCharacter.name, main.name, identity.name, cameoOf(conversation, characterId)?.background || '') },
+          { role: 'user', content: `本次新增对话（《${conversation.title || main.name}》，${cameoCharacter.name}客串）：\n${transcript}` },
+        ],
+      })
+      const through = pending[pending.length - 1].id
+      const entries = parseCameoMemories(raw).map((item) => createCharacterMemoryEntry({ title: item.title, content: item.content, category: 'event', status: 'confirmed', sourceMemoryId: `cameo-${conversationId}-${through}`, cameo: true }))
+      setConversations((current) => current.map((item) => item.id === conversationId ? updateCameo(entries.length ? mergeConversationCharacterMemories(item, [characterId], entries) : item, characterId, { memoryThrough: through }) : item))
+      return entries.length
+    } catch (error) {
+      console.warn('[cameo] 客串记忆整理失败', error)
+      return -1
+    } finally {
+      cameoMemoryRunsRef.current.delete(key)
+    }
+  }
+  const maybeExtractCameoMemory = (conversationId: string, characterId: string, messages: Message[]) => {
+    const conversation = conversationsRef.current.find((item) => item.id === conversationId)
+    if (!conversation) return
+    if (pendingCameoMessages({ ...conversation, messages }, characterId).length >= STORY_CAMEO_MEMORY_EVERY) void extractCameoMemory(conversationId, characterId, messages)
+  }
+
   const generateAssistant = async (
     conversation: Conversation,
     nextMessages: Message[],
@@ -3485,7 +3577,8 @@ function App() {
     if (generationControllers.current.has(conversationId)) return nextMessages
     requestChatLatestScroll(conversationId)
 
-    const capturedTemporaryPlot = captureTemporaryPlot(conversation, Boolean(requestOptions.explicitlyMentioned), speaker.id)
+    const speakingCameo = Boolean(cameoOf(conversation, speaker.id))
+    const capturedTemporaryPlot = speakingCameo ? undefined : captureTemporaryPlot(conversation, Boolean(requestOptions.explicitlyMentioned), speaker.id)
     const snapshot = requestOptions.contextOverride || currentConversationContext(conversation)
     const capturedContext = storeContextSnapshot(conversation, snapshot, crypto.randomUUID())
     const assistantMessage: Message = { id: requestOptions.replacement?.id ?? nextMessageId(nextMessages), role: 'assistant', characterId: speaker.id, text: '正在回应…', contextSnapshotId: capturedContext.snapshotId }
@@ -3562,6 +3655,14 @@ function App() {
       const semanticOptions = semantic && (semantic.text || semantic.messageScores.size || semantic.chunkScores.size) ? { ...requestOptions, ...(semantic.text ? { semanticRecall: semantic.text } : {}), semanticScores: { messages: semantic.messageScores, core: semantic.chunkScores } } : requestOptions
       const prepared = prepareAssistantRequest(conversation, nextMessages, speaker, semanticOptions)
       const { promptStats, capturedCharacter, capturedMemoryConfig, isGroup, isDirector, statusTag, requiresCharacterStatus, groupNames, storedRelationshipStage } = prepared
+      // v432：客串记忆召回真的发出去了才记冷却（预览不记）。
+      if (prepared.cameoRecallKeys.length) {
+        const ledgerKey = `${conversationId}|${speaker.id}`
+        const ledger = { ...cameoRecallLedgerRef.current.get(ledgerKey) }
+        const turn = nextMessages.filter((message) => message.role === 'user').length
+        prepared.cameoRecallKeys.forEach((key) => { ledger[key] = turn })
+        cameoRecallLedgerRef.current.set(ledgerKey, Object.fromEntries(Object.entries(ledger).sort((a, b) => b[1] - a[1]).slice(0, 120)))
+      }
       // v251：这轮真的发出去了才记冷却（预览不记）。
       if (promptStats.evictedKeys?.length) {
         const ledger = { ...evictedRecallLedgerRef.current.get(conversationId) }
@@ -3622,7 +3723,7 @@ function App() {
           if (streamRenderTimer === null) streamRenderTimer = window.setTimeout(commitStreamOutput, 48)
           },
         }
-        const relayEligible = relay.enabled && Boolean(relay.url && relay.key) && !conversation.phone && conversation.kind !== 'group' && !isDirector
+        const relayEligible = relay.enabled && Boolean(relay.url && relay.key) && !conversation.phone && conversation.kind !== 'group' && !isDirector && !speakingCameo
         if (relayEligible) {
           try {
             return await startRelay({
@@ -3676,6 +3777,11 @@ function App() {
         return nextMessages
       }
       if (mutedAway()) return nextMessages
+      // v432 客串者自然接话时这轮不想说（[不接话]）：不留气泡、不重试。
+      if (speakingCameo && requestOptions.cameoAllowSkip && isGroupSkip(sanitizeAssistantOutput(output, { director: false }) || output.replace(/<think>[\s\S]*?<\/think>/g, ''))) {
+        setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, messages: item.messages.filter((message) => message.id !== assistantMessage.id) } : item))
+        return nextMessages
+      }
       let cleanOutput = sanitizeAssistantOutput(output, { director: isDirector })
       const identityLeak = isGroup && !isDirector && hasGroupIdentityLeak(cleanOutput || output, speaker.name, groupNames)
       const phoneReasoningLeak = Boolean(conversation.phone && containsPhoneReasoning(cleanOutput || output) && !cleanPhoneOutput(cleanOutput || output))
@@ -3739,6 +3845,10 @@ function App() {
         ? normalizeDirectorStatusOutput(cleanOutput || output)
         : conversation.phone ? stripPhoneSkipTag(cleanPhoneOutput(cleanOutput || output) || phoneLockCommand?.text || cleanOutput || output)
         : cleanOutput || output
+      // v432：有客串者时模型偶尔照着历史在段首写【自己的名字｜…】，剥掉。
+      if (!conversation.phone && !isDirector && canHostCameos(conversation) && (speakingCameo || cameoActive({ ...conversation, messages: nextMessages }, characters))) {
+        visibleOutput = visibleOutput.replace(new RegExp(`^\\s*【${speaker.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:｜[^】\\n]*)?】[ \\t]*\\n?`), '')
+      }
       let backstageNoteText = ''
       if (!conversation.phone && !isDirector) {
         const extracted = extractBackstageNote(visibleOutput)
@@ -3878,7 +3988,8 @@ function App() {
       // 每次回复后：后台增量补语义索引（关着时什么也不做）
       scheduleSemanticIndex(3000)
       const summarizedCount = Math.min(conversation.memorySummarizedCount || 0, completed.length)
-      if (!isGroup && capturedMemoryConfig.autoEvery > 0 && completed.length - summarizedCount >= capturedMemoryConfig.autoEvery && capturedMemoryConfig.api.apiKey) summarizeMemory(completed, conversation, capturedCharacter)
+      if (speakingCameo) maybeExtractCameoMemory(conversationId, speaker.id, completed)
+      else if (!isGroup && capturedMemoryConfig.autoEvery > 0 && completed.length - summarizedCount >= capturedMemoryConfig.autoEvery && capturedMemoryConfig.api.apiKey) summarizeMemory(completed, conversation, capturedCharacter)
       return completed
     } catch (error) {
       stopPhase()
@@ -4839,6 +4950,36 @@ function App() {
     }
   }
 
+  // v432：AI 工坊参考卡也读他们以往剧本、群聊、独立窗口的记忆（摘要 + 按她这句召回的片段）。
+  const workshopRefMemory = (cards: Character[], request: string, history: { role: string; content: string }[]) => workshopReferenceMemory(cards, { conversations, memoryEntries: memoryEntries as unknown as CameoMemorySources['memoryEntries'], characters, personaState: isPersonaStoreHydrated() ? getPersonaState() : null, userName: globalIdentity.name }, request, history)
+  /** v432：长剧情里有客串者的一轮——每人单独请求，主角那次和以前一模一样。 */
+  const runCameoTurn = async (conversation: Conversation, baseMessages: Message[], plan: CameoTurnStep[], cameos: ReturnType<typeof presentCameos>) => {
+    const stopRevision = conversationStopRevisions.current.get(conversation.id) || 0
+    const mainCharacter = characters.find((item) => item.id === conversation.characterId) || activeCharacter
+    // 她 @ 了人（第一位就是被 @ 的）就只请被 @ 的；没 @ 时主角先回，主角叫到的客串者再接。
+    const natural = conversation.cameoReplyMode !== 'mention' && !plan[0]?.mentioned
+    const queue = [...plan]
+    const done: string[] = []
+    let current = baseMessages
+    while (queue.length) {
+      const step = queue.shift()!
+      if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
+      const speaker = step.main ? mainCharacter : cameos.find((item) => item.characterId === step.id)?.character
+      if (!speaker) continue
+      const next = step.main
+        ? await generateAssistant(conversation, current)
+        : await generateAssistant(conversation, current, speaker, conversationApiFor(conversation, speaker.id, api), { explicitlyMentioned: step.mentioned, cameoAllowSkip: step.allowSkip })
+      done.push(step.id)
+      if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
+      if (next.length === current.length) { if (step.main) break; continue }
+      if (next[next.length - 1]?.finishReason === 'connection_interrupted') break
+      current = next
+      // 自然接话：主角这段里叫到名字的客串者接着说（可 [不接话]）。
+      if (step.main && natural) queue.push(...followUpCameos(next[next.length - 1]?.text || '', cameos, [...done, ...queue.map((item) => item.id)]))
+    }
+    return current
+  }
+
   const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }) => {
     const text = (textOverride ?? draft).trim()
     // Only a composer send carries the staged pictures; edit/resend paths pass textOverride.
@@ -4961,9 +5102,15 @@ function App() {
       if (groupMemoryConfig.autoEvery > 0 && groupMessages.length - summarizedCount >= groupMemoryConfig.autoEvery && groupMemoryConfig.api.apiKey) void summarizeMemory(groupMessages, conversation, memoryCharacter)
       return
     }
-    const userMessage = { id: nextMessageId(sourceMessages), role: 'user' as const, text, ...(images.length ? { images } : {}), ...stickerField }
+    // v432 拉客串：有在场客串者时按 @ / 自然接话依次请人；没有客串者 = 原样只请主角。
+    const cameoList = presentCameos(conversation, characters)
+    const cameoMainCharacter = characters.find((item) => item.id === conversation!.characterId) || activeCharacter
+    const cameoPlan = cameoList.length ? planCameoTurn({ text, main: { id: cameoMainCharacter.id, name: cameoMainCharacter.name }, cameos: cameoList, mode: conversation.cameoReplyMode }) : null
+    const sentText = cameoPlan ? stripCameoMentions(text, [cameoMainCharacter.name, ...cameoList.map((item) => item.character.name)]) || (images.length ? '' : text) : text
+    const userMessage = { id: nextMessageId(sourceMessages), role: 'user' as const, text: sentText, ...(images.length ? { images } : {}), ...stickerField }
     const baseMessages: Message[] = [...sourceMessages, userMessage]
-    await generateAssistant(conversation, baseMessages)
+    if (cameoPlan) await runCameoTurn(conversation, baseMessages, cameoPlan, cameoList)
+    else await generateAssistant(conversation, baseMessages)
     // v401：长剧情不再定时唤醒（她说「长剧情这个提醒可以不要」）；人格窗口的照旧。localStorage weijing.storyWake=1 可恢复。
     if (roleWake.enabled && !conversation.phone && storyWakeOn()) {
       const latest = conversationsRef.current.find((item) => item.id === conversation!.id) || { ...conversation, messages: baseMessages }
@@ -5743,8 +5890,8 @@ function App() {
 
     {page === 'create' && <><BackHeader title="新建角色" onBack={goBack} action={<button className="text-button" onClick={createCharacter}>保存</button>} /><section className="content-stack form-stack"><button className="drop-zone compact" onClick={() => fileInputRef.current?.click()}><span className="drop-plus">＋</span><strong>{importState === 'reading' ? '正在读取角色卡…' : '从文件导入角色卡'}</strong><small>支持带元数据的 PNG 与 JSON</small></button><div className="url-import-card"><div><strong>从 URL 导入角色卡</strong><small>粘贴 PNG 或 JSON 角色卡直链</small></div><div><input type="url" value={characterUrl} onChange={(event) => setCharacterUrl(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); handleCharacterUrl() } }} placeholder="https://…/character.png" /><button onClick={handleCharacterUrl} disabled={!characterUrl.trim() || importState === 'reading'}>{importState === 'reading' ? '读取中' : '导入'}</button></div></div>{importState === 'error' && <div className="import-notice error">{importError}</div>}<div className="form-divider"><span>或者手动创建</span></div><label className="avatar-upload-row"><span className="avatar-upload-preview">{newCharacter.avatar ? <img src={newCharacter.avatar} alt="" /> : '＋'}</span><span><strong>角色头像</strong><small>选择照片并自动裁成方形</small></span><input type="file" accept="image/*" onChange={async (event) => { const file = event.target.files?.[0]; if (file) setNewCharacter({ ...newCharacter, avatar: await imageThumbnail(file) }); event.currentTarget.value = '' }} /></label><label>角色名称<input value={newCharacter.name} onChange={(e) => setNewCharacter({ ...newCharacter, name: e.target.value })} placeholder="例如：霍烬" /></label><label>一句话简介<input value={newCharacter.tagline} onChange={(e) => setNewCharacter({ ...newCharacter, tagline: e.target.value })} /></label><label>角色设定<textarea rows={7} value={newCharacter.description} onChange={(e) => setNewCharacter({ ...newCharacter, description: e.target.value })} /></label><label>开场白<textarea rows={4} value={newCharacter.greeting} onChange={(e) => setNewCharacter({ ...newCharacter, greeting: e.target.value })} /></label><label>标签<input value={newCharacter.tags} onChange={(e) => setNewCharacter({ ...newCharacter, tags: e.target.value })} placeholder="慢热，守护，剧情向" /></label><button className="primary-button full" onClick={createCharacter}>创建并保存</button></section></>}
 
-    {page === 'character-workshop' && <CharacterWorkshop channels={apiChannels} characters={characters} defaultChannelId={activeApiId} loadCharacterId={workshopLoadId} onLoadedCharacter={() => setWorkshopLoadId('')} userName={globalIdentity.name} onBack={goBack} onAvatar={imageThumbnail} onExport={(character) => downloadJson(`${character.name}-character-card-v3.json`, exportableCharacter(character))} onSave={(character) => { localStorage.removeItem('weijing.characterWorkshop'); addImportedCharacter(character) }} onUpdate={(character) => { setCharacters((current) => current.map((item) => item.id === character.id ? { ...character, libraryGroup: item.libraryGroup, libraryRole: item.libraryRole, libraryGroupSource: item.libraryGroupSource, libraryGroupOptOut: item.libraryGroupOptOut, characterMemory: item.characterMemory } : item)); setActiveId(character.id); replacePage('character-detail') }} />}
-    {page === 'workshop-copilot' && <CharacterWorkshop mode="window" onOpenDraft={() => navigate('character-workshop')} channels={apiChannels} characters={characters} defaultChannelId={activeApiId} loadCharacterId={workshopLoadId} onLoadedCharacter={() => setWorkshopLoadId('')} userName={globalIdentity.name} onBack={goBack} onAvatar={imageThumbnail} onExport={(character) => downloadJson(`${character.name}-character-card-v3.json`, exportableCharacter(character))} onSave={(character) => { localStorage.removeItem('weijing.characterWorkshop'); addImportedCharacter(character) }} onUpdate={(character) => { setCharacters((current) => current.map((item) => item.id === character.id ? { ...character, libraryGroup: item.libraryGroup, libraryRole: item.libraryRole, libraryGroupSource: item.libraryGroupSource, libraryGroupOptOut: item.libraryGroupOptOut, characterMemory: item.characterMemory } : item)); setActiveId(character.id); replacePage('character-detail') }} />}
+    {page === 'character-workshop' && <CharacterWorkshop channels={apiChannels} referenceMemory={workshopRefMemory} characters={characters} defaultChannelId={activeApiId} loadCharacterId={workshopLoadId} onLoadedCharacter={() => setWorkshopLoadId('')} userName={globalIdentity.name} onBack={goBack} onAvatar={imageThumbnail} onExport={(character) => downloadJson(`${character.name}-character-card-v3.json`, exportableCharacter(character))} onSave={(character) => { localStorage.removeItem('weijing.characterWorkshop'); addImportedCharacter(character) }} onUpdate={(character) => { setCharacters((current) => current.map((item) => item.id === character.id ? { ...character, libraryGroup: item.libraryGroup, libraryRole: item.libraryRole, libraryGroupSource: item.libraryGroupSource, libraryGroupOptOut: item.libraryGroupOptOut, characterMemory: item.characterMemory } : item)); setActiveId(character.id); replacePage('character-detail') }} />}
+    {page === 'workshop-copilot' && <CharacterWorkshop mode="window" onOpenDraft={() => navigate('character-workshop')} referenceMemory={workshopRefMemory} channels={apiChannels} characters={characters} defaultChannelId={activeApiId} loadCharacterId={workshopLoadId} onLoadedCharacter={() => setWorkshopLoadId('')} userName={globalIdentity.name} onBack={goBack} onAvatar={imageThumbnail} onExport={(character) => downloadJson(`${character.name}-character-card-v3.json`, exportableCharacter(character))} onSave={(character) => { localStorage.removeItem('weijing.characterWorkshop'); addImportedCharacter(character) }} onUpdate={(character) => { setCharacters((current) => current.map((item) => item.id === character.id ? { ...character, libraryGroup: item.libraryGroup, libraryRole: item.libraryRole, libraryGroupSource: item.libraryGroupSource, libraryGroupOptOut: item.libraryGroupOptOut, characterMemory: item.characterMemory } : item)); setActiveId(character.id); replacePage('character-detail') }} />}
 
     {page === 'phone' && <><BackHeader title={phoneDraft?.editingId ? '小手机群设置' : '小手机'} onBack={leavePhonePage} action={phoneDraft?.editingId ? <button className="text-button" onClick={savePhoneGroup}>保存</button> : undefined} /><section className="content-stack phone-page">
       {!phoneDraft && <PhoneStatusWidget />}
@@ -5879,6 +6026,23 @@ function App() {
       return result.conversation.temporaryPlot !== source.temporaryPlot ? '脚本已运行。变量已更新，幕后安排已挂好；返回聊天后 @ 接收角色即可。单人聊天直接发送或续演。' : '脚本已运行，变量已更新；没有发送聊天消息。'
     }} onBack={goBack} onPlot={() => navigate('temporary-plot')} onPreview={openRequestPreview} />}
     {page === 'temporary-plot' && activeConversation && <TemporaryPlotPage key={activeConversation.id} plot={activeConversation.temporaryPlot} recipients={conversationMemberIds().map((id) => ({ id, name: characters.find((character) => character.id === id)?.name || id }))} onChange={(plot) => setConversations((current) => current.map((item) => item.id === activeConversation.id ? { ...item, temporaryPlot: plot, updatedAt: Date.now() } : item))} templates={plotTemplates} onTemplatesChange={setPlotTemplates} onBack={goBack} imageGeneration={plotImageGeneration} onOpenImageSettings={() => navigate('settings')} />}
+    {page === 'story-cameo' && activeConversation && canHostCameos(activeConversation) && (() => {
+      const conversationId = activeConversation.id
+      const mainCharacter = characters.find((item) => item.id === activeConversation.characterId) || activeCharacter
+      const patch = (transform: (item: Conversation) => Conversation) => setConversations((current) => current.map((item) => item.id === conversationId ? { ...transform(item), updatedAt: Date.now() } : item))
+      const mainChannel = conversationApiFor(activeConversation, mainCharacter.id, api)
+      return <><BackHeader title="拉客串" onBack={goBack} action={<span className="saved-label">自动保存</span>} /><StoryCameoPage
+        conversation={activeConversation} main={mainCharacter} characters={characters} userName={identity.name}
+        renderApi={(cameo) => <><MemberApiBinding channels={apiChannels} channelId={cameo.apiChannelId || mainChannel.id} modelName={cameo.apiChannelId ? cameo.modelName || apiChannels.find((item) => item.id === cameo.apiChannelId)?.modelName || '' : mainChannel.modelName} onChannelChange={(channelId) => patch((item) => updateCameo(item, cameo.characterId, { apiChannelId: channelId, modelName: apiChannels.find((channel) => channel.id === channelId)?.modelName || '' }))} onModelChange={(modelName) => patch((item) => updateCameo(item, cameo.characterId, { apiChannelId: cameo.apiChannelId || mainChannel.id, modelName }))} /><small className="cameo-hint cameo-api-note">{cameo.apiChannelId ? <>用他自己的渠道 · <button type="button" className="text-button" onClick={() => patch((item) => updateCameo(item, cameo.characterId, { apiChannelId: '' }))}>改回跟{mainCharacter.name}一样</button></> : `默认跟${mainCharacter.name}同一个渠道和模型`}</small></>}
+        onAdd={(ids) => patch((item) => addCameos(item, ids))}
+        onUpdate={(id, value) => patch((item) => updateCameo(item, id, value))}
+        onDismiss={(id) => { patch((item) => dismissCameo(item, id)); if (pendingCameoMessages(activeConversation, id).length >= 2) void extractCameoMemory(conversationId, id) }}
+        onRestore={(id) => patch((item) => addCameos(item, [id]))}
+        onRemove={(id) => patch((item) => removeCameo(item, id))}
+        onMode={(mode) => patch((item) => { const next = { ...item }; if (mode === 'mention') next.cameoReplyMode = 'mention'; else delete next.cameoReplyMode; return next })}
+        onExtract={(id) => extractCameoMemory(conversationId, id)}
+      /></>
+    })()}
     {page === 'theater-world' && activeConversation && <EditablePage title="本剧场世界观背景" value={activeConversation.theaterWorldBackground || ''} onChange={(value) => setConversations((current) => current.map((item) => item.id === activeConversation.id ? { ...item, theaterWorldBackground: value, updatedAt: Date.now() } : item))} onBack={goBack} fieldLabel="本剧场共用背景与人物关系" description={`这份设定只属于“${activeConversation.title}”。本剧场里的所有角色和 NPC 都会读取；切换到其他对话或群聊时不会带过去。`} note="自动保存并随本剧场独立存放。角色各自的人设、世界书与长期记忆仍会叠加生效。" placeholder="填写本剧场的时代与地点、公共背景、人物关系、共同经历、势力结构和所有成员必须知道的事实……" />}
     {page === 'preset' && <PresetEditor sections={presetSections} onChange={setPresetSections} onBack={goBack} />}
 
@@ -6043,6 +6207,10 @@ function App() {
               setConversations((current) => current.map((item) => item.id === id ? { ...item, boundPersonaIds: next.length ? next : undefined } : item))
             }
             return <section className="drawer-compact-group backstage-groups"><div className="drawer-section-title"><strong>绑定人格窗口</strong></div><p className="branch-context-note">{bound.length ? `已绑定 ${bound.length} 个人格，说话时自动带入其窗口记忆。` : '点选要绑定的人格窗口，说话时自动带入其窗口记忆。不选则按角色自动匹配。'}</p>{personas.map((persona) => { const char = characters.find((c) => c.id === persona.characterId); return <button key={persona.id} aria-pressed={bound.includes(persona.id)} onClick={() => toggle(persona.id)}><span>{char?.name || '未知人格'}</span><i>{bound.includes(persona.id) ? '✓' : '＋'}</i></button> })}</section>
+          })()}
+          {activeConversation && canHostCameos(activeConversation) && (() => {
+            const names = presentCameos(activeConversation, characters).map((item) => item.character.name)
+            return <section className="drawer-compact-group backstage-groups"><div className="drawer-section-title"><strong>拉客串</strong></div><button onClick={() => navigate('story-cameo', 'right')}><span>{names.length ? `客串中 · ${names.join('、')}` : '从别的世界观拉人来客串'}</span><i>{names.length ? '›' : '＋'}</i></button></section>
           })()}
           {activeConversation && !activeConversation.phone && (() => {
             const book = activeConversation.backstageNotebook
@@ -6230,7 +6398,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v431 · 2026.12.24 新主题「山河」（照顾祁砚）：极淡枯树背景、思源宋体、浅蓝灰浅卡，他的对白是蓝字玻璃框、心声虚线框，长剧情和独立窗口都能用（聊天里 ⋯ → 主题与背景，或独立窗口 ••• → 外观里选）。v430：幕后手记私聊字号和手记一致。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v432 · 2026.12.24 长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

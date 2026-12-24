@@ -166,7 +166,9 @@ function TextArea({ label, value, rows = 5, onChange }: { label: string; value: 
   return <label><span>{label}</span><textarea rows={rows} value={value} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-export default function CharacterWorkshop({ channels, characters = [], defaultChannelId, onBack, onSave, onUpdate, onExport, onAvatar, loadCharacterId, onLoadedCharacter, userName, mode = 'page', onOpenDraft }: {
+export default function CharacterWorkshop({ channels, characters = [], defaultChannelId, onBack, onSave, onUpdate, onExport, onAvatar, loadCharacterId, onLoadedCharacter, userName, mode = 'page', onOpenDraft, referenceMemory }: {
+  /** v432：参考卡角色以往剧本、群聊、独立窗口的记忆（摘要 + 和她这句相关的片段）；App 给，工坊只读。 */
+  referenceMemory?: (cards: Character[], request: string, history: { role: string; content: string }[]) => string
   /** v386：'window' = 主页进来的整屏聊天窗口（只有助手）；默认 'page' = 原来的工坊页 */
   mode?: 'page' | 'window'
   /** v386：窗口里点「草稿」回原工坊页 */
@@ -570,7 +572,7 @@ export default function CharacterWorkshop({ channels, characters = [], defaultCh
     try {
       const recalled = [await recallMemoryBlock(request, history), recallOldTranscript(request, olderHistory)].filter(Boolean).join('\n')
       if (controller.signal.aborted) throw new DOMException('aborted', 'AbortError')
-      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : fileBlock ? `${request}\n\n${fileBlock}` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: copilotReferences, library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
+      const prompt = buildWorkshopCopilotPrompt({ draft, request: lookupNote ? `${request}\n\n（系统：${lookupNote}现在直接回答她上面这句，不要再说“去翻一下”。）` : fileBlock ? `${request}\n\n${fileBlock}` : request, messages: history, memory: copilotMemory, profile: recalled, now: Date.now(), references: [copilotReferences, (() => { try { return referenceMemory && refCards.length ? referenceMemory(refCards, request, history.map((message) => ({ role: message.role, content: message.content }))) : '' } catch { return '' } })()].filter(Boolean).join('\n\n'), library: copilotLibrary, pendingPatch: copilotAutoApply ? null : pendingCopilotPatch, autoApply: copilotAutoApply, autoStep, boundCard: (baseCharacter || nameMatchedBase)?.name })
       const content: ChatApiContentPart[] = [
         { type: 'text', text: prompt },
         ...images.map((image): ChatApiContentPart => ({ type: 'image_url', image_url: { url: image.dataUrl, detail: 'high' } })),

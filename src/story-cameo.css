@@ -1,0 +1,37 @@
+/* v432 长剧情「拉客串」面板：照设置页的简约卡片，不用 backdrop-filter。 */
+.story-cameo-page { padding-bottom: 28px; }
+.story-cameo-page .privacy-note strong { display: block; margin-bottom: 4px; color: #5d5663; font-size: 13px; }
+.story-cameo-page .cameo-hint { display: block; margin-top: -12px; color: #9a93a0; font-size: 12px; line-height: 1.55; }
+.story-cameo-page .cameo-mode { display: flex; align-items: center; gap: 8px; color: #6e6872; font-size: 13px; font-weight: 700; }
+.story-cameo-page .cameo-mode span { margin-right: auto; }
+.story-cameo-page .cameo-mode button { min-height: 34px; padding: 0 14px; border: 1px solid rgba(71, 55, 80, .1); border-radius: 999px; color: #6e6872; background: #f3f1f4; font-size: 13px; font-weight: 700; }
+.story-cameo-page .cameo-mode button[aria-pressed='true'] { border-color: #aa83de; color: #fff; background: #9c76d2; }
+.story-cameo-page .cameo-card { display: grid; gap: 12px; padding: 14px; border: 1px solid rgba(71, 55, 80, .07); border-radius: 22px; background: #fbfafc; }
+.story-cameo-page .cameo-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.story-cameo-page .cameo-head > div { flex: 1; min-width: 0; }
+.story-cameo-page .cameo-head strong { display: block; color: #2e2931; font-size: 15px; }
+.story-cameo-page .cameo-head small { display: block; overflow: hidden; color: #9a93a0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.story-cameo-page .cameo-avatar { flex: none; width: 40px; height: 40px; border-radius: 14px; object-fit: cover; display: grid; place-items: center; color: #7d6a92; background: #ece6f3; font-size: 17px; font-weight: 800; }
+.story-cameo-page .cameo-out { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 12px; color: #8a6f72; background: #f3ecee; font-size: 12px; font-weight: 700; }
+.story-cameo-page .cameo-card textarea { min-height: 116px; font-size: 14px; line-height: 1.6; }
+.story-cameo-page .cameo-api .member-api-binding { margin: 0; }
+.story-cameo-page .cameo-memory { display: flex; align-items: center; gap: 10px; }
+.story-cameo-page .cameo-memory small { flex: 1; color: #9a93a0; font-size: 11px; line-height: 1.5; }
+.story-cameo-page .cameo-memory button, .story-cameo-page .cameo-away button, .story-cameo-page .cameo-picker-top button { flex: none; min-height: 30px; padding: 0 12px; border: 0; border-radius: 11px; color: #6f5a8c; background: #eee8f5; font-size: 12px; font-weight: 700; }
+.story-cameo-page button:disabled { opacity: .45; }
+.story-cameo-page .cameo-away { display: grid; gap: 8px; color: #6e6872; font-size: 13px; font-weight: 700; }
+.story-cameo-page .cameo-away > div { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 16px; background: #f3f1f4; font-weight: 600; }
+.story-cameo-page .cameo-away > div > span { flex: 1; }
+.story-cameo-page .cameo-away .danger { color: #a35b5b; background: #f6ecec; }
+.story-cameo-page .cameo-add { min-height: 46px; border: 1px dashed rgba(156, 118, 210, .45); border-radius: 18px; color: #7d5bb0; background: transparent; font-size: 14px; font-weight: 700; }
+.story-cameo-page .cameo-picker { display: grid; gap: 10px; }
+.story-cameo-page .cameo-picker-top { display: flex; align-items: center; gap: 8px; }
+.story-cameo-page .cameo-picker-top input { flex: 1; padding: 11px 14px; border-radius: 15px; }
+.story-cameo-page .cameo-picker-list { display: grid; gap: 8px; }
+.story-cameo-page .cameo-picker-list > button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; border: 1px solid rgba(71, 55, 80, .07); border-radius: 18px; color: #2e2931; background: #fbfafc; text-align: left; }
+.story-cameo-page .cameo-picker-list > button > span:not(.cameo-avatar) { flex: 1; min-width: 0; }
+.story-cameo-page .cameo-picker-list strong { display: block; font-size: 14px; }
+.story-cameo-page .cameo-picker-list small { display: block; overflow: hidden; color: #9a93a0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.story-cameo-page .cameo-picker-list i { flex: none; color: #9c76d2; font-style: normal; font-size: 18px; font-weight: 700; }
+.story-cameo-page .cameo-hint.cameo-api-note { margin-top: 8px; }
+.story-cameo-page .cameo-api-note .text-button { padding: 0; border: 0; color: #7d5bb0; background: none; font-size: 12px; font-weight: 700; }

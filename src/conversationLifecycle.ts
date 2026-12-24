@@ -59,6 +59,10 @@ export type Conversation = {
   backstageGroupIds?: string[]
   /** 长剧情：幕后手记（勾选谁能写，每人一本）。 */
   backstageNotebook?: import('./backstageNotes').BackstageNotebook
+  /** v432 长剧情单聊：从别的世界观拉来的客串者（她写的跨世界观背景、各自渠道、是否在场）。 */
+  cameos?: import('./storyCameo').StoryCameo[]
+  /** v432：客串开口方式，默认自然接话。 */
+  cameoReplyMode?: import('./storyCameo').StoryCameoReplyMode
   /** 小手机（群聊/私聊）：手动绑定的人格窗口 id，绑了之后这些人格的窗口记忆会注入给说话的角色。 */
   boundPersonaIds?: string[]
   directorCharacterId?: string

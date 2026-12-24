@@ -751,8 +751,10 @@ function messageText(text: string) {
 /** His own lines and hers, newest last — for conversations that have no memory or summary yet. */
 function conversationExcerpt(conversation: Conversation, ids: readonly string[], name: string, userName: string, characters: readonly { id: string; name: string }[] = []) {
   const single = conversation.kind !== 'group'
+  // v432：别人的长剧情里他是客串者时，没写 characterId 的旧消息/开场白是那本戏的主角说的。
+  const hostName = single && !conversation.phone && !ids.includes(conversation.characterId) ? characters.find((c) => c.id === conversation.characterId)?.name || '主角' : ''
   const nameOf = (message: { characterId?: string }): string => {
-    if (!message.characterId) return name
+    if (!message.characterId) return hostName || name
     if (ids.includes(message.characterId)) return name
     return characters.find((c) => c.id === message.characterId)?.name || '群友'
   }
@@ -768,6 +770,20 @@ function conversationExcerpt(conversation: Conversation, ids: readonly string[],
     .map((message) => `${message.role === 'user' ? userName : nameOf(message)}：${clip(messageText(message.text), 220)}`)
     .filter((line) => !/：$/.test(line))
   return lines.join('\n')
+}
+
+/** v432：他客串时在场的那几段：他说的话，以及每段前面紧挨着的一条（她或主角的引子），最新 16 行。 */
+function cameoStintExcerpt(conversation: Conversation, ids: readonly string[], name: string, hostName: string, userName: string, characters: readonly { id: string; name: string }[]) {
+  const messages = conversation.messages.filter((message) => !message.phoneNotice && message.text?.trim())
+  const keep = new Set<number>()
+  messages.forEach((message, index) => {
+    if (message.role !== 'assistant' || !message.characterId || !ids.includes(message.characterId)) return
+    keep.add(index)
+    if (index > 0) keep.add(index - 1)
+    if (index + 1 < messages.length) keep.add(index + 1)
+  })
+  const who = (message: { role: string; characterId?: string }) => message.role === 'user' ? userName : !message.characterId ? hostName : ids.includes(message.characterId) ? name : characters.find((item) => item.id === message.characterId)?.name || hostName
+  return [...keep].sort((a, b) => a - b).slice(-16).map((index) => `${who(messages[index])}：${clip(messageText(messages[index].text), 220)}`).filter((line) => !/：$/.test(line)).join('\n')
 }
 
 /** v226：这段会话里除他以外的角色名（按需召回时，用户点到这些名字就想起这段）。 */
@@ -870,6 +886,23 @@ export function collectPastLifeMemory({ character, conversations, memoryEntries,
     const excerpt = conversationExcerpt(conversation, ids, character.name, userName, characters)
     const isBoundStory = boundStorySet.has(conversation.id)
     const excerptLines = excerpt ? excerpt.split('\n') : []
+    // v432：他是去别人的长剧情里客串的——只带他记下的事和他在场那段，不带那本戏的整体剧情记忆。
+    const cameoStint = !isBoundStory && !conversation.phone && conversation.kind !== 'group' && !ids.includes(conversation.characterId) && Boolean(conversation.cameos?.some((item) => ids.includes(item.characterId)))
+    if (cameoStint) {
+      const hostName = characters.find((item) => item.id === conversation.characterId)?.name || '别人'
+      const cameo = (conversation.cameos || []).find((item) => ids.includes(item.characterId))
+      const stint = cameoStintExcerpt(conversation, ids, character.name, hostName, userName, characters)
+      const cameoParts = [
+        `${character.name}去${hostName}的长剧情里客串（那是${hostName}的世界观，不是他自己的戏）${cameo?.background?.trim() ? `；在那本戏里他是：${clip(cameo.background.trim().replace(/\s+/g, ' '), 300)}` : ''}`,
+        core.length ? `他记得的事：\n${core.join('\n')}` : '',
+        stint ? `他在场时：\n${stint}` : '',
+      ].filter(Boolean)
+      if (cameoParts.length < 2) continue
+      const lastAt = agoLabel(lastPlayedAt(conversation))
+      const block = clip(`〔长剧情·客串｜${conversation.title || '未命名'}${lastAt ? `｜最后一次：${lastAt}` : ''}〕\n${cameoParts.join('\n')}`, PAST_LIFE_PER_CONVERSATION)
+      push(block, { conversationId: conversation.id, title: conversation.title || '未命名', kind: '长剧情·客串', source: core.length ? 'memory' : 'excerpt', characterId: character.id }, false, castNames(conversation, ids, characters))
+      continue
+    }
     const parts = isBoundStory ? [
       // 绑定的剧本：记忆和摘要都放最前，再加更长一点的最近节选。
       core.length ? `他记得的事：\n${core.join('\n')}` : '',

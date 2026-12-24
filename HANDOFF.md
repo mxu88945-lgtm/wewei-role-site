@@ -340,3 +340,21 @@
 - 人格窗口「模型与渠道」：`.member-api-binding.persona-model-picker` 提高优先级（原来被群成员的 60px 左缩盖掉，下拉框贴右边）；「TA 的小天地」日记卡加内边距。
 - 感知：`permissionMessage(error, kind, secure)` 只在非安全页面提 HTTPS，其余写明哪一项 + 错误名；提示不再写进 localStorage（stripSenseNotice，旧存档读掉）；开 App / 回前台恢复失败不关开关，等下一次点屏幕静默重试（runtime.restore）。
 - 记忆去重：长条目（>600 字）也查——每条一次抽样 6 字滚动哈希指纹（1/6），候选按最小 8 个哈希分桶，每次 ≤4000 次比较。短的整条几乎在长的里（重合 ≥95%）才算可合并重复，合并留更长内容；只是很像（Jaccard ≥0.6）的列为「相似长记忆」只看不动。导入合并（merge*Lists）仍只认全文一样。WebKit 701 长 + 186 人格整套检查约 260–290 ms（window.__wjHealthMs）。脚本：perf-wk/set411.mjs（设置页出框/截图）、mem411.mjs。
+
+## v432（2026-12-24）长剧情「拉客串」（跨世界观）+ 记忆打通
+- 入口：长剧情单聊（非小手机、非群戏）右上 ••• 抽屉「拉客串」一节 → 页面 'story-cameo'（src/StoryCameoPage.tsx + story-cameo.css）。从角色库挑人（同时 ≤4 位）、每人一个「跨世界观的背景和关系」框（空 = 默认说明：按原卡性格融进本剧世界观）、渠道/模型（默认跟主角，用 MemberApiBinding）、请出/请回/移除、开口方式（自然接话 默认 / @ 点名）、「现在整理」客串记忆。
+- 数据：conversation.cameos（StoryCameo：characterId、background、apiChannelId/modelName、present、joinedAt、memoryThrough）、conversation.cameoReplyMode。纯逻辑 src/storyCameo.ts。
+- 开口（照 v286 每人单独请求）：sendMessage 单聊分支——没在场客串者照旧 `generateAssistant(conversation, baseMessages)`；有就 planCameoTurn → runCameoTurn：@ 了谁只请谁（@所有人 = 都请），否则主角先回（那次调用和以前一样），她这句叫到名字的客串者跟上，主角这段叫到的客串者再接（可 [不接话]，isGroupSkip 判定，不留气泡）。她气泡里去掉 @名字。客串者消息存 characterId = 他的卡 id，渲染自然按卡显示名字头像；重生成按消息 characterId 找人。conversationApiFor 认客串者（有自己的渠道用自己的，否则跟主角）。
+- 为什么不用旁白式单次请求：长剧情单聊本来就是「一个角色一次请求」，群戏也是每人单独请求；另起一个旁白多人格式要改主角那次请求的结构和输出解析，风险大。每人单独请求 = 主角请求结构不动，只多加客串块。
+- 请求（prepareAssistantRequest）：cameoHere = 长剧情单聊；selfCameo = 开口的是客串者；cameoMulti = 有在场客串者或历史里客串者说过话。
+  - 客串者那次：卡用 cameoCharacterCard（借人不借戏：清掉 scenario/开场白/美化/postHistory、世界书换成主角卡的、characterMemory = conversation.characterMemories[他]），长期记忆/记忆配置用主角的（本剧的），不带状态栏协议、不带临时剧情、不带幕后手记/戏外小手机、不写 wake 快照、不走中继、不触发主角那套 summarizeMemory；preset 加【客串发言边界】。
+  - 历史：cameoMulti 时别人的发言标【名字｜本剧主角的发言/客串者的发言，不是你写的…】promptRole user（同群戏）。
+  - 稳定块（插在第一条 system 里，第一个对话之前）：主角 → buildCameoMainBlock（客串名单 + 她写的背景 + 交集指路）；客串者 → buildCameoSpeakerBlock（本剧世界来自主角卡 + 他在本剧是谁 + 过往指路）。【本轮背景】：召回片段 + 客串者的「轮到他」。拼装在 storyCameoMemory.cameoRequestParts。
+  - 没有客串者时：stable/tail 全空、所有分支都关在 cameoMulti/selfCameo 后面，请求逐字不变（storyCameoV432.test.ts 断言）。唯一例外：他自己的戏里聊到他去别人戏里客串的事时，尾巴附〔长剧情·客串〕片段（没客串过 = 什么都不加）。
+- 记忆打通（src/storyCameoMemory.ts，都走 recallPastLife 线索打分 + 冷却 4 轮，每人每轮 ≤1200 字/≤3 段，冷却账本 cameoRecallLedgerRef 只在内存）：
+  - cameoSelfPool（客串者）：collectPastLifeMemory（他的长剧情、群戏、小手机群/私聊、幕后手记、卡记忆，排除本剧）+ personaGroupBlocks（他自己独立窗口的记忆；他去别人窗口做客的客人记忆和在场那段；别人来他窗口做客时那段）。
+  - cameoCrossPool（主角）：只要和在场客串者都在的会话 + 独立窗口里互相做客那段。
+  - cameoStintPool（他自己的戏）：他去别人戏里客串的〔长剧情·客串〕段。
+  - 客串记忆记到他名下：extractCameoMemory 用主角的记忆接口整理他在场那段 → createCharacterMemoryEntry 合并进 conversation.characterMemories[他]，游标 cameo.memoryThrough；他在场新消息 ≥30 条自动整理、请出时（≥2 条）整理、面板可手动。collectPastLifeMemory 对「他是客串者的单聊」（conversation.cameos 有他）改成〔长剧情·客串〕块：他在本剧的身份 + 他记得的事 + 他在场那几段（不带那本戏整体的长期记忆/摘要）；单聊里没写 characterId 的消息算那本戏主角说的。所以独立窗口前世记忆、他自己长剧情的召回都能想起这次客串。
+- AI 工坊参考卡：CharacterWorkshop 新 prop referenceMemory（App 给 workshopReferenceMemory）：每张参考卡一行以往记录目录（≤240 字）+ 按她这句召回的片段（问到往事没对上时给最近两段），接在 references 后面。
+- 测试：src/storyCameoV432.test.ts（谁开口、状态、逐字不变 + App 接线、记忆池/召回/客串记忆归属/独立窗口/工坊）。截图脚本 /workspace/work/ww432/shot.py（假 API 路由 **/fakeapi/**，真跑了 @ 客串者、主角 + 叫到名字后客串者接话三次请求）。没做真机验证。
