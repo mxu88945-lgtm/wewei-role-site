@@ -394,3 +394,6 @@
   - 客串记忆记到他名下：extractCameoMemory 用主角的记忆接口整理他在场那段 → createCharacterMemoryEntry 合并进 conversation.characterMemories[他]，游标 cameo.memoryThrough；他在场新消息 ≥30 条自动整理、请出时（≥2 条）整理、面板可手动。collectPastLifeMemory 对「他是客串者的单聊」（conversation.cameos 有他）改成〔长剧情·客串〕块：他在本剧的身份 + 他记得的事 + 他在场那几段（不带那本戏整体的长期记忆/摘要）；单聊里没写 characterId 的消息算那本戏主角说的。所以独立窗口前世记忆、他自己长剧情的召回都能想起这次客串。
 - AI 工坊参考卡：CharacterWorkshop 新 prop referenceMemory（App 给 workshopReferenceMemory）：每张参考卡一行以往记录目录（≤240 字）+ 按她这句召回的片段（问到往事没对上时给最近两段），接在 references 后面。
 - 测试：src/storyCameoV432.test.ts（谁开口、状态、逐字不变 + App 接线、记忆池/召回/客串记忆归属/独立窗口/工坊）。截图脚本 /workspace/work/ww432/shot.py（假 API 路由 **/fakeapi/**，真跑了 @ 客串者、主角 + 叫到名字后客串者接话三次请求）。没做真机验证。
+
+## v437
+- 群红包上限 500→50000（RedPacket.tsx 校验 + phoneFun.clampPacket），转账上限 500→50000（RedPacket.tsx 转账校验）。

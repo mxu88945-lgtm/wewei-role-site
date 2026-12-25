@@ -8,7 +8,7 @@ export function RedPacketSendSheet({ dm = false, memberCount, onSend, onClose }:
   const [note, setNote] = useState('')
   const totalNumber = Math.floor(Number(total) || 0)
   const countNumber = Math.floor(Number(count) || 0)
-  const problem = !totalNumber ? '' : totalNumber > 500 ? '一个红包最多 500 积分' : countNumber < 1 || countNumber > 30 ? '红包个数 1—30 个' : totalNumber < countNumber ? '每个红包至少 1 积分' : ''
+  const problem = !totalNumber ? '' : totalNumber > 50000 ? '一个红包最多 50000 积分' : countNumber < 1 || countNumber > 30 ? '红包个数 1—30 个' : totalNumber < countNumber ? '每个红包至少 1 积分' : ''
   const ready = totalNumber > 0 && !problem
   return <div className="red-packet-layer" role="dialog" aria-modal="true" aria-label="发红包">
     <header><button type="button" aria-label="返回" onClick={onClose}>‹</button><strong>发红包</strong><span /></header>
@@ -64,7 +64,7 @@ export function TransferSheet({ members, onSend, onClose }: { members: Array<{ i
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const value = Math.floor(Number(amount) || 0)
-  const problem = value > 500 ? '一次最多转 500 积分' : ''
+  const problem = value > 50000 ? '一次最多转 50000 积分' : ''
   const ready = Boolean(toId) && value > 0 && !problem
   return <div className="red-packet-layer transfer-layer" role="dialog" aria-modal="true" aria-label="转账">
     <header><button type="button" aria-label="返回" onClick={onClose}>‹</button><strong>转账</strong><span /></header>
