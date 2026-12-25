@@ -408,3 +408,7 @@
 
 ## v440 (2026-12-25)
 - 小手机：模型照卡里格式写「名字：[消息|名字]：…」（常断成「名字：[消息|名字」+「]：…」两行），`cleanPhoneOutput` 新增 `stripMessageFormatTag` 去掉格式头、丢掉只剩格式头的行；`[消息|名字|内容]` 只留内容。旧消息显示也会变干净。测试 `src/phoneFormatTag.test.ts`。
+
+## v441 (2026-12-25)
+- 客串者也带「戏外日常」（buildBackstageNote）和本戏幕后手记（buildBackstagePrompt）：去掉 App.tsx 的 `!selfCameo` 限制。
+- 长剧情单聊：新 `backstageMemberIds`（主角+客串者），用于抽屉里幕后手记作者勾选和戏外群挑选；`backstageCastFor` 单聊有客串时把主角和其他客串者列为独立卡。测试 `src/cameoBackstage.test.ts`。

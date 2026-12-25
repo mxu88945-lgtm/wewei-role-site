@@ -2247,6 +2247,8 @@ function App() {
   }
 
   const conversationMemberIds = (conversation = activeConversation) => conversation?.kind === 'group' ? (conversation.participantIds || []) : conversation ? [conversation.characterId] : []
+  // v441：幕后手记 / 戏外群聊挑人时，长剧情单聊的客串者也算（群剧情的客串者本来就是群成员）。
+  const backstageMemberIds = (conversation = activeConversation) => [...new Set([...conversationMemberIds(conversation), ...(conversation?.kind === 'group' ? [] : (conversation?.cameos || []).map((cameo) => cameo.characterId))])]
   const addConversationMember = (characterId: string) => {
     if (!activeConversation || conversationMemberIds().includes(characterId)) return
     const selected = characters.find((item) => item.id === characterId)
@@ -3228,8 +3230,13 @@ function App() {
 
   /** v429：幕后手记的「谁演谁」——群里除了他自己和导演，其他成员都是独立卡（自己演）。 */
   const backstageCastFor = (conversation: Conversation, speakerId: string) => {
-    if (conversation.kind !== 'group') return { independentNames: [] as string[], directorName: '' }
     const nameOf = (id: string) => characters.find((item) => item.id === id)?.name || ''
+    // v441：长剧情单聊有客串者时，主角和其他客串者也都是独立卡。
+    if (conversation.kind !== 'group') {
+      const cameoIds = (conversation.cameos || []).map((cameo) => cameo.characterId)
+      if (!cameoIds.length) return { independentNames: [] as string[], directorName: '' }
+      return { independentNames: [...new Set([conversation.characterId, ...cameoIds])].filter((id) => id && id !== speakerId).map(nameOf).filter(Boolean), directorName: '' }
+    }
     const directorId = conversation.directorCharacterId || ''
     return {
       independentNames: (conversation.participantIds || []).filter((id) => id !== speakerId && id !== directorId).map(nameOf).filter(Boolean),
@@ -3404,7 +3411,8 @@ function App() {
       ? Math.max(conversation.relationshipStages?.[capturedCharacter.id] || 0, highestRelationshipStage(nextMessages, capturedCharacter.id) || 0) as RelationshipStage
       : 0
     if (cameoTail.length) promptMessages.push({ role: 'system', content: cameoTail.join('\n\n') })
-    if (!isPhone && !isDirector && !selfCameo) {
+    // v441：客串者也带自己的小手机戏外日常和这本戏里他自己的幕后手记（她要求「一样的群聊记忆和幕后手记」）。
+    if (!isPhone && !isDirector) {
       // 长剧情里的他私底下知道小手机上的戏外日常，但戏里不提。
       const backstage = buildBackstageNote(conversations, speaker.id, speaker.name, identity.name, (id) => characters.find((item) => item.id === id)?.name || '角色', conversation.backstageGroupIds)
       if (backstage) promptMessages.push({ role: 'system', content: backstage })
@@ -6279,7 +6287,7 @@ function App() {
           {activeConversation && !activeConversation.phone && (() => {
             const book = activeConversation.backstageNotebook
             const writers = book?.writerIds || []
-            const members = conversationMemberIds().filter((id) => id !== activeConversation.directorCharacterId).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
+            const members = backstageMemberIds().filter((id) => id !== activeConversation.directorCharacterId).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
             if (!members.length) return null
             const conversationId = activeConversation.id
             const toggle = (id: string) => setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, backstageNotebook: toggleBackstageWriter(item.backstageNotebook, id) } : item))
@@ -6288,7 +6296,7 @@ function App() {
             return <section className="drawer-compact-group backstage-groups backstage-notebook-group"><div className="drawer-section-title"><strong>幕后手记</strong><button type="button" aria-expanded={backstageMembersOpen} onClick={toggleBackstageMembers}>{backstageMembersOpen ? '收起 ⌃' : `${writers.filter((id) => members.some((m) => m.id === id)).length ? `已选 ${writers.filter((id) => members.some((m) => m.id === id)).length} 人 · ` : ''}展开 ⌄`}</button></div>{backstageMembersOpen && members.map((member) => <button key={member.id} aria-pressed={writers.includes(member.id)} onClick={() => toggle(member.id)}><span>{member.name}</span><i>{writers.includes(member.id) ? '✓' : '＋'}</i></button>)}<button className="backstage-open" onClick={() => openBackstageNotes(conversationId)}><span>📓 打开幕后手记{count ? `（${count} 篇）` : ''}{unread ? <em>{unread} 新</em> : null}</span><i>›</i></button></section>
           })()}
           {activeConversation && !activeConversation.phone && (() => {
-            const memberIds = conversationMemberIds()
+            const memberIds = backstageMemberIds()
             const groups = conversations.filter((item) => item.phone && !item.phone.dm && item.participantIds?.some((id) => memberIds.includes(id)))
             if (!groups.length) return null
             const pinned = (activeConversation.backstageGroupIds || []).filter((id) => groups.some((group) => group.id === id))
@@ -6422,7 +6430,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v440 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v441 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
