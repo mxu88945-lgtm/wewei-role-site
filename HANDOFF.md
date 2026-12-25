@@ -412,3 +412,6 @@
 ## v441 (2026-12-25)
 - 客串者也带「戏外日常」（buildBackstageNote）和本戏幕后手记（buildBackstagePrompt）：去掉 App.tsx 的 `!selfCameo` 限制。
 - 长剧情单聊：新 `backstageMemberIds`（主角+客串者），用于抽屉里幕后手记作者勾选和戏外群挑选；`backstageCastFor` 单聊有客串时把主角和其他客串者列为独立卡。测试 `src/cameoBackstage.test.ts`。
+
+## v442 (2026-12-25)
+- 群红包/私聊红包/转账上限 50000 → 100000（她定）；积分输入框 5 位 → 6 位。RedPacket.tsx、phoneFun.ts、phoneGiftPlus.test.ts。

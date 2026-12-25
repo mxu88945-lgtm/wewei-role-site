@@ -12,9 +12,9 @@ describe('v438 小手机聊天「＋」礼物', () => {
     expect(app).toContain('const direct = conversations.find((entry) => entry.id === destinationId && entry.phone?.dm')
     expect(gifts).toContain('{fixedDestination ? <div className="phone-gift-routes"')
   })
-  it('红包和转账能输入到 50000', () => {
-    expect(packet).toContain("setTotal(event.target.value.replace(/\\D/g, '').slice(0, 5))")
-    expect(packet).toContain("setAmount(event.target.value.replace(/\\D/g, '').slice(0, 5))")
+  it('红包和转账能输入到 100000', () => {
+    expect(packet).toContain("setTotal(event.target.value.replace(/\\D/g, '').slice(0, 6))")
+    expect(packet).toContain("setAmount(event.target.value.replace(/\\D/g, '').slice(0, 6))")
     expect(packet).toContain("setCount(event.target.value.replace(/\\D/g, '').slice(0, 2))")
   })
 })
