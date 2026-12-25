@@ -6,11 +6,14 @@ type Props = {
   members: Character[]
   groups: Array<{ id: string; title: string; memberIds: string[]; updatedAt: number }>
   onSend: (item: PhoneGiftItem, character: Character, note: string, destinationId: string) => Promise<void>
+  /** v438 聊天「＋」里打开：只送进这个聊天（群 id 或 'dm'），不显示「送到哪里」。 */
+  fixedDestination?: { id: string; label: string; dm: boolean }
+  onClose?: () => void
 }
 
 const when = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-export default function PhoneGifts({ members, groups, onSend }: Props) {
+export default function PhoneGifts({ members, groups, onSend, fixedDestination, onClose }: Props) {
   const [characterId, setCharacterId] = useState(members[0]?.id || '')
   const [category, setCategory] = useState<'all' | PhoneGiftCategory>('all')
   const [selected, setSelected] = useState<PhoneGiftItem | null>(null)
@@ -35,8 +38,9 @@ export default function PhoneGifts({ members, groups, onSend }: Props) {
   const person = members.find((item) => item.id === characterId)
   const destinations = useMemo(() => groups.filter((group) => group.memberIds.includes(characterId)).sort((a, b) => b.updatedAt - a.updatedAt), [groups, characterId])
   useEffect(() => {
+    if (fixedDestination) { if (destinationId !== fixedDestination.id) setDestinationId(fixedDestination.id); return }
     if (!destinationId || (destinationId !== 'dm' && !destinations.some((item) => item.id === destinationId))) setDestinationId(destinations[0]?.id || 'dm')
-  }, [destinations, destinationId])
+  }, [destinations, destinationId, fixedDestination])
   const items = category === 'all' ? PHONE_GIFT_CATALOG : PHONE_GIFT_CATALOG.filter((item) => item.category === category)
   const history = useMemo(() => {
     void tick
@@ -65,6 +69,7 @@ export default function PhoneGifts({ members, groups, onSend }: Props) {
 
   return <section className="phone-gifts">
     <header className="phone-gifts-hero">
+      {onClose && <button type="button" className="phone-gifts-close" aria-label="关闭礼物" onClick={onClose}>×</button>}
       <span>GIFT · 心意</span>
       <h2>给 TA 的心意，不只一种</h2>
       <p>可以公开送进群里，也可以只放进 TA 的私聊。</p>
@@ -81,11 +86,11 @@ export default function PhoneGifts({ members, groups, onSend }: Props) {
       {PHONE_GIFT_CATEGORIES.map((item) => <button key={item.id} className={category === item.id ? 'active' : ''} onClick={() => setCategory(item.id)}>{item.label}</button>)}
     </div>
 
-    <div className="phone-gift-routes" aria-label="选择送礼场合">
+    {fixedDestination ? <div className="phone-gift-routes" aria-label="送礼场合"><small>送到这里</small><p>{fixedDestination.dm ? `只送进和 ${person?.name || 'TA'} 的私聊，回应也留在私聊。` : `公开送进「${fixedDestination.label}」，收礼人先回应，其他群友都看得见。`}</p></div> : <div className="phone-gift-routes" aria-label="选择送礼场合">
       <small>送到哪里</small>
       <div>{destinations.map((group) => <button key={group.id} className={destinationId === group.id ? 'active' : ''} onClick={() => setDestinationId(group.id)}>👥 {group.title}</button>)}<button className={destinationId === 'dm' ? 'active' : ''} onClick={() => setDestinationId('dm')}>🔒 只发私聊</button></div>
       <p>{destinationId === 'dm' ? '只有 TA 看得到，回应也留在私聊。' : '礼物会公开出现在群里；收礼人先回应，其他群友都看得见，可以接着酸。'}</p>
-    </div>
+    </div>}
 
     <div className="phone-gift-grid">
       <button className="phone-gift-item diy" onClick={() => { setDiyOpen(true); setSelected(null); setNote('') }}>

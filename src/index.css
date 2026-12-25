@@ -1091,6 +1091,9 @@ button { cursor: pointer; }
 .phone-shop-balance button + button { margin-left: 0; }
 
 /* 小手机 · 礼物图鉴 */
+.phone-gift-sheet { position: fixed; inset: 0; z-index: 80; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #f7f1ec; padding-top: calc(env(safe-area-inset-top) + 10px); }
+.phone-gift-sheet .phone-gifts { padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
+.phone-gifts-close { position: absolute; top: 10px; right: 12px; z-index: 2; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255,255,255,.7); color: #6d5546; font-size: 22px; line-height: 1; }
 .phone-gifts { display: grid; gap: 14px; padding: 4px 14px 130px; color: #362f2a; }
 .phone-gifts-hero { position: relative; overflow: hidden; padding: 22px 20px; border: 1px solid rgba(173, 126, 91, .16); border-radius: 22px; background: radial-gradient(circle at 88% 18%, rgba(255,255,255,.9) 0 9%, transparent 27%), linear-gradient(135deg, #fffaf3, #f4e6d9); box-shadow: 0 10px 30px rgba(113, 78, 50, .08); }
 .phone-gifts-hero::after { content: '♡'; position: absolute; right: 20px; bottom: -18px; color: rgba(171, 105, 72, .13); font: 88px/1 Georgia, serif; transform: rotate(-8deg); }

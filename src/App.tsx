@@ -678,6 +678,7 @@ function App() {
   const phoneGameSending = useRef(false)
   const [redPacketSheetOpen, setRedPacketSheetOpen] = useState(false)
   const [transferSheetOpen, setTransferSheetOpen] = useState(false)
+  const [phoneGiftSheetOpen, setPhoneGiftSheetOpen] = useState(false)
   const [redPacketView, setRedPacketView] = useState<{ info: RedPacketLineInfo; near: number } | null>(null)
   const phoneAutoLatest = useRef<() => Promise<void>>(async () => undefined)
   useEffect(() => {
@@ -4078,7 +4079,8 @@ function App() {
 
   const sendPhoneGift = async (item: PhoneGiftItem, character: Character, note: string, destinationId: string) => {
     const group = destinationId === 'dm' ? undefined : conversations.find((entry) => entry.id === destinationId && entry.phone && !entry.phone.dm && entry.participantIds?.includes(character.id))
-    const conversation = group || phoneDmConversation(character.id)
+    const direct = conversations.find((entry) => entry.id === destinationId && entry.phone?.dm && entry.participantIds?.[0] === character.id)
+    const conversation = group || direct || phoneDmConversation(character.id)
     if (!conversation) throw new Error('没有找到这个角色。')
     const now = Date.now()
     const added = addPhoneGift(readPhoneGifts(), character.id, item, note, now)
@@ -6165,6 +6167,10 @@ function App() {
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 11h19l-5-5m6 15H7l5 5" /></svg></span>
             <strong>转账</strong>
           </button>}
+          {activeConversation?.phone && <button className="reply-helper-action" aria-label="送礼物" onClick={() => { setComposerToolsOpen(false); setPhoneGiftSheetOpen(true) }} disabled={isGenerating}>
+            <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="6" y="13" width="20" height="13" rx="1.5" /><path d="M5 9h22v4H5zM16 9v17M16 9c-2-4-7-5-7-2s5 2 7 2m0 0c2-4 7-5 7-2s-5 2-7 2" /></svg></span>
+            <strong>礼物</strong>
+          </button>}
           <button className="reply-helper-action image-send-action" aria-label="发送图片或视频" onClick={() => chatImageInputRef.current?.click()} disabled={imageBusy || pendingImages.length >= CHAT_IMAGE_LIMIT}>
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="2" /><circle cx="12" cy="12" r="2" /><path d="m7 23 6-6 4 4 3-3 5 5" /></svg></span>
             <strong>{imageBusy ? '处理中…' : '图片/视频'}</strong>
@@ -6180,6 +6186,12 @@ function App() {
     </div>}
     {phoneGamesId && activeConversation?.id === phoneGamesId && activeConversation.phone && !activeConversation.phone.dm && <PhoneGames key={phoneGamesId} current={activeConversation.phone.game} busy={isGenerating} onEnd={endPhoneGame} members={[{ id: 'user', name: identityFor(activeConversation).name }, ...(activeConversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))]} onClose={() => setPhoneGamesId(null)} onPlay={(kind, players, mode, task) => void playPhoneGame(activeConversation, kind, players, mode, task)} />}
     {redPacketSheetOpen && activeConversation?.phone && <RedPacketSendSheet dm={Boolean(activeConversation.phone.dm)} memberCount={(activeConversation.participantIds || []).length} onSend={sendRedPacket} onClose={() => setRedPacketSheetOpen(false)} />}
+    {phoneGiftSheetOpen && activeConversation?.phone && <div className="phone-gift-sheet" role="dialog" aria-modal="true" aria-label="送礼物"><PhoneGifts
+      members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item))}
+      groups={activeConversation.phone.dm ? [] : [{ id: activeConversation.id, title: phoneGroupDisplayTitle(activeConversation.title, activeConversation.participantIds?.length || 0), memberIds: activeConversation.participantIds || [], updatedAt: activeConversation.updatedAt }]}
+      fixedDestination={activeConversation.phone.dm ? { id: activeConversation.id, label: '私聊', dm: true } : { id: activeConversation.id, label: phoneGroupDisplayTitle(activeConversation.title, activeConversation.participantIds?.length || 0), dm: false }}
+      onClose={() => setPhoneGiftSheetOpen(false)}
+      onSend={async (item, character, note, destinationId) => { setPhoneGiftSheetOpen(false); await sendPhoneGift(item, character, note, destinationId) }} /></div>}
     {transferSheetOpen && activeConversation?.phone && <TransferSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} onSend={sendTransfer} onClose={() => setTransferSheetOpen(false)} />}
     {redPacketView && activeConversation && (() => { const list = readRedPackets(); const found = findRedPacket(list, activeConversation.id, redPacketView.info, redPacketView.near); return <RedPacketDetail info={redPacketView.info} packet={found} ordinal={found ? redPacketOrdinal(list, found) : undefined} onClose={() => setRedPacketView(null)} /> })()}
     {viewerImage && <div className="chat-image-viewer" role="dialog" aria-modal="true" aria-label="查看图片" onClick={() => setViewerImage(null)}><img src={viewerImage.dataUrl} alt="" /><button type="button" aria-label="关闭图片">×</button></div>}
@@ -6406,7 +6418,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v437 · 2026.12.25 群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v438 · 2026.12.25 小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

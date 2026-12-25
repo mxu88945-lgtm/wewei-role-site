@@ -13,9 +13,9 @@ export function RedPacketSendSheet({ dm = false, memberCount, onSend, onClose }:
   return <div className="red-packet-layer" role="dialog" aria-modal="true" aria-label="发红包">
     <header><button type="button" aria-label="返回" onClick={onClose}>‹</button><strong>发红包</strong><span /></header>
     <div className="red-packet-form">
-      {!dm && <><label className="red-packet-field"><span>红包个数</span><input inputMode="numeric" value={count} onChange={(event) => setCount(event.target.value.replace(/\D/g, '').slice(0, 1))} placeholder="填写个数" /><em>个</em></label>
+      {!dm && <><label className="red-packet-field"><span>红包个数</span><input inputMode="numeric" value={count} onChange={(event) => setCount(event.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="填写个数" /><em>个</em></label>
       <small className="red-packet-hint">本群共 {memberCount} 人 · 拼手气红包</small></>}
-      <label className="red-packet-field"><span>{dm ? '积分' : '总积分'}</span><input inputMode="numeric" value={total} onChange={(event) => setTotal(event.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="0" /><em>积分</em></label>
+      <label className="red-packet-field"><span>{dm ? '积分' : '总积分'}</span><input inputMode="numeric" value={total} onChange={(event) => setTotal(event.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="0" /><em>积分</em></label>
       <label className="red-packet-field red-packet-note"><input value={note} maxLength={30} onChange={(event) => setNote(event.target.value)} placeholder="恭喜发财，大吉大利" /></label>
       {problem && <p className="red-packet-problem">{problem}</p>}
       <div className="red-packet-amount"><b>{totalNumber}</b><span>积分</span></div>
@@ -70,7 +70,7 @@ export function TransferSheet({ members, onSend, onClose }: { members: Array<{ i
     <header><button type="button" aria-label="返回" onClick={onClose}>‹</button><strong>转账</strong><span /></header>
     <div className="red-packet-form">
       <div className="transfer-people" role="radiogroup" aria-label="转给谁">{members.map((member) => <button key={member.id} type="button" role="radio" aria-checked={toId === member.id} className={toId === member.id ? 'active' : ''} onClick={() => setToId(member.id)}>{member.name}</button>)}</div>
-      <label className="red-packet-field"><span>积分</span><input inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="0" /><em>积分</em></label>
+      <label className="red-packet-field"><span>积分</span><input inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="0" /><em>积分</em></label>
       <label className="red-packet-field red-packet-note"><input value={note} maxLength={30} onChange={(event) => setNote(event.target.value)} placeholder="添加转账说明" /></label>
       {problem && <p className="red-packet-problem">{problem}</p>}
       <div className="red-packet-amount"><b>{value}</b><span>积分</span></div>
