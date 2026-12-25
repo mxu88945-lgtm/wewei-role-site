@@ -6427,7 +6427,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v433 · 2026.12.24 群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v434 · 2026.12.25 换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

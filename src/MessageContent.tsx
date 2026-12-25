@@ -9,6 +9,7 @@ import { applyMacros, applyRegexScripts } from './regexEngine'
 import { completeStatusBlock, containsHiddenReasoning, detectStatusTag, normalizeDirectorStatusOutput, placeStatusBlock, statusPlacementFromRules, sanitizeAssistantOutput, stripStatusBlocksForStreaming } from './outputSanitizer'
 import { buildStatusFallback, getStatusProtocol } from './statusProtocol'
 import { extractFilmCard } from './filmBlock'
+import { wrapNakedSceneHeader } from './nakedScene'
 import FilmCard from './FilmCard'
 import { autoPlayFilmSong } from './filmAutoplay'
 import { openingTemplateHtmlFor } from './openingTemplates'
@@ -438,9 +439,15 @@ function MessageContent({ text: storedText, role, character, userName, layout = 
     const orderedText = statusTag
       ? placeStatusBlock(normalizedText, statusTag, statusPlacementFromRules(character.beautificationProtocol || '', character.postHistoryInstructions || '', character.systemPrompt || ''))
       : normalizedText
-    return role === 'assistant'
-      ? applyRegexScripts(orderedText, noStatus ? [] : character.regexScripts, character, userName, 2, 'display')
-      : applyMacros(visibleText, character, userName)
+    if (role !== 'assistant') return applyMacros(visibleText, character, userName)
+    const scripts = noStatus ? [] : character.regexScripts
+    // v434：模型漏写 <scene>、开头直接写「时间：/地点：」裸行时补上包裹；补了正则却没吃掉就退回原文。
+    const sceneWrapped = wrapNakedSceneHeader(orderedText, scripts)
+    if (sceneWrapped) {
+      const wrappedOutput = applyRegexScripts(sceneWrapped, scripts, character, userName, 2, 'display')
+      if (!/<\s*\/?\s*scene\b/i.test(wrappedOutput)) return wrappedOutput
+    }
+    return applyRegexScripts(orderedText, scripts, character, userName, 2, 'display')
   }, [bodyText, role, character, userName, streaming, noStatus])
 
   const filmCard = film?.card ? <FilmCard card={film.card} avatar={character.avatar} characterId={character.id} speakerName={character.name} seed={`${character.id}|${film.card.sceneTitle}|${film.card.heart}|${film.card.zh}`} cardKey={messageId !== undefined ? `${character.id}|${messageId}` : undefined} isLatest={filmLatest} /> : null

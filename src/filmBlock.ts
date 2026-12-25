@@ -50,7 +50,12 @@ function tidy(value: string) {
 
 /** 去掉所有 film 块（含未闭合的尾巴和落单的 </film>），给发给模型的历史、记忆、导出用。 */
 export function stripFilmBlocks(value: string) {
-  if (!value || !new RegExp('<\\s*\\/?\\s*film\\b', 'i').test(value)) return value
+  if (!value) return value
+  if (!new RegExp('<\\s*\\/?\\s*film\\b', 'i').test(value)) {
+    // v434：模型漏写 <film> 标签、直接在尾部写裸行时也一起去掉；没有这种裸块的原样返回。
+    const naked = findNakedFilmBlock(value)
+    return naked && nakedQualifies(naked) ? naked.body : value
+  }
   const stripped = value
     .replace(new RegExp(`${OPEN_SRC}[\\s\\S]*?${CLOSE_SRC}`, 'gi'), '')
     .replace(new RegExp(`${OPEN_SRC}[\\s\\S]*$`, 'i'), '')
@@ -130,6 +135,80 @@ export function parseFilmBody(inner: string, closed = true): FilmCardData | null
   return empty ? null : card
 }
 
+
+/**
+ * v434 无标签兜底：有的模型漏写 <film>…</film>，直接在回复尾部输出
+ * 「歌：/幕：/题：/人：/心声：」裸行。只在整条回复里没有 film 标签时才找：
+ * - 只认这五个固定字段名（全角/半角冒号），一行一个；块内允许空行；
+ * - 取最后一段连续的这种行；它后面只能是空白、标签块（如 <gts_status>…</gts_status>）
+ *   或别的短「字段名：内容」行（状态栏裸行），不能再有正文——即必须在回复尾部；
+ * - 块里至少要有 幕 / 人 / 心声 中的两类，正文里偶然一句「心声：」不会被当成卡。
+ * 状态栏那些行不动，只把这段裸块从正文拿掉。
+ */
+const NAKED_LINE_SRC = '^[ \\t]*(?:[-*•·][ \\t]*)?(歌|幕|题|人|心声)[ \\t]*[：:][ \\t]*(\\S.*)$'
+const NAKED_KEYS: Record<string, FilmKey> = { 歌: 'song', 幕: 'scene', 题: 'caption', 人: 'npc', 心声: 'heart' }
+
+type NakedBlock = { body: string; inner: string; keys: Set<FilmKey>; firstKey: FilmKey }
+
+function restIsTail(rest: string) {
+  const left = rest
+    .replace(new RegExp('<\\s*([a-z][\\w-]*)\\b[^>]*>[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>', 'gi'), '')
+    .replace(new RegExp('<\\s*[a-z][\\w-]*\\b[^>]*>[\\s\\S]*$', 'i'), '')
+    .replace(new RegExp('```[a-z]*', 'gi'), '')
+  const fieldLine = new RegExp('^[ \\t]*(?:[-*•·◇◆][ \\t]*)?[^：:\\s]{1,8}[ \\t]*[：:]')
+  return left.split('\n').every((line) => !line.trim() || fieldLine.test(line))
+}
+
+function findNakedFilmBlock(text: string): NakedBlock | null {
+  if (!text || !new RegExp('(?:^|\\n)[ \\t]*(?:[-*•·][ \\t]*)?(?:歌|幕|题|人|心声)[ \\t]*[：:]').test(text)) return null
+  const lines = text.replace(new RegExp('\\r\\n?', 'g'), '\n').split('\n')
+  const lineRe = new RegExp(NAKED_LINE_SRC)
+  // 从后往前找最后一段裸块。
+  let end = -1
+  for (let i = lines.length - 1; i >= 0; i -= 1) if (lineRe.test(lines[i])) { end = i; break }
+  if (end < 0) return null
+  let start = end
+  for (let i = end - 1; i >= 0; i -= 1) {
+    if (lineRe.test(lines[i])) start = i
+    else if (!lines[i].trim()) continue
+    else break
+  }
+  const keys = new Set<FilmKey>()
+  let firstKey: FilmKey = 'song'
+  const blockLines: string[] = []
+  for (let i = start; i <= end; i += 1) {
+    const match = lineRe.exec(lines[i])
+    if (!match) continue
+    const key = NAKED_KEYS[match[1]]
+    if (!blockLines.length) firstKey = key
+    keys.add(key)
+    blockLines.push(lines[i])
+  }
+  const rest = lines.slice(end + 1).join('\n')
+  if (!restIsTail(rest)) return null
+  const before = lines.slice(0, start).join('\n')
+  const after = lines.slice(end + 1).join('\n')
+  const body = tidy(after.trim() ? `${before.replace(new RegExp('\\s+$'), '')}\n\n${after.replace(new RegExp('^\\s+'), '')}` : before)
+  return { body, inner: blockLines.join('\n'), keys, firstKey }
+}
+
+function nakedQualifies(block: NakedBlock) {
+  return ['scene', 'npc', 'heart'].filter((key) => block.keys.has(key as FilmKey)).length >= 2
+}
+
+/** 给 extractFilmCard 用：没有 film 标签时的裸块兜底；流式中块像是正在写（开头是 歌/幕 或已够格）就先藏起来不渲染。 */
+function extractNakedFilm(text: string, streaming: boolean): FilmExtraction | null {
+  const block = findNakedFilmBlock(text)
+  if (!block) return null
+  if (streaming) {
+    if (nakedQualifies(block) || block.firstKey === 'song' || block.firstKey === 'scene') return { body: block.body, card: null, pending: true }
+    return null
+  }
+  if (!nakedQualifies(block)) return null
+  const card = parseFilmBody(block.inner, true)
+  return card ? { body: block.body, card, pending: false } : null
+}
+
 /**
  * 从一条助手消息里拿出 film 块。
  * - 闭合的块全部从正文移除，用最后一个渲染。
@@ -141,7 +220,11 @@ export function extractFilmCard(text: string, options: { streaming?: boolean } =
   if (!text) return { body: text, card: null, pending: false }
   let source = text
   if (streaming) source = source.replace(new RegExp('<\\s*\\/?\\s*(?:f(?:i(?:l(?:m)?)?)?)?$', 'i'), '')
-  if (!new RegExp('<\\s*\\/?\\s*film\\b', 'i').test(source)) return { body: streaming ? source : text, card: null, pending: false }
+  if (!new RegExp('<\\s*\\/?\\s*film\\b', 'i').test(source)) {
+    const naked = extractNakedFilm(source, streaming)
+    if (naked) return naked
+    return { body: streaming ? source : text, card: null, pending: false }
+  }
 
   let lastInner: string | null = null
   const pairRe = new RegExp(`${OPEN_SRC}([\\s\\S]*?)${CLOSE_SRC}`, 'gi')

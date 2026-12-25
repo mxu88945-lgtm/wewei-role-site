@@ -286,3 +286,94 @@ describe('filmPlayNudge (v204)', () => {
     expect(filmPlayNudge({ ...base, isLatest: false, blockedId: 's', playingHere: true })).toBe(false)
   })
 })
+
+// v434：模型漏写 <film> 标签、在尾部直接写裸行的兜底。
+const NAKED_FILM = `歌：0987.王力宏 - 唯一
+幕：封锁线上的精密齿轮｜特助锁死病历底单并转身压住会诊室暗流
+题：Order is the last dam before the flood breaks.｜秩序是风暴决堤前的最后一道闸
+人：陈述安｜衡川首席特助｜严守防线｜中｜物理隔离早孕报告，连夜推进司法查封与保密会诊
+人：谢聿衡｜衡川资本掌权人｜孤注一掷｜高｜带伤死守重症监护室外，试图瞒下早孕消息保住妻儿
+心声：纸终究包不住火，这十五分钟的保密协议只能拦住今晚，拦不住太太醒来后的清算。`
+const NAKED_BODY = `陈述安把病历底单锁进抽屉，转身挡在会诊室门口。
+
+“今晚的事，出了这扇门就没人知道。”`
+const NAKED_STATUS = `<gts_status>心境：绷到极点，不敢松
+态度：替他把门守死
+待办：天亮前封住所有口子</gts_status>`
+const NAKED_STATUS_BARE = `心境：绷到极点，不敢松
+态度：替他把门守死
+待办：天亮前封住所有口子`
+
+describe('v434 naked film block fallback', () => {
+  it('parses a naked tail block into the same card and removes it from the body', () => {
+    const film = extractFilmCard(`${NAKED_BODY}\n\n${NAKED_FILM}`)
+    expect(film.body).toBe(NAKED_BODY)
+    expect(film.card).not.toBeNull()
+    expect(film.card!.song).toEqual({ title: '0987.王力宏', artist: '唯一' })
+    expect(film.card!.sceneTitle).toBe('封锁线上的精密齿轮')
+    expect(film.card!.zh).toBe('秩序是风暴决堤前的最后一道闸')
+    expect(film.card!.npcs.map((npc) => npc.name)).toEqual(['陈述安', '谢聿衡'])
+    expect(film.card!.npcs[1].danger).toBe('高')
+    expect(film.card!.heart).toContain('纸终究包不住火')
+    expect(stripFilmBlocks(`${NAKED_BODY}\n\n${NAKED_FILM}`)).toBe(NAKED_BODY)
+  })
+
+  it('keeps a status bar (tagged or bare) that follows the naked block', () => {
+    for (const status of [NAKED_STATUS, NAKED_STATUS_BARE]) {
+      const text = `${NAKED_BODY}\n\n${NAKED_FILM}\n\n${status}`
+      const film = extractFilmCard(text)
+      expect(film.card?.npcs).toHaveLength(2)
+      expect(film.body).toBe(`${NAKED_BODY}\n\n${status}`)
+      expect(film.body).toContain('心境：绷到极点')
+      expect(film.body).toContain('待办：天亮前封住所有口子')
+      expect(stripFilmBlocks(text)).toBe(`${NAKED_BODY}\n\n${status}`)
+    }
+    // 状态栏在裸块前面也一样。
+    const film = extractFilmCard(`${NAKED_BODY}\n\n${NAKED_STATUS}\n\n${NAKED_FILM}`)
+    expect(film.card).not.toBeNull()
+    expect(film.body).toBe(`${NAKED_BODY}\n\n${NAKED_STATUS}`)
+  })
+
+  it('does not touch a lone 心声： line or a block that is not at the tail', () => {
+    const lone = `他没说话。\n\n心声：再等等。\n\n他把门关上了。`
+    expect(extractFilmCard(lone)).toEqual({ body: lone, card: null, pending: false })
+    expect(stripFilmBlocks(lone)).toBe(lone)
+    const loneTail = `他没说话。\n\n心声：再等等。`
+    expect(extractFilmCard(loneTail).card).toBeNull()
+    expect(extractFilmCard(loneTail).body).toBe(loneTail)
+    expect(stripFilmBlocks(loneTail)).toBe(loneTail)
+    const middle = `${NAKED_FILM}\n\n他终于把门推开，走廊里的灯一盏一盏亮起来。`
+    expect(extractFilmCard(middle).card).toBeNull()
+    expect(extractFilmCard(middle).body).toBe(middle)
+    expect(stripFilmBlocks(middle)).toBe(middle)
+    // 只有一类（歌 + 题）也不算。
+    const weak = `正文。\n\n歌：晴天 - 周杰伦\n题：Rain.｜雨`
+    expect(extractFilmCard(weak).card).toBeNull()
+    expect(stripFilmBlocks(weak)).toBe(weak)
+  })
+
+  it('leaves replies with a <film> tag exactly as before', () => {
+    const text = `${NAKED_BODY}\n\n${NAKED_FILM}\n\n<film>\n幕：天台｜风很大\n心声：别走\n</film>`
+    const film = extractFilmCard(text)
+    expect(film.card!.sceneTitle).toBe('天台')
+    expect(film.body).toBe(`${NAKED_BODY}\n\n${NAKED_FILM}`)
+    expect(stripFilmBlocks(text)).toBe(`${NAKED_BODY}\n\n${NAKED_FILM}`)
+    expect(extractFilmCard(FULL).card!.sceneTitle).toBe('雨夜长街')
+  })
+
+  it('hides a naked block while streaming instead of flashing raw lines', () => {
+    const partial = `${NAKED_BODY}\n\n歌：0987.王力宏 - 唯一\n幕：封锁线`
+    expect(extractFilmCard(partial, { streaming: true })).toEqual({ body: NAKED_BODY, card: null, pending: true })
+    const full = extractFilmCard(`${NAKED_BODY}\n\n${NAKED_FILM}`, { streaming: true })
+    expect(full).toEqual({ body: NAKED_BODY, card: null, pending: true })
+    const lone = `${NAKED_BODY}\n\n心声：再等等。`
+    expect(extractFilmCard(lone, { streaming: true }).body).toBe(lone)
+  })
+
+  it('returns plain replies byte for byte', () => {
+    const plain = `他说：“走吧。”\n\n时间：深夜\n\n心境：平静`
+    expect(extractFilmCard(plain)).toEqual({ body: plain, card: null, pending: false })
+    expect(stripFilmBlocks(plain)).toBe(plain)
+    expect(stripUiOnlyStatusBlocks(`${NAKED_BODY}\n\n${NAKED_FILM}`)).toBe(NAKED_BODY)
+  })
+})

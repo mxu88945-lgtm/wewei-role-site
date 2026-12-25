@@ -3,11 +3,12 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-24 CST，Hark 写）
-- 线上版本：**v433**，全量测试 1511 过（3 个 shard 共 205 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v433 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-25 CST，Hark 写）
+- 线上版本：**v434**，全量测试 1521 过（4 个 shard 共 206 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v434 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
-- 命令：`timeout 115 npx vitest run`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。
+- 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v434. 换模型后剧情美化卡：新模型漏写 <film>、尾部直接写「歌：/幕：/题：/人：/心声：」裸行时卡片能不能出来；开头直接写「时间：/地点：/环境：」的场景栏有没有套上卡的场景样式（她那张「LINJIANG · SCENE」卡要真机确认）。
   v433. 群剧情拉客串：群聊设置 →「成员」下面「拉客串」→ 拉虞山行这类别的世界观的人进「谢聿衡(二)」，写背景；@ 他时他是不是按本剧身份开口、记不记得他自己以往的事；谢聿衡/苏苒是不是只在聊到交集时才想起和他在别处的事。
   v432. 一对一长剧情拉客串（••• → 拉客串）。
   00000000. 幕后手记私聊字号（v430）：他的回复和（括号）动作行是不是跟手记正文一样大、行距一样。
@@ -24,6 +25,12 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-25 v434（Hark）剧情美化卡 / 场景栏的无标签兜底
+- 起因：她换了模型，新模型不写 <film>…</film>，直接在回复尾部写裸行（歌/幕/题/人/心声），卡片不出；开头场景栏也直接写「时间：/地点：」裸行，卡的场景正则（只认 <scene>…</scene>）不匹配。
+- src/filmBlock.ts：findNakedFilmBlock / extractNakedFilm。只在整条回复没有 film 标签时启用；只认 歌/幕/题/人/心声 五个字段名（全/半角冒号）；取最后一段连续裸行（块内可空行），其后只能是空白、标签块（<gts_status>…）或短「字段：内容」行（裸状态栏），否则不算尾部；块里至少要有 幕/人/心声 中两类。解析走原来的 parseFilmBody，状态栏行原样留在正文。流式中：裸块够格、或以 歌/幕 开头就先藏起来（pending、不渲染卡），结束再出卡。stripFilmBlocks 同规则去掉裸块（历史/记忆/导出/hasVisibleStoryBody）。有 film 标签时整条路径不变；没有裸块的回复逐字不变。
+- src/nakedScene.ts + MessageContent：回复里没有任何 <scene>、角色有启用的 <scene 显示正则、且第一个非空行起连续（不隔空行）「时间/地点/环境：」行（可带 ⏰🏙️ 前缀，时间+地点必须都有、每项一次）时，补 <scene>…</scene> 再跑正则；若跑完仍残留 <scene 标签（她卡上的正则格式不认），退回原文，不会多出标签。
+- 单测：filmBlock.test.ts「v434 naked film block fallback」6 条、nakedScene.test.ts 4 条。截图 /workspace/work/ww434/chat-top.png、chat-middle.png、chat-viewport.png（脚本 shot.py）。
 
 ### 2026-12-24 v433（Hark）群剧情（群聊长剧情）也能拉客串
 - 她真机那本「谢聿衡(二)」是群剧情：••• 打开的是「群聊设置」，v432 的入口只在一对一长剧情里。
