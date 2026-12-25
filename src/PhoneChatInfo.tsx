@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { ApiChannel } from './apiChannels'
+import { MemberApiBinding } from './MemberApiBinding'
+import type { PhoneModelRow, PhoneUniformModel } from './phoneChatModel'
 import { NOTICE_DURATIONS, noticeRemaining } from './phoneGroup'
 
 type Member = { id: string; name: string; avatar?: string }
@@ -6,7 +9,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember, held = [], onPullBack, onPurge }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember, held = [], onPullBack, onPurge, models }: {
   title: string
   dm: boolean
   members: Member[]
@@ -27,7 +30,10 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   held?: Held[]
   onPullBack?: (id: string) => void
   onPurge?: (id: string) => void
+  /** v435 直接在这页看 / 改模型（群：群聊模型 + 每个成员一行；私聊：一行「模型」）。改的就是会话里每人那份渠道 + 模型。 */
+  models?: PhoneInfoModels
 }) {
+  const [modelEdit, setModelEdit] = useState<{ kind: 'group' } | { kind: 'member'; id: string } | null>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
   const [hours, setHours] = useState<number>(24)
@@ -65,12 +71,96 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
           <div className="wx-info-notice-actions"><button onClick={() => setEditing(false)}>取消</button>{notice?.text && <button onClick={() => { onSaveNotice('', 0); setText(''); setEditing(false) }}>撤下</button>}<button className="primary" onClick={() => { onSaveNotice(text.trim(), hours); setEditing(false) }}>发布</button></div>
         </div>}
       </section>}
+      {models && models.rows.length > 0 && (dm ? <section className="wx-info-group pwx-model-group">
+        <ModelRow label="模型" row={models.rows[0]} onClick={() => setModelEdit({ kind: 'member', id: models.rows[0].id })} />
+      </section> : <>
+        <section className="wx-info-group pwx-model-group">
+          <button className="pwx-model-row" onClick={() => setModelEdit({ kind: 'group' })}><span>群聊模型</span><em>{models.uniform ? modelLabel(models.uniform.modelName, channelName(models.channels, models.uniform.apiId)) : '跟各成员'}</em><b>›</b></button>
+        </section>
+        <section className="wx-info-group pwx-model-group">
+          {models.rows.map((row) => <ModelRow key={row.id} label={row.name} row={row} onClick={() => setModelEdit({ kind: 'member', id: row.id })} />)}
+        </section>
+        <div className="pwx-model-foot">群里每个人按自己这一行的渠道和模型回；「群聊模型」选全员统一，就把每个人一次改成同一个，之后拉进群的人也跟它。没单独设过、或那个渠道删了 / 没填全时，用主聊天现在的渠道。</div>
+      </>)}
       <section className="wx-info-group">
         <button onClick={onSearch}><span>查找聊天内容</span><b>›</b></button>
         {onWallpaper && <button className="pwx-wall-row" onClick={onWallpaper}><span>设置当前聊天背景</span>{wallpaperLabel && <em>{wallpaperLabel}</em>}<b>›</b></button>}
         {onGroupSettings && <button onClick={onGroupSettings}><span>群设置（成员、头像、规则）</span><b>›</b></button>}
         <button onClick={onChatSettings}><span>聊天设置（模型、记忆）</span><b>›</b></button>
       </section>
+    </div>
+    {models && modelEdit && (() => {
+      const row = modelEdit.kind === 'member' ? models.rows.find((item) => item.id === modelEdit.id) : undefined
+      if (modelEdit.kind === 'member' && !row) return null
+      return <PhoneModelSheet key={modelEdit.kind === 'member' ? modelEdit.id : 'group'} models={models} row={row} dm={dm}
+        onClose={() => setModelEdit(null)}
+        onSave={(choice) => {
+          setModelEdit(null)
+          if (choice.kind === 'member') models.onMember(choice.id, choice.apiId, choice.modelName)
+          else if (choice.kind === 'uniform') models.onUniform?.(choice.apiId, choice.modelName)
+          else models.onFollowMembers?.()
+        }} />
+    })()}
+  </div>
+}
+
+export type PhoneInfoModels = {
+  channels: ApiChannel[]
+  rows: PhoneModelRow[]
+  /** 现在是全员统一（每个人都还是那一份）时给出；否则 null = 跟各成员。 */
+  uniform?: PhoneUniformModel | null
+  /** 主聊天当前的渠道 + 模型：全员统一第一次打开时的默认。 */
+  main: { apiId: string; modelName: string }
+  onMember: (id: string, apiId: string, modelName: string) => void
+  onUniform?: (apiId: string, modelName: string) => void
+  onFollowMembers?: () => void
+}
+
+type ModelChoice = { kind: 'member'; id: string; apiId: string; modelName: string } | { kind: 'uniform'; apiId: string; modelName: string } | { kind: 'follow' }
+
+function channelName(channels: ApiChannel[], id: string) {
+  return channels.find((item) => item.id === id)?.name || ''
+}
+
+function modelLabel(modelName: string, channel: string) {
+  return [modelName || '未填模型', channel].filter(Boolean).join(' · ')
+}
+
+function ModelRow({ label, row, onClick }: { label: string; row: PhoneModelRow; onClick: () => void }) {
+  return <button className="pwx-model-row" aria-label={`${label}：${modelLabel(row.modelName, row.channelName)}（${row.source}），点开改`} onClick={onClick}>
+    <span>{label}</span><em>{modelLabel(row.modelName, row.channelName)}</em><i className="pwx-model-tag">{row.source}</i><b>›</b>
+  </button>
+}
+
+/** 改模型的弹层：先选渠道，再手填 / 获取该渠道的模型列表来挑（就是成员管理里那个 MemberApiBinding）。 */
+function PhoneModelSheet({ models, row, dm, onSave, onClose }: { models: PhoneInfoModels; row?: PhoneModelRow; dm: boolean; onSave: (choice: ModelChoice) => void; onClose: () => void }) {
+  const start = row ? { apiId: row.channelId, modelName: row.modelName } : models.uniform || models.rows[0] && { apiId: models.rows[0].channelId, modelName: models.rows[0].modelName } || models.main
+  const [mode, setMode] = useState<'follow' | 'uniform'>(models.uniform ? 'uniform' : 'follow')
+  const [apiId, setApiId] = useState(start.apiId)
+  const [modelName, setModelName] = useState(start.modelName)
+  const shownAt = useRef(Date.now())
+  const close = () => { if (Date.now() - shownAt.current > 300) onClose() }
+  const picker = <MemberApiBinding channels={models.channels} channelId={apiId} modelName={modelName}
+    onChannelChange={(id) => { setApiId(id); setModelName(models.channels.find((item) => item.id === id)?.modelName || '') }}
+    onModelChange={setModelName} />
+  const save = () => {
+    if (row) onSave({ kind: 'member', id: row.id, apiId, modelName: modelName.trim() })
+    else if (mode === 'uniform') onSave({ kind: 'uniform', apiId, modelName: modelName.trim() })
+    else onSave({ kind: 'follow' })
+  }
+  const title = row ? (dm ? `${row.name} 的模型` : `${row.name} 在群里的模型`) : '群聊模型'
+  return <div className="pwx-voice-layer pwx-mute-layer pwx-model-layer" role="dialog" aria-modal="true" aria-label={title} onClick={close}>
+    <div className="pwx-voice-card pwx-mute-card pwx-model-card" onClick={(event) => event.stopPropagation()}>
+      <strong className="pwx-mute-title">{title}</strong>
+      {!row && <div className="wx-info-chips pwx-mute-chips">
+        <button type="button" className={mode === 'follow' ? 'active' : ''} onClick={() => setMode('follow')}>跟各成员</button>
+        <button type="button" className={mode === 'uniform' ? 'active' : ''} onClick={() => setMode('uniform')}>全员统一</button>
+      </div>}
+      {(row || mode === 'uniform') && picker}
+      <small className="pwx-mute-hint">{row
+        ? models.uniform && !dm ? '现在是全员统一；单独改了他，群聊模型就变回「跟各成员」。' : dm ? '只改这个私聊里他用的渠道和模型。' : '只改他在这个群里的渠道和模型。'
+        : mode === 'uniform' ? `群里 ${models.rows.length} 个人都改成这一个渠道和模型。` : '每个人用自己那一行的渠道和模型（现在各是什么就是什么，下面一行行点开改）。'}</small>
+      <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" disabled={(Boolean(row) || mode === 'uniform') && !apiId} onClick={save}>确定</button></div>
     </div>
   </div>
 }

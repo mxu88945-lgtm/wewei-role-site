@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-25 CST，Hark 写）
-- 线上版本：**v434**，全量测试 1521 过（4 个 shard 共 206 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v434 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v435**，全量测试 1527 过（4 个 shard 共 207 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v435 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v435. 小手机聊天信息里直接改模型：群聊「群聊模型」（跟各成员 / 全员统一）+ 每人一行「模型 · 渠道 [单独/主聊天/群统一/兜底]」，点开先选渠道、再「获取模型」挑；私聊一行「模型」。她要确认：多渠道下拉、获取模型在 iPhone 上顺不顺；改完那个人回话是不是真换了模型。
   v434. 换模型后剧情美化卡：新模型漏写 <film>、尾部直接写「歌：/幕：/题：/人：/心声：」裸行时卡片能不能出来；开头直接写「时间：/地点：/环境：」的场景栏有没有套上卡的场景样式（她那张「LINJIANG · SCENE」卡要真机确认）。
   v433. 群剧情拉客串：群聊设置 →「成员」下面「拉客串」→ 拉虞山行这类别的世界观的人进「谢聿衡(二)」，写背景；@ 他时他是不是按本剧身份开口、记不记得他自己以往的事；谢聿衡/苏苒是不是只在聊到交集时才想起和他在别处的事。
   v432. 一对一长剧情拉客串（••• → 拉客串）。
@@ -25,6 +26,14 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-25 v435（Hark）小手机「聊天信息」页直接看 / 改模型（照顾祁砚群聊信息页）
+- 她截图对比：顾祁砚的群聊信息页有「群聊模型 · 跟各成员 ›」和每人一行「模型 · API配置名 [名片/主聊天]」；惟境要翻到 聊天设置 → 成员与独立 API 才能改。她有很多渠道，要在这里先选渠道、再拉该渠道的模型列表。
+- 现有逻辑（没改）：小手机群/私聊都是 kind 'group'，每个成员一份 conversation.participantApiIds[id]（渠道）+ participantModelNames[id]（模型），发请求 conversationApiFor → resolveApiChannel(渠道列表, 主聊天当前渠道 api, 渠道, 模型)：绑的渠道还在且填全就用它（模型名覆盖）、否则退主聊天渠道（带模型名）、再否则任一填全渠道。建群 / 建私聊时每人抄一份当时主聊天的渠道 + 模型。惟境没有「名片模型」，也没有群级模型。
+- 新 src/phoneChatModel.ts：phoneModelRows（每行就是请求会用的渠道/模型，同 resolveApiChannel；来源：单独 = 用他绑的渠道且和主聊天不同、主聊天 = 和主聊天一样或退回主聊天、兜底 = 退到别的渠道、群统一）、phoneUniformState、setPhoneMemberModel（只写他那两格；改了就不再算统一）、setPhoneUniformModel（每个现成员两格写成同一份，留置区不动）、clearPhoneUniformModel。phone.uniformModel 只是「统一过」的记号：页面显示 + savePhoneGroup 新拉进群的人默认跟它（老成员保留原两格）；请求不读它。
+- MemberApiBinding（回复渠道下拉 + 模型输入 + 获取模型 + 模型列表，共用模型缓存）从 App.tsx 挪到 src/MemberApiBinding.tsx，成员管理、建群、客串面板照用；聊天信息弹层也用它。
+- PhoneChatInfo：群聊在群名/公告下面加「群聊模型」一行 + 成员模型一节 + 一行灰字说明；私聊加一行「模型」。弹层（pwx-mute 那套卡片样式）：群聊模型 = 跟各成员 / 全员统一 两个 chip（统一时出渠道+模型选择器）；成员 = 渠道+模型选择器；确定才写。phone-wechat.css 末尾 v435 段。
+- 测试 src/phoneChatModelV435.test.ts（新）。截图 /workspace/work/ww435/（info-group / sheet-member / sheet-member-fetched / sheet-group-uniform / info-group-uniform / info-dm，脚本 shot.py，假 /models）。**未真机**。
 
 ### 2026-12-25 v434（Hark）剧情美化卡 / 场景栏的无标签兜底
 - 起因：她换了模型，新模型不写 <film>…</film>，直接在回复尾部写裸行（歌/幕/题/人/心声），卡片不出；开头场景栏也直接写「时间：/地点：」裸行，卡的场景正则（只认 <scene>…</scene>）不匹配。
