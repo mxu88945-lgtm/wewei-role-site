@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { Character } from './characterCard'
-import { PHONE_GIFT_CATALOG, PHONE_GIFT_CATEGORIES, PHONE_GIFTS_EVENT, makeDiyGift, phoneGiftsFor, readPhoneGifts, type PhoneGiftCategory, type PhoneGiftItem } from './phoneGifts'
+import { type PhoneGiftLineInfo, PHONE_GIFT_CATALOG, PHONE_GIFT_CATEGORIES, PHONE_GIFTS_EVENT, makeDiyGift, phoneGiftsFor, readPhoneGifts, type PhoneGiftCategory, type PhoneGiftItem } from './phoneGifts'
 
 type Props = {
   members: Character[]
@@ -116,4 +116,17 @@ export default function PhoneGifts({ members, groups, onSend, fixedDestination, 
     </section>
     <footer>♥ 心意值只表示礼物分量，不扣造物主的服刑积分。</footer>
   </section>
+}
+
+/** v439 聊天里的礼物卡（和图鉴同一套配色与图案）。 */
+export function PhoneGiftCard({ info }: { info: PhoneGiftLineInfo }) {
+  return <article className="phone-gift-chat-card" style={{ '--gift-a': info.colors[0], '--gift-b': info.colors[1] } as CSSProperties} aria-label={`礼物：${info.name}`}>
+    <div className="phone-gift-chat-art" aria-hidden="true">{info.icon}</div>
+    <div className="phone-gift-chat-copy">
+      <small>🎁 送给 {info.toName}</small>
+      <strong>{info.name}</strong>
+      {info.subtitle && <span>{info.subtitle}</span>}
+      {info.note && <em>“{info.note}”</em>}
+    </div>
+  </article>
 }

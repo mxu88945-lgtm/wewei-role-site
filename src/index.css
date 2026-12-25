@@ -1148,6 +1148,13 @@ button { cursor: pointer; }
 .phone-gifts-empty { margin: 12px 14px 120px; padding: 22px; border-radius: 16px; background: rgba(255,255,255,.72); color: #8a8190; text-align: center; }
 
 /* 定向转账（微信样式） */
+.phone-gift-chat-card { width: 236px; max-width: 100%; overflow: hidden; border-radius: 16px; background: #fffdfb; color: #362f2a; box-shadow: 0 2px 10px rgba(80, 52, 36, .12); text-align: left; margin-top: 2px; }
+.phone-gift-chat-art { display: grid; place-items: center; height: 96px; font-size: 52px; line-height: 1; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.75), transparent 58%), linear-gradient(135deg, var(--gift-a), var(--gift-b)); }
+.phone-gift-chat-copy { display: grid; gap: 3px; padding: 10px 13px 12px; }
+.phone-gift-chat-copy small { color: #a16f55; font-size: 11px; font-weight: 700; }
+.phone-gift-chat-copy strong { font-size: 16px; font-weight: 800; }
+.phone-gift-chat-copy span { color: #8f7769; font-size: 12.5px; }
+.phone-gift-chat-copy em { margin-top: 3px; color: #6d5546; font-size: 13px; font-style: normal; }
 .transfer-card { width: 236px; max-width: 100%; border-radius: 6px; background: #f79c42; color: #fff; overflow: hidden; text-align: left; margin-top: 2px; }
 .transfer-card-main { display: flex; align-items: center; gap: 12px; padding: 13px 14px 12px; }
 .transfer-card-main i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #fff; font-style: normal; }

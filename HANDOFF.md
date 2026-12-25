@@ -402,3 +402,6 @@
 - 小手机聊天「＋」加「礼物」：App phoneGiftSheetOpen → .phone-gift-sheet 全屏层里复用 PhoneGifts（新 props fixedDestination{id,label,dm}/onClose），只送进当前聊天；sendPhoneGift 先按 destinationId 找私聊会话（direct），不再总落到最近那个私聊。
 - 修 v437 漏：红包总积分、转账输入框原来只能填 3 位（slice(0,3)），改 5 位；红包个数输入改 2 位（1—30）。
 - 测试 src/phoneGiftPlus.test.ts。
+
+## v439
+- 小手机聊天里她送的礼物消息（phoneGiftMessage 那段字）解析成礼物卡：phoneGifts.parsePhoneGiftLine（图鉴按名取图案/配色，自制礼物从 weijing.phoneGifts 记录取图案）+ PhoneGifts.tsx PhoneGiftCard（.phone-gift-chat-card）；App 渲染处跟转账卡同一路（只认 isUser）。旧消息也会变卡。

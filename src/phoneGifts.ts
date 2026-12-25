@@ -170,3 +170,16 @@ export function buildPhoneGiftMemoryNote(state: PhoneGiftState, characterId: str
   if (!rows.length) return ''
   return `【你和${userName}的礼物记录｜只属于你】\n${rows.map((item) => `- ${new Date(item.createdAt).toLocaleDateString('zh-CN')}：${userName}送你${item.giftIcon}${item.giftName}${item.note ? `，附言“${item.note}”` : ''}`).join('\n')}\n这些是已经发生的共同经历。当前话题相关时可以自然记起，别逐条复述、别提“记录/系统/注入”。`
 }
+
+/** v439 聊天里的礼物消息变成礼物卡：解析「🎁 礼物｜A送给B「名」\n描述\n附言：…」整段。 */
+export type PhoneGiftLineInfo = { line: string; fromName: string; toName: string; name: string; subtitle: string; note: string; icon: string; colors: [string, string] }
+const GIFT_LINE = /🎁 礼物｜(.+?)送给(.+?)「(.+?)」(?:\n([^\n]*))?(?:\n附言：([^\n]*))?/
+export function parsePhoneGiftLine(text: string, state?: PhoneGiftState): PhoneGiftLineInfo | null {
+  const match = String(text || '').match(GIFT_LINE)
+  if (!match) return null
+  const name = match[3].trim()
+  const known = PHONE_GIFT_CATALOG.find((item) => item.name === name)
+  const record = known ? undefined : [...(state?.records || [])].reverse().find((item) => item.giftName === name)
+  const colors: [string, string] = known ? known.colors : ['#f4e3d7', '#e7cbb8']
+  return { line: match[0], fromName: match[1].trim(), toName: match[2].trim(), name, subtitle: (match[4] || '').trim(), note: (match[5] || '').trim(), icon: known?.icon || record?.giftIcon || '🎁', colors }
+}
