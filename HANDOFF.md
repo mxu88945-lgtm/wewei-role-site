@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-25 CST，Hark 写）
-- 线上版本：**v435**，全量测试 1527 过（4 个 shard 共 207 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v435 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v436**，全量测试 1532 过（4 个 shard 共 208 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v436. 小手机客串近况：她在戏外群里问「虞山行去谢聿衡那客串」时，谢聿衡/虞山行是不是都知道（谢聿衡知道有人来他戏里、虞山行知道自己在别人戏里客串、不跟他自己的戏混）；私聊同样。
   v435. 小手机聊天信息里直接改模型：群聊「群聊模型」（跟各成员 / 全员统一）+ 每人一行「模型 · 渠道 [单独/主聊天/群统一/兜底]」，点开先选渠道、再「获取模型」挑；私聊一行「模型」。她要确认：多渠道下拉、获取模型在 iPhone 上顺不顺；改完那个人回话是不是真换了模型。
   v434. 换模型后剧情美化卡：新模型漏写 <film>、尾部直接写「歌：/幕：/题：/人：/心声：」裸行时卡片能不能出来；开头直接写「时间：/地点：/环境：」的场景栏有没有套上卡的场景样式（她那张「LINJIANG · SCENE」卡要真机确认）。
   v433. 群剧情拉客串：群聊设置 →「成员」下面「拉客串」→ 拉虞山行这类别的世界观的人进「谢聿衡(二)」，写背景；@ 他时他是不是按本剧身份开口、记不记得他自己以往的事；谢聿衡/苏苒是不是只在聊到交集时才想起和他在别处的事。
@@ -26,6 +27,12 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-25 v436（Hark）小手机「客串近况」：戏外群聊 / 私聊知道长剧情里的客串
+- 起因：她在小手机群里问虞山行去谢聿衡世界观客串，谢聿衡回「他要是真敢来临江客串…」——成员剧情档案（buildPhoneArchive）只读绑定对话的摘要 + 记忆 + 最后十来句，客串不在最后几句就看不到；客串者自己的档案是他自己的戏，不知道自己在别人戏里客串。
+- 新 src/phoneCameo.ts：conversationCameoStints（单聊 v432 cameos / 群剧情 v433 conversation.cameos；在场或说过话才算）、collectPhoneCameos（宿主方向 = 成员绑定的戏里的客串者；客串者方向 = 成员在任何非绑定长剧情里客串过/正在客串）、formatHostedCameos / formatVisitCameos。经过优先用记到客串者名下的客串记忆（characterMemories[他的 id]，cameo 条目优先），没有就截他最近一次开口前后几句；每段 ≤400 字，每人每方向 ≤3 段，全档案 ≤8 段，按最近排序。
+- buildPhoneArchive 加可选第 5 参：宿主那份档案里加「客串近况」（在「最近几句」前）；客串者最后一份档案后面加「【X的客串近况｜他去别人的戏里客串 / 这是你自己演过的客串】」，标明和他自己的戏不是一个故事；有客串时档案开头多一句说明。App phonePreset（群聊 + 私聊同一处）传 collectPhoneCameos(...)。tail 名字：有 characterId 优先按卡名（客串者显示本人），否则档案主人。
+- 没有任何客串 / 客串与群里的人无关 → collectPhoneCameos 返回 null，档案逐字不变（单测）。样例档案：/workspace/work/ww436/archive-sample.txt。
 
 ### 2026-12-25 v435（Hark）小手机「聊天信息」页直接看 / 改模型（照顾祁砚群聊信息页）
 - 她截图对比：顾祁砚的群聊信息页有「群聊模型 · 跟各成员 ›」和每人一行「模型 · API配置名 [名片/主聊天]」；惟境要翻到 聊天设置 → 成员与独立 API 才能改。她有很多渠道，要在这里先选渠道、再拉该渠道的模型列表。

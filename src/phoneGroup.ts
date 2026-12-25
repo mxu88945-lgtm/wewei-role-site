@@ -28,6 +28,7 @@ import type { Conversation, Message } from './conversationLifecycle'
 import type { LongMemoryEntry } from './memoryEngine'
 import { sanitizeAssistantOutput } from './outputSanitizer'
 import { stripFilmBlocks } from './filmBlock'
+import { formatHostedCameos, formatVisitCameos, type PhoneCameoArchive } from './phoneCameo'
 
 /**
  * 小手机：戏外日常群。角色卡们知道自己是惟境里的角色，用户是现实中陪他们
@@ -123,22 +124,33 @@ const tail = (messages: Message[], names: (message: Message) => string, count: n
   .join('\n')
 
 /** 每位成员绑定的“过往戏份档案”：对话摘要、长期记忆、角色记忆和最近几句。 */
-export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: string, userName: string, nameOf: (message: Message) => string) {
-  const blocks = sources.map(({ character, conversation, characterMemories, longMemories, extra }) => {
-    if (!conversation) return `【${character.name}的剧情档案】还没有绑定过往对话。`
+export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: string, userName: string, nameOf: (message: Message) => string, cameos?: PhoneCameoArchive | null) {
+  // v436 客串近况：他最后一份档案后面接他去别人戏里客串的那段（没有客串 = 不加，档案逐字不变）。
+  const lastIndexOf = (id: string) => sources.map((source) => source.character.id).lastIndexOf(id)
+  const visitAfter = (index: number) => {
+    const { character } = sources[index]
+    if (!cameos || lastIndexOf(character.id) !== index) return ''
+    return formatVisitCameos(character.name, character.id === speakerId, cameos.visits[character.id], agoLabel)
+  }
+  const blocks = sources.map(({ character, conversation, characterMemories, longMemories, extra }, index) => {
+    if (!conversation) return [`【${character.name}的剧情档案】还没有绑定过往对话。`, visitAfter(index)].filter(Boolean).join('\n\n')
     const own = character.id === speakerId
     const memories = [
       ...characterMemories.filter((entry) => entry.enabled !== false).map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
       ...longMemories.map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
     ].filter((line, index, lines) => lines.indexOf(line) === index).map((line) => `· ${clip(line, 400)}`).slice(0, extra ? 10 : 24).join('\n')
-    return [
+    const block = [
       `【${character.name}的剧情档案｜来自对话「${conversation.title}」${own ? '｜这是你自己演过的戏' : ''}${extra ? '｜他演过的另一场戏' : ''}${agoLabel(lastPlayedAt(conversation)) ? `｜最后一次跑：${agoLabel(lastPlayedAt(conversation))}` : ''}】`,
       conversation.contextSummary?.trim() && `剧情摘要：\n${clip(conversation.contextSummary, extra ? (own ? 1500 : 900) : own ? 3000 : 2400)}`,
       memories && `记忆：\n${memories}`,
+      cameos && formatHostedCameos(cameos.hosted[conversation.id], agoLabel),
       `最近几句：\n${tail(conversation.messages, (message) => message.role === 'user' ? userName : nameOf(message), extra ? (own ? 6 : 4) : own ? 12 : 10)}`,
     ].filter(Boolean).join('\n')
+    const visit = visitAfter(index)
+    return visit ? `${block}\n\n${visit}` : block
   })
-  return `【小手机｜成员剧情档案｜大家互相公开】\n这些档案所有人都看过，彼此透明：别人演过什么、跟${userName}在戏里发生过什么、各自的人物关系和故事背景，你都知道，可以直接聊、对比、吐槽、拿来调侃。自己那份你最熟，细节最清楚；别人的你看过但只记得大概，别编档案里没有的细节。同一个人可能有好几份档案，那是他演过的不同的戏，彼此是不同的故事，别混在一起。论坛上的帖子是大家用戏内身份发的调侃，群里提起时当作“戏里那个身份发的帖”来聊，你在群里本人仍是戏外的 AI，别混淆。\n\n${blocks.join('\n\n')}`
+  const cameoNote = cameos && (Object.keys(cameos.hosted).length || Object.keys(cameos.visits).length) ? '「客串近况」是长剧情里的跨世界观客串：谁来谁的戏里客串过、正在客串，大家都知道；客串者在别人戏里演的是别人的故事，跟他自己的戏不是一回事。' : ''
+  return `【小手机｜成员剧情档案｜大家互相公开】\n这些档案所有人都看过，彼此透明：别人演过什么、跟${userName}在戏里发生过什么、各自的人物关系和故事背景，你都知道，可以直接聊、对比、吐槽、拿来调侃。自己那份你最熟，细节最清楚；别人的你看过但只记得大概，别编档案里没有的细节。同一个人可能有好几份档案，那是他演过的不同的戏，彼此是不同的故事，别混在一起。${cameoNote}论坛上的帖子是大家用戏内身份发的调侃，群里提起时当作“戏里那个身份发的帖”来聊，你在群里本人仍是戏外的 AI，别混淆。\n\n${blocks.join('\n\n')}`
 }
 
 /** v412：小手机里像微信打字——一句一行、不写动作旁白；没说出口的那句放进 [心声:…]（只在头像上点开看）。 */
