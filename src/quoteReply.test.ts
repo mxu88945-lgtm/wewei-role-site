@@ -66,3 +66,18 @@ describe('引用回复：小手机发言优先', () => {
     expect(prioritizeAddressed(['lu'], ['cheng', 'cheng'])).toEqual(['cheng', 'lu'])
   })
 })
+
+describe('v444 引用发给模型带整段原文', () => {
+  it('新引用存下 full，展开后是整段', async () => {
+    const { buildMessageQuote, expandQuoteForPrompt } = await import('./quoteReply')
+    const long = '字'.repeat(300)
+    const quote = buildMessageQuote({ id: 1, text: long }, '谢聿衡')
+    expect(quote.text.length).toBeLessThan(90)
+    expect(expandQuoteForPrompt(quote)?.text).toBe(long)
+  })
+  it('旧引用（只有短摘）从原消息补全', async () => {
+    const { expandQuoteForPrompt } = await import('./quoteReply')
+    const long = '话'.repeat(200)
+    expect(expandQuoteForPrompt({ messageId: '7', author: '夏不语', text: '话…' }, [{ id: 7, text: long }])?.text).toBe(long)
+  })
+})

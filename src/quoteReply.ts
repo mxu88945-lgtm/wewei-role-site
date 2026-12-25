@@ -1,9 +1,11 @@
 import { stripUiOnlyStatusBlocks } from './modelContext'
 
 /** 小手机「引用回复」：用户消息上保存被引用那句的快照（原句被删也能显示）。 */
-export type MessageQuote = { messageId: string; author: string; text: string }
+// v444：full 是发给模型用的整段原文（text 仍是界面上显示的短摘）。
+export type MessageQuote = { messageId: string; author: string; text: string; full?: string }
 
 export const QUOTE_TEXT_LIMIT = 80
+export const QUOTE_FULL_LIMIT = 1500
 
 export function clipQuoteText(text: string, limit = QUOTE_TEXT_LIMIT) {
   const plain = stripUiOnlyStatusBlocks(text || '')
@@ -18,7 +20,17 @@ export function buildMessageQuote(message: { id: number | string; text: string; 
   const text = clipQuoteText(message.text)
     || (message.attachments?.length ? `[文件：${message.attachments.map((item) => item.name || '未命名文件').join('、')}]` : '')
     || (message.images?.length ? '[图片]' : '')
-  return { messageId: String(message.id), author: author.trim() || '对方', text }
+  const full = clipQuoteText(message.text, QUOTE_FULL_LIMIT)
+  return { messageId: String(message.id), author: author.trim() || '对方', text, ...(full && full !== text ? { full } : {}) }
+}
+
+/** v444：发给模型前把引用换成整段原文——原消息还在就从原消息取（旧引用也能补全），不在就用存下的 full。 */
+export function expandQuoteForPrompt(quote: MessageQuote | null | undefined, messages: Array<{ id: number | string; text: string }> = []): MessageQuote | undefined {
+  if (!quote) return undefined
+  if (!quote) return quote
+  const original = messages.find((item) => String(item.id) === quote.messageId)
+  const full = (original && clipQuoteText(original.text, QUOTE_FULL_LIMIT)) || quote.full || quote.text
+  return full === quote.text ? quote : { ...quote, text: full } as MessageQuote
 }
 
 /** 发给模型时加在用户这一轮最前面，存储的原文不变。 */

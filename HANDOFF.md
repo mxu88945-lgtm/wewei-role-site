@@ -418,3 +418,6 @@
 
 ## v443 (2026-12-25)
 - 修：5 位以上金额的转账/红包消息显示成绿气泡（phoneFun.ts 的 TRANSFER_LINE、PACKET_LINE 只认 \d{1,4}）→ 改 \d{1,6}；旧消息也会变回卡片。AI 自己发红包的 SEND_TAG 仍是 4 位。测试 src/bigAmountCards.test.ts。
+
+## v444 (2026-12-25)
+- 小手机引用发给模型带整段原文（≤1500 字）：quoteReply.ts 新 full 字段 + expandQuoteForPrompt；App.tsx 组 prompt 时从原消息（assistant 先 cleanPhoneOutput）补全，旧引用也补全；界面仍显示 80 字短摘。
