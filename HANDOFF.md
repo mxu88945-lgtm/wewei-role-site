@@ -415,3 +415,6 @@
 
 ## v442 (2026-12-25)
 - 群红包/私聊红包/转账上限 50000 → 100000（她定）；积分输入框 5 位 → 6 位。RedPacket.tsx、phoneFun.ts、phoneGiftPlus.test.ts。
+
+## v443 (2026-12-25)
+- 修：5 位以上金额的转账/红包消息显示成绿气泡（phoneFun.ts 的 TRANSFER_LINE、PACKET_LINE 只认 \d{1,4}）→ 改 \d{1,6}；旧消息也会变回卡片。AI 自己发红包的 SEND_TAG 仍是 4 位。测试 src/bigAmountCards.test.ts。

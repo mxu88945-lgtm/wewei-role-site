@@ -168,7 +168,7 @@ export function nextDayDmState(state: DayDmState | null, at: number): DayDmState
 const DAY_DM_REASONS = ['看到/想到一件事想跟她分享', '接着群里或论坛刚才的话题，私下再说两句', '单纯想她了，找个借口搭话', '问她现在在干嘛', '有点小心事或小委屈想跟她说', '想约她晚点一起做点什么（剧情里的）']
 export function dayDmReason(pick = Math.random()) { return DAY_DM_REASONS[Math.min(DAY_DM_REASONS.length - 1, Math.floor(pick * DAY_DM_REASONS.length))] }
 
-const PACKET_LINE = /^🧧 (.{1,20}?) 发了一个积分红包：(\d{1,4}) 积分 · (\d{1,2}) 个(?:｜(.*))?$/m
+const PACKET_LINE = /^🧧 (.{1,20}?) 发了一个积分红包：(\d{1,6}) 积分 · (\d{1,2}) 个(?:｜(.*))?$/m
 export type RedPacketLineInfo = { line: string; fromName: string; total: number; count: number; note: string }
 /** 从消息里认出“发红包”那行，渲染成红包卡片。 */
 export function parseRedPacketLine(text: string): RedPacketLineInfo | null {
@@ -184,7 +184,7 @@ export function findRedPacket(list: RedPacket[], conversationId: string, info: R
 
 // ───── 定向转账：她单独转积分给群里某一个人，马上到账 ─────
 export type TransferLineInfo = { line: string; fromName: string; toName: string; amount: number; note: string }
-const TRANSFER_LINE = /💸\s*(\S+?)\s*转账给\s*[@＠]?([^：:\s]{0,20})\s*[：:]\s*(\d{1,4})\s*积分(?:\s*[｜|]\s*([^\n]{0,30}))?/
+const TRANSFER_LINE = /💸\s*(\S+?)\s*转账给\s*[@＠]?([^：:\s]{0,20})\s*[：:]\s*(\d{1,6})\s*积分(?:\s*[｜|]\s*([^\n]{0,30}))?/
 export const transferText = (fromName: string, toName: string, amount: number, note = '') => `💸 ${fromName} 转账给 ${toName}：${amount} 积分${note.trim() ? `｜${note.trim().slice(0, 30)}` : ''}`
 export function parseTransferLine(text: string): TransferLineInfo | null {
   const match = text.match(TRANSFER_LINE)
