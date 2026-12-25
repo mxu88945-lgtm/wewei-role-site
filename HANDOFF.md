@@ -405,3 +405,6 @@
 
 ## v439
 - 小手机聊天里她送的礼物消息（phoneGiftMessage 那段字）解析成礼物卡：phoneGifts.parsePhoneGiftLine（图鉴按名取图案/配色，自制礼物从 weijing.phoneGifts 记录取图案）+ PhoneGifts.tsx PhoneGiftCard（.phone-gift-chat-card）；App 渲染处跟转账卡同一路（只认 isUser）。旧消息也会变卡。
+
+## v440 (2026-12-25)
+- 小手机：模型照卡里格式写「名字：[消息|名字]：…」（常断成「名字：[消息|名字」+「]：…」两行），`cleanPhoneOutput` 新增 `stripMessageFormatTag` 去掉格式头、丢掉只剩格式头的行；`[消息|名字|内容]` 只留内容。旧消息显示也会变干净。测试 `src/phoneFormatTag.test.ts`。

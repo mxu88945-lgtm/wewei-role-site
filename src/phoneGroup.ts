@@ -246,6 +246,20 @@ function stripPhoneReasoning(text: string) {
   return final ? value.slice((final.index || 0) + final[0].length).trimStart() : ''
 }
 
+// v440：模型照卡里的格式写「沈衍：[消息|沈衍]：…」，还常把它断成「沈衍：[消息|沈衍」和「]：…」两行。
+// 去掉行首的「名字：[消息|名字]：」格式头；只剩格式头的行整行丢掉，行首孤零零的「]：」也去掉。
+const FORMAT_KIND = '(?:消息|发言|群聊|私聊|微信|群消息|聊天)'
+const MESSAGE_FORMAT_FULL = new RegExp(`^\\s*(?:[^\\s:：\\[【|｜]{1,12}\\s*[:：]\\s*)?[\\[【［]\\s*${FORMAT_KIND}\\s*[|｜][^|｜\\]】］\\n]{1,12}[|｜]([^\\n]*?)[\\]】］]\\s*$`, 'u')
+const MESSAGE_FORMAT_HEAD = new RegExp(`^\\s*(?:[^\\s:：\\[【|｜]{1,12}\\s*[:：]\\s*)?[\\[【［]\\s*${FORMAT_KIND}\\s*[|｜][^|｜\\]】］\\n]{0,12}(?:[\\]】］]|$)\\s*[:：]?\\s*`, 'u')
+const ORPHAN_CLOSE_HEAD = /^\s*[\]】］]\s*[:：]\s*/u
+function stripMessageFormatTag(line: string): string | null {
+  const full = MESSAGE_FORMAT_FULL.exec(line)
+  if (full) return full[1].trim() || null
+  if (!MESSAGE_FORMAT_HEAD.test(line) && !ORPHAN_CLOSE_HEAD.test(line)) return line
+  const rest = line.replace(MESSAGE_FORMAT_HEAD, '').replace(ORPHAN_CLOSE_HEAD, '')
+  return rest.trim() ? rest : null
+}
+
 /** 小手机最终清理：任何 HTML/标签块、状态栏、场景栏、内心字段都不保留。 */
 export function cleanPhoneOutput(text: string) {
   let out = stripInnerVoice(text).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
@@ -254,7 +268,7 @@ export function cleanPhoneOutput(text: string) {
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?:status|state|scene|plot)[\w-]*|status|state|scene|plot|statusbar)\b[^>]*>[\s\S]*$/gi, '')
     .replace(/```[\s\S]*?```/g, '')
     .replace(/<\/?[A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*\b[^>]*>/g, '')
-  const cleaned = out.split('\n').filter((line) => !isStatusLine(line) && !/^\s*[-—=─_]{3,}\s*$/.test(line)).join('\n')
+  const cleaned = out.split('\n').map(stripMessageFormatTag).filter((line) => line !== null && !isStatusLine(line) && !/^\s*[-—=─_]{3,}\s*$/.test(line)).join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   return stripPhoneReasoning(cleaned)
