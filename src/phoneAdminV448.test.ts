@@ -111,7 +111,7 @@ describe('v448 灰字与提示词', () => {
   })
   it('App 接上了：只给管理员加说明、发出去后执行、群设置能选', () => {
     const app = readFileSync('src/App.tsx', 'utf8')
-    expect(app).toContain('groupAdmins.includes(speaker.id) ? buildPhoneAdminNote(')
+    expect(app).toContain('groupAdmins.includes(speaker.id) ? [buildPhoneAdminNote(')   // v450 后面接了愿望板说明
     expect(app).toContain('if (phoneAdminRef.current) groupMessages = runPhoneAdminAction(conversation.id, groupMessages)')
     expect(app).toContain('phone-admin-toggle')
     expect(readFileSync('src/conversationLifecycle.ts', 'utf8')).toContain('admins?: string[]')

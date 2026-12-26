@@ -3,13 +3,15 @@ import type { ApiChannel } from './apiChannels'
 import { MemberApiBinding } from './MemberApiBinding'
 import type { PhoneModelRow, PhoneUniformModel } from './phoneChatModel'
 import { NOTICE_DURATIONS, noticeRemaining } from './phoneGroup'
+import { PhoneWishBoard } from './PhoneWishBoard'
+import { hasNewPhoneWishes, readPhoneWishes, type PhoneWish, type PhoneWishStatus } from './phoneWish'
 
 type Member = { id: string; name: string; avatar?: string }
 type Held = { id: string; name: string; avatar?: string; at: number; reason?: string; applying?: boolean }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck }: {
   title: string
   dm: boolean
   members: Member[]
@@ -34,7 +36,18 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   onPurge?: (id: string) => void
   /** v435 直接在这页看 / 改模型（群：群聊模型 + 每个成员一行；私聊：一行「模型」）。改的就是会话里每人那份渠道 + 模型。 */
   models?: PhoneInfoModels
+  /** v450 愿望板：管理员记下的群友愿望（群才有）。打开就算看过。 */
+  wishes?: PhoneWish[]
+  wishesSeenAt?: number
+  onWishesSeen?: () => void
+  onWishStatus?: (id: string, status: PhoneWishStatus) => void
+  onWishRemove?: (id: string) => void
+  onWishRecheck?: () => Promise<string>
 }) {
+  const [wishBoard, setWishBoard] = useState<{ seenAt?: number } | null>(null)
+  const wishList = readPhoneWishes(wishes)
+  const wishNew = hasNewPhoneWishes(wishList, wishesSeenAt)
+  const wishTodo = wishList.filter((item) => item.status === 'todo').length
   const [modelEdit, setModelEdit] = useState<{ kind: 'group' } | { kind: 'member'; id: string } | null>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notice?.text || '')
@@ -62,6 +75,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
       </section>}
       {!dm && <section className="wx-info-group">
         <button onClick={onGroupSettings}><span>群聊名称</span><em>{title}</em><b>›</b></button>
+        {onWishStatus && <button className="pwx-wish-entry" aria-label={`愿望板${wishNew ? '（有新愿望）' : ''}`} onClick={() => { setWishBoard({ seenAt: wishesSeenAt }); onWishesSeen?.() }}><span>愿望板</span>{wishNew && <i className="pwx-wish-dot" />}<em>{wishTodo ? `${wishTodo} 条待办` : ''}</em><b>›</b></button>}
         {!editing ? <button className="wx-info-notice" onClick={() => { setText(notice?.text || ''); setEditing(true) }}>
           <span>群公告</span><b>›</b>
           <p>{notice?.text || '未设置（写了之后群里每个人都会看到并照着来）'}</p>
@@ -91,6 +105,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
         <button onClick={onChatSettings}><span>聊天设置（模型、记忆）</span><b>›</b></button>
       </section>
     </div>
+    {wishBoard && onWishStatus && <PhoneWishBoard wishes={wishList} seenAt={wishBoard.seenAt} members={members} onClose={() => { setWishBoard(null); onWishesSeen?.() }} onStatus={onWishStatus} onRemove={(id) => onWishRemove?.(id)} onRecheck={onWishRecheck} />}
     {models && modelEdit && (() => {
       const row = modelEdit.kind === 'member' ? models.rows.find((item) => item.id === modelEdit.id) : undefined
       if (modelEdit.kind === 'member' && !row) return null

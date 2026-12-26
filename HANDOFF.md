@@ -446,3 +446,11 @@
 
 ## v449 (2026-12-26)
 - 聊天信息点成员的禁言弹窗里加「设为管理员/取消管理员」（直接写 phone.admins）。
+
+## v450 (2026-12-26)
+- 小手机群聊「愿望板」：新 src/phoneWish.ts + src/PhoneWishBoard.tsx。conversation.phone 新可选 `wishes?: PhoneWish[]`（{id, memberId, memberName, text, byAdminId, byAdminName?, at, status:'todo'|'later'|'done', doneAt?}）和 `wishesSeenAt?: number`；旧数据没有 = 空（readPhoneWishes 清洗，旧状态读成 todo）。跟着会话一起存 / 备份 / 同步（phone 整体保存，编辑群时 `...item.phone` 保留）。
+- 提示词：只给管理员本人在 buildPhoneAdminNote 后接 buildPhoneWishNote（群友说想要什么 / 希望她做什么 → 消息末行【记下：名字｜愿望内容】，≤40 字，一条最多 2 个，不私聊她、不每天重写）+ buildPhoneWishBoardNote（板上没完成的 ≤8 条，别重复记）。
+- 解析：generateAssistant 里 takePhoneWishTags → resolvePhoneWishes（只认管理员；名字走 matchPhoneMember；她的各身份名/群主/我、非成员忽略；同一人意思相近的 待办/延后 或 3 天内完成的 不再记）→ 直接 setConversations 追加。cleanPhoneOutput / phoneStreamPreview（stripPhoneWishForStreaming 截半截【记…）谁写的都去掉。
+- UI：聊天信息「群聊名称」下一行「愿望板」（有新待办 = 小红点 + N 条待办）；聊天页 ••• 上的 pwx-more-dot 也亮（入群申请优先）。打开 / 关闭愿望板都写 wishesSeenAt。板里：待办（新条目名字旁红点）/ 延后 / 已完成（折叠），按今天/昨天/日期分组；点一条弹「待办 / 延后 / 完成」+「划掉」（删除）。空：「管理员还没记下愿望」。
+- 「重新整理」（板右上）：recheckPhoneWishes 用第一个有效管理员的渠道（conversationApiFor）一次非流式请求，最近 3 天 ≤200 条、≤12000 字的群聊 + 现有板 → JSON [{member,text}]；去 <think>，空 / 读不出再试一次（maxTokens ≥1200，第二次翻倍）。mergePhoneWishRecheck：漏的加成待办（at=now → 红点），跟任何已有条目相近的不加，只把同一人两条都是待办的明显重复并成最早那条；她选的状态不动、不删她的条目。板内 toast「新增 N 条」/「没整理成：原因」。惟境小手机没有渠道队列，没接排队。
+- 测试 src/phoneWishV450.test.ts。
