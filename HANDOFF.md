@@ -421,3 +421,6 @@
 
 ## v444 (2026-12-25)
 - 小手机引用发给模型带整段原文（≤1500 字）：quoteReply.ts 新 full 字段 + expandQuoteForPrompt；App.tsx 组 prompt 时从原消息（assistant 先 cleanPhoneOutput）补全，旧引用也补全；界面仍显示 80 字短摘。
+
+## v445 (2026-12-26)
+- 小手机发红包不再马上触发回复：sendRedPacket 只把红包行追加进聊天；她下一条消息发出时一起触发。转账未改（仍立即回）。
