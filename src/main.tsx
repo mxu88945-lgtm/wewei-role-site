@@ -38,7 +38,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-26-theater-avatars-help-v457'
+const SERVICE_WORKER_RELEASE = '2026-12-26-theater-input-grow-v458'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

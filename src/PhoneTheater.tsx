@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
 import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
 import { PhoneVoiceCard } from './PhoneWechat'
+import { STAGE_INPUT_EXPAND_LINES, stageInputHeight, stageInputLines } from './stageInputSize'
+
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 type Member = { id: string; name: string; avatar?: string }
 
@@ -167,8 +170,16 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
     setHelpError('')
     onHelp(line).then((text) => {
       if (!alive.current) return
+      // v458 草稿长：框跟着长到能看见，光标和滚动都回到草稿开头。
+      draftTop.current = true
       setLine(text)
-      window.requestAnimationFrame(() => inputRef.current?.focus())
+      window.requestAnimationFrame(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.focus({ preventScroll: true })
+        try { el.setSelectionRange(0, 0) } catch { /* 有的浏览器不让 */ }
+        el.scrollTop = 0
+      })
     }, (reason: unknown) => {
       if (alive.current) setHelpError(reason instanceof Error ? reason.message : 'AI 帮答没写出来')
     }).finally(() => { if (alive.current) setHelping(false) })
@@ -176,6 +187,58 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pinned = useRef(true)
+  // v458 输入框自动长高（最少 1 行，最多键盘上方可见区域的 40% / 8 行，再多框里滚）+ ⤢ 大编辑。
+  const draftTop = useRef(false)
+  const lastInputH = useRef(0)
+  const [inputLines, setInputLines] = useState(1)
+  const [expanded, setExpanded] = useState(false)
+  const sheetRef = useRef<HTMLTextAreaElement>(null)
+  const [viewportH, setViewportH] = useState(() => typeof window === 'undefined' ? 800 : window.visualViewport?.height ?? window.innerHeight)
+  useEffect(() => {
+    const vv = window.visualViewport
+    let frame = 0
+    const measure = () => { frame = 0; const next = Math.round(vv?.height ?? window.innerHeight); setViewportH((current) => Math.round(current) === next ? current : next) }
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(measure) }
+    vv?.addEventListener('resize', schedule)
+    window.addEventListener('resize', schedule)
+    return () => { if (frame) window.cancelAnimationFrame(frame); vv?.removeEventListener('resize', schedule); window.removeEventListener('resize', schedule) }
+  }, [])
+  const multi = inputLines > 1
+  useIsoLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    // 量高度时框会先缩回一行，故事区跟着瞬间变高、scrollTop 被夹住；量完按原样放回（贴底就贴底）。
+    const box = scrollRef.current
+    const wasPinned = pinned.current
+    const storyTop = box?.scrollTop ?? 0
+    el.style.height = 'auto'
+    const natural = el.scrollHeight
+    const size = stageInputHeight(natural, viewportH)
+    el.style.height = `${size.height}px`
+    el.style.overflowY = size.scroll ? 'auto' : 'hidden'
+    const lines = line ? stageInputLines(natural) : 1
+    setInputLines((current) => current === lines ? current : lines)
+    if (draftTop.current) { draftTop.current = false; el.scrollTop = 0 }
+    lastInputH.current = size.height
+    // 框长高了，故事区变矮：原来贴着底就继续贴底，最后一段别被挡住；没贴底就停在原处。
+    if (box) {
+      pinned.current = wasPinned
+      if (wasPinned) box.scrollTop = box.scrollHeight
+      else if (box.scrollTop !== storyTop) box.scrollTop = storyTop
+    }
+  }, [line, viewportH, multi, expanded])
+  useEffect(() => {
+    if (!expanded) return
+    const el = sheetRef.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    const end = el.value.length
+    try { el.setSelectionRange(end, end) } catch { /* ignore */ }
+  }, [expanded])
+  const closeSheet = () => {
+    setExpanded(false)
+    window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
+  }
   useEffect(() => { (window as Window & { __weijingApplyAppHeight?: () => void }).__weijingApplyAppHeight?.() }, [])
   const last = passages[passages.length - 1]
   const tail = last ? `${last.key}:${last.paragraphs.length}:${last.paragraphs[last.paragraphs.length - 1]?.text.length || 0}:${last.typing}` : ''
@@ -184,14 +247,34 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
     if (box && pinned.current) box.scrollTop = box.scrollHeight
   }, [tail, passages.length, error])
   useEffect(() => { const box = scrollRef.current; if (box) box.scrollTop = box.scrollHeight }, [])
-  const onScroll = () => { const box = scrollRef.current; if (box) pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80 }
+  // v458 故事区变矮（输入框长高 / 键盘弹起）引起的滚动不算她在往上翻：原来贴底就继续贴底。
+  const storyH = useRef(0)
+  const onScroll = () => {
+    const box = scrollRef.current
+    if (!box) return
+    if (box.clientHeight !== storyH.current) { storyH.current = box.clientHeight; if (pinned.current) box.scrollTop = box.scrollHeight; return }
+    pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80
+  }
+  useEffect(() => {
+    const box = scrollRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    storyH.current = box.clientHeight
+    const observer = new ResizeObserver(() => {
+      if (box.clientHeight === storyH.current) return
+      storyH.current = box.clientHeight
+      if (pinned.current) box.scrollTop = box.scrollHeight
+    })
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
   const send = () => {
     const text = line.trim()
     if (!text) return
     setLine('')
+    setExpanded(false)
     pinned.current = true
     onSend(text)
-    if (window.matchMedia?.('(pointer: coarse)').matches) inputRef.current?.blur()
+    if (window.matchMedia?.('(pointer: coarse)').matches) { inputRef.current?.blur(); sheetRef.current?.blur() }
   }
   const status = theaterStatusParts(theater)
   let prevName = ''
@@ -256,8 +339,19 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
       {!ended && helpError && <p className="pwx-stage-help-error" role="alert"><span>AI 帮答：{helpError}</span><button type="button" aria-label="关掉这条提示" {...tap(() => setHelpError(''))}>×</button></p>}
       {!ended && <div className="pwx-stage-input">
         {onHelp && <button type="button" className={`pwx-stage-help${helping ? ' busy' : ''}`} disabled={helping} aria-label={helping ? 'AI 帮答正在起草' : 'AI 帮答：替你起草这一段，只填进输入框'} {...tap(help)}>✦</button>}
-        <textarea ref={inputRef} rows={1} value={line} placeholder={helping ? 'AI 帮答正在起草…' : '你的台词或动作…'} onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
+        <div className={`pwx-stage-field${multi ? ' multi' : ''}`}>
+          <textarea ref={inputRef} rows={1} value={line} placeholder={helping ? 'AI 帮答正在起草…' : '你的台词或动作…'} onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
+          {inputLines > STAGE_INPUT_EXPAND_LINES && <button type="button" className="pwx-stage-expand" aria-label="展开大编辑框" {...tap(() => setExpanded(true))}>⤢</button>}
+        </div>
         <button type="button" className="pwx-stage-say" disabled={!line.trim()} {...tap(send)}>说</button>
+      </div>}
+      {!ended && expanded && <div className="pwx-stage-editor" role="dialog" aria-label="大编辑框">
+        <div className="pwx-stage-editor-head">
+          <button type="button" className="pwx-stage-editor-done" {...tap(closeSheet)}>完成</button>
+          <strong>你的这一段</strong>
+          <button type="button" className="pwx-stage-say" disabled={!line.trim()} {...tap(send)}>说</button>
+        </div>
+        <textarea ref={sheetRef} value={line} placeholder="你的台词或动作…" onChange={(event) => setLine(event.target.value)} />
       </div>}
       {voiceOf && <PhoneVoiceCard name={voiceOf.name} voice={voiceOf.voices.join('\n')} acts={[]} onClose={() => setVoiceOf(null)} />}
       {confirming && <div className="pwx-stage-confirm" role="alertdialog" aria-label="确认落幕">

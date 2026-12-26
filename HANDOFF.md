@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v457**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1679 过（4 个 shard 共 221 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v457 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v458**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v458. 小剧场输入框：写长一点 / ✦ 帮答填一大段时框会不会跟着长（最多键盘上方约四成，再多框里滚）、多行变圆角矩形、✦ 和「说」贴在框底；超过三行右上角 ⤢ → 铺满窗口的大编辑框（「完成」回来、「说」直接发），键盘开着时大编辑框底边是不是贴键盘；框长高时故事最后一段有没有被挡。
   v457. 小剧场窗口：每段名字旁有没有 30px 圆头像（演员左、她右、她那张是小手机身份的头像）；点演员头像能不能弹出这段的心声卡（有心声的头像右上角一粒暖棕小点，没心声点了不弹）；演员是不是真的还在写 [心声]、写得俏皮一点；输入框左边 ✦ 点一下 → 闪烁 → 草稿填进输入框（不自动发）、写得像她这一段戏（第三人称动作 + 引号对白），失败时输入框上面一行小字。
   v456. 小剧场场景卡：新开一场时，演员第一条开头有没有写三行场景栏（时间：/地点：/环境：），窗口里是不是排成一张跟正文剧情开头一样的卡（左边竖线、THEATER · SCENE 小字、三行）；转场（换地方 / 过一夜）有没有再出一张；正在演的老场次一打开最上面有没有一张（按当前时间地点，没环境就两行）；顶上 🕰 · 📍 点开能不能写环境；群里「在群里展开」后那条消息开头有没有残留场景栏行（带环境的应该剥掉）。
   v455. 小剧场窗口：米白底看着舒不舒服、对白褐红字够不够清楚；顶上 iPhone 时间/电量是不是白字看不见（black-translucent 状态栏字色由 iOS 定，没法从网页改，真机看）；每段名字（他左上、她整块靠右 + 右边蓝灰线）；场景栏一开窗口有没有自动补上（老的那场应该是「🕰 周末 · 📍 雪山」之类）、演员下一条会不会写【场景】把它改成具体的；点场景栏 → 小框改时间地点；失败那段「X这段没写出来 · 重新生成」、最后一段末尾「↻ 重新生成」点一下就重写（换模型后）。
@@ -33,6 +34,14 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v458（Hark）小剧场输入框自动长高 + ⤢ 大编辑
+- 她反馈（截图 IMG_3368）：小剧场输入框太小，小说式的长段（尤其 AI 帮答草稿）挤在一个药丸里只露两行半。
+- 输入框：src/stageInputSize.ts（纯函数，数字跟 CSS 对齐：16px 字、行高 1.6、上下 10px、边框 1px → 一行 48px）。PhoneTheaterStage 用 layout effect 每次内容 / visualViewport 高度变化时 height:auto → 读 scrollHeight → 写 inline height，上限 = min(8 行, visualViewport.height × 40%)，超过就 overflow-y:auto 框里滚。多于 1 行 .pwx-stage-field.multi：圆角 16px 矩形、右边留 40px 给 ⤢（宽度只会变窄所以不会来回抖）。✦ /「说」高度改 48px，.pwx-stage-input 本来就 align-items:flex-end，贴框底。
+- ⤢：超过 3 行（STAGE_INPUT_EXPAND_LINES）出现在框右上角，点开 .pwx-stage-editor（absolute inset:0 铺在 .pwx-stage 里，窗口本身在 index.html 内联高度列表里，所以键盘开着它也贴键盘；顶栏「完成」/「你的这一段」/「说」，宋体 17px 大 textarea，打开时光标到末尾）。「完成」关掉回小框并 focus，「说」直接发并关掉。和小框共用同一个 line state。
+- 故事贴底：量高度那一下框会缩回一行、故事区瞬间变高、scrollTop 被夹住 → 量之前记 pinned + scrollTop，量完贴底就滚到底、没贴底就放回原处。另加 ResizeObserver + onScroll 里「clientHeight 变了的滚动不算她往上翻」，键盘弹起 / 框长高时最后一段留在视野里。
+- AI 帮答填完：draftTop 标记 → 框长到能看见，focus(preventScroll) + setSelectionRange(0,0) + scrollTop 0，从草稿开头看起。
+- 测试 src/phoneTheaterV458.test.tsx（5 条：高度函数、CSS、✦/框/说 顺序、⤢ 和大编辑接线）。WebKit 组件级检查 /workspace/work/perf-wk/stage458（esbuild 打包真组件 + 真 CSS；`source ../env.sh && node stage458/run.mjs`）：空 48px → 两行 97 → 四五行 172 出 ⤢；视口缩到 470 模拟键盘后帮答填 250 字 → 188px（=40%）框里滚、scrollTop 0、框底和「说」底对齐、故事贴底；大编辑 470 高、聚焦；「完成」回小框；大编辑「说」发出并收回 48px。注意这台沙盒文件系统大小写不敏感，esbuild import 要写 .tsx/.ts 全名。**没真机：iOS 键盘下的实际高度、⤢ 点按、大编辑框贴键盘都要她看。**
 
 ### 2026-12-26 v457（Hark）小剧场窗口：头像、点头像看心声、✦ AI 帮答
 - 她要：窗口里也能用 AI 帮答（照搬群里那套，只填输入框）；每段名字旁加头像；v454 藏掉的心声改成点演员头像看。

@@ -504,9 +504,22 @@ html .phone-canvas .pwx-stage-regen:active, .pwx-stage-regen:active { color: #8a
 .pwx-stage-error span { flex: 1; min-width: 0; }
 html .phone-canvas .pwx-stage-error button, .pwx-stage-error button { flex: none; min-height: 0; margin: 0; padding: 0 4px; border: 0; background: transparent; box-shadow: none; color: #8f3a24; font-size: 15px !important; line-height: 1.3; }
 .pwx-stage-input { display: flex; align-items: flex-end; gap: 10px; flex: none; padding: 10px 14px 12px; border-top: .5px solid rgba(43, 38, 34, .12); background: #efe8da; }
-html .phone-canvas .pwx-stage-input textarea, .pwx-stage-input textarea { flex: 1; min-width: 0; min-height: 0; height: 44px; max-height: 120px; margin: 0; padding: 11px 16px; border: 1px solid rgba(43, 38, 34, .16); border-radius: 22px; background: #fbf8f1; color: #2b2622; font-size: 16px; line-height: 1.35; box-shadow: none; resize: none; }
+/* v458 输入框自动长高：16px 字、行高 1.6、上下 10px（数字跟 src/stageInputSize.ts 对齐）；高度由 JS 按内容写，最多键盘上方 40% / 8 行；多行变圆角矩形。 */
+.pwx-stage-field { position: relative; flex: 1; min-width: 0; display: flex; }
+html .phone-canvas .pwx-stage-input textarea, .pwx-stage-input textarea { display: block; flex: 1; width: 100%; min-width: 0; min-height: 48px; height: 48px; max-height: none; margin: 0; padding: 10px 16px; border: 1px solid rgba(43, 38, 34, .16); border-radius: 24px; background: #fbf8f1; color: #2b2622; font-size: 16px; line-height: 1.6; box-sizing: border-box; box-shadow: none; resize: none; overflow-y: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+html .phone-canvas .pwx-stage-field.multi textarea, .pwx-stage-field.multi textarea { padding: 10px 40px 10px 14px; border-radius: 16px; }
+html .phone-canvas .pwx-stage-expand, .pwx-stage-expand { position: absolute; top: 4px; right: 4px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 10px; background: rgba(251, 248, 241, .92); box-shadow: none; color: #766d61; font-size: 17px !important; line-height: 1; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+html .phone-canvas .pwx-stage-expand:active, .pwx-stage-expand:active { color: #8a4b1f; }
+/* v458 大编辑：铺满小剧场窗口（窗口高度已跟着键盘走，所以它也贴键盘）。 */
+.pwx-stage-editor { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); background: #f6f1e7; }
+html[data-kb] .pwx-stage-editor { padding-bottom: 0; }
+.pwx-stage-editor-head { display: flex; align-items: center; gap: 10px; flex: none; height: 56px; padding: 0 12px; border-bottom: .5px solid rgba(43, 38, 34, .12); background: #efe8da; }
+.pwx-stage-editor-head strong { flex: 1; min-width: 0; text-align: center; font-size: 16px; font-weight: 600; color: #2b2622; }
+html .phone-canvas .pwx-stage-editor-done, .pwx-stage-editor-done { flex: none; width: 64px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 20px; background: rgba(43, 38, 34, .07); color: #3d3631; box-shadow: none; font-size: 15px !important; font-weight: 500 !important; }
+html .phone-canvas .pwx-stage-editor-head .pwx-stage-say, .pwx-stage-editor-head .pwx-stage-say { width: 64px; height: 40px; border-radius: 20px; }
+html .phone-canvas .pwx-stage-editor textarea, .pwx-stage-editor textarea { flex: 1 1 auto; min-height: 0; width: 100%; margin: 0; padding: 16px 20px 24px; border: 0; border-radius: 0; background: #fbf8f1; color: #2b2622; font-family: "Songti SC", "Noto Serif SC", STSong, serif; font-size: 17px; line-height: 1.8; box-sizing: border-box; box-shadow: none; resize: none; outline: none; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .pwx-stage-input textarea::placeholder { color: #9a9084; }
-html .phone-canvas .pwx-stage-say, .pwx-stage-say { flex: none; width: 54px; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 22px; background: #3a332d; color: #f6f1e7; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; }
+html .phone-canvas .pwx-stage-say, .pwx-stage-say { flex: none; width: 54px; height: 48px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 24px; background: #3a332d; color: #f6f1e7; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; }
 html .phone-canvas .pwx-stage-say:disabled, .pwx-stage-say:disabled { background: rgba(43, 38, 34, .1); color: #9a9084; }
 .pwx-stage-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: rgba(43, 38, 34, .32); }
 .pwx-stage-confirm-card { width: min(300px, 100%); padding: 20px 18px 14px; border-radius: 14px; background: #fbf8f1; color: #2b2622; text-align: center; box-shadow: 0 8px 30px rgba(43, 38, 34, .18); }
@@ -533,7 +546,7 @@ html .phone-canvas .pwx-stage-face, .pwx-stage-face { position: relative; flex: 
 .pwx-stage-face i { font-style: normal; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12px; color: #766d61; }
 .pwx-stage-face.has-voice::after { content: ""; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%; background: #c08a4a; border: 1.5px solid #f6f1e7; box-shadow: 0 0 6px rgba(192, 138, 74, .55); }
 .pwx-stage-layer .pwx-voice-card p { white-space: pre-line; }
-html .phone-canvas .pwx-stage-help, .pwx-stage-help { flex: none; width: 38px; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 19px; background: transparent; box-shadow: none; color: #8a4b1f; font-size: 19px !important; line-height: 1; }
+html .phone-canvas .pwx-stage-help, .pwx-stage-help { flex: none; width: 38px; height: 48px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 19px; background: transparent; box-shadow: none; color: #8a4b1f; font-size: 19px !important; line-height: 1; }
 html .phone-canvas .pwx-stage-help:disabled, .pwx-stage-help:disabled { color: #b5a993; }
 .pwx-stage-help.busy { animation: pwx-stage-help-pulse 1.2s ease-in-out infinite; }
 @keyframes pwx-stage-help-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }

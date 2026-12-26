@@ -6905,7 +6905,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v457 · 2026.12.26 小剧场窗口里每段名字旁边有了头像（他们在左、你在右）。点他们的头像能看这段的心声，有心声的头像右上角有一粒小点。输入框左边的 ✦ 是 AI 帮答：替你起草这一段戏，只填进输入框，你改完再点「说」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v458 · 2026.12.26 小剧场的输入框会跟着字变高了：写长一点、或者 ✦ AI 帮答填进一大段，框会长到键盘上方大约四成的高度，再多就在框里滚。超过三行时框右上角有个 ⤢，点开是铺满窗口的大编辑框，写完点「完成」回来，或者直接点「说」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
