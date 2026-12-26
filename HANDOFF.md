@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v459**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v461**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v461. 小剧场中途加人 / @ 人：窗口输入框上面一排——台上不止一人时是「@名字」小胶囊（点一下把「@名字 」插到她这段最前面；框里打 @ 也会弹选人），最右「＋ 加人」→ 面板：台上（可「请下台」，至少留一个）/ 台下（点一下拉上场，台上最多 5 个）。拉上来的人有没有先「入场」再接戏、灰字「X 上场了」对不对；@ 谁是不是那个人先接（之后别人可能接着演）。
   v458. 小剧场输入框：写长一点 / ✦ 帮答填一大段时框会不会跟着长（最多键盘上方约四成，再多框里滚）、多行变圆角矩形、✦ 和「说」贴在框底；超过三行右上角 ⤢ → 铺满窗口的大编辑框（「完成」回来、「说」直接发），键盘开着时大编辑框底边是不是贴键盘；框长高时故事最后一段有没有被挡。
   v457. 小剧场窗口：每段名字旁有没有 30px 圆头像（演员左、她右、她那张是小手机身份的头像）；点演员头像能不能弹出这段的心声卡（有心声的头像右上角一粒暖棕小点，没心声点了不弹）；演员是不是真的还在写 [心声]、写得俏皮一点；输入框左边 ✦ 点一下 → 闪烁 → 草稿填进输入框（不自动发）、写得像她这一段戏（第三人称动作 + 引号对白），失败时输入框上面一行小字。
   v456. 小剧场场景卡：新开一场时，演员第一条开头有没有写三行场景栏（时间：/地点：/环境：），窗口里是不是排成一张跟正文剧情开头一样的卡（左边竖线、THEATER · SCENE 小字、三行）；转场（换地方 / 过一夜）有没有再出一张；正在演的老场次一打开最上面有没有一张（按当前时间地点，没环境就两行）；顶上 🕰 · 📍 点开能不能写环境；群里「在群里展开」后那条消息开头有没有残留场景栏行（带环境的应该剥掉）。
@@ -33,6 +34,15 @@
   3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
+## 交接给顾琛（2026-12-26 晚 · v461）
+v461 已推 main（lint 0 error、全量 1708 测试过（4 shard 225 个文件）、build 过；没真机）。
+- 她要：小剧场演到一半能加人；能 @ 某个演员让 TA 接。
+- 加人 / 下台：phoneTheater.ts 新 THEATER_LIVE_MAX_CAST = 5（开演面板 THEATER_MAX_CAST 还是 3）、addTheaterCast / removeTheaterCast（至少留一个）、PhoneTheater.entered（id → 上场灰字消息 id）、theaterJustJoined、phoneTheaterCastMessage（phoneMute kind theater-join / theater-leave，灰字「X 上场了 / 下台了」，history 进所有人记录）。App addStageCast / removeStageCast；加的人群里没人在回时马上 runPhoneTurn({ continueWithoutUser, order: [id] }) 入场。buildPhoneTheaterBlock 新 joinedNames / justJoined，phoneTheaterNudge 新 joined。offStage / mutedNow / 弹幕台下 / 横幅本来就读 conversationsRef 最新 castIds，没改。
+- @：sendStageLine → sendMessage 本来就解析 @（parsePhoneUserMentions），演员的 @ 一直有效，台下的照旧被 offStage 去掉。改了：小剧场里被 @ 的（包括只发「@名字」的 summon）拿 phoneTheaterNudge({ called }) 而不是「接着最近的聊天回她」；之后 freeFlow 照旧，别的演员可能接着演（= 「那个人先接」）。
+- UI（PhoneTheater.tsx）：输入框上 .pwx-stage-castbar（台上 ≥2 人才有 @ 胶囊，theaterMentionTargets；insertStageMention 插最前、不重复）+「＋ 加人」→ .pwx-stage-castsheet（复用落幕确认框样式）；框里打 @ 弹 .pwx-stage-mention。头像表改成群里所有人（下台的人以前那几段还有头像）。
+- 测试 src/phoneTheaterV461.test.tsx；V457 头像接线断言改成新写法。
+- 没做 / 风险：窗口里她那段的「@名字」照原样显示在正文里（没剥）；castbar 多占约 35px 高（键盘下更挤），没真机；下台的人如果正在写，那条照样落下来。
+
 ## 交接给顾琛（2026-12-26 晚 · v460）
 v460 已推 main（lint 0 error、全量 1697 测试过、build 过；没真机）。
 - 她真机：v459 第一次闪「弹幕没连上」，过几分钟同一场就飘出来了（任聿晞特助「注意雪道安全」等）→ 链路是通的，失败是**间歇的**。推断：每次随机抽一个台下成员的渠道去请，抽中坏渠道 / 刚写完戏被限流（晚晚舟 key 很紧）就失败。未锁定，等她点开详情。
@@ -52,8 +62,15 @@ v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没�
 **验证**：测试 src/phoneTheaterV459.test.tsx（场景卡顺序、ghostClick、弹幕节奏/解析/接线/小字）、V456/V453 已按新行为改；`npm run lint && npm test && npm run build`；组件截图 perf-wk/stage459（esbuild 打包 entry 到 out/ 再 `node run.mjs`）。她：设置 → 应用更新 → 强制刷新，看到「当前版本：v459」。
 
 ## 改动记录
+- 2026-12-26 v461：小剧场中途加人 / 请下台（台上最多 5）+ @ 演员让 TA 先接（详见上面交接）。
 - 2026-12-26 v460：弹幕没请到可点看原因（渠道 · 模型：原因）+ 换渠道重试 + 字数放宽。
 - 2026-12-26 v459：小剧场场景卡挂在名字下；✦ 圆按钮；✕ 不再穿透到聊天列表；弹幕每段后试 + 失败小字 + 台下人数（详见上面交接）。（新的写最上面）
+
+### 2026-12-26 v461（Hark）小剧场中途加人 + @ 人回答
+- 她说：「我想有个可以半途加人，还有这个@ 人回答的功能，你看下长剧情的设置。」长剧情 / 群剧情加人是群设置「成员」卡 + 选人框（v433 客串另一套）；小剧场照这个思路做成窗口里的一个小面板，不另起数据：直接改 phone.theater.castIds。
+- 数据：PhoneTheater.entered?: Record<演员 id, 上场灰字 id>（旧数据没有）。castIds 在演出中可以变（1–5）；落幕收进 theaters 时带着最终名单（buildPhoneTheaterAfterNote 用最终名单）。
+- 提示词：刚上场且上场后没开过口 → 块里「你是刚被X中途拉上场的：先写你怎么出现在这场戏里」+ nudge joined；其他演员块里「X是中途上场的」。@：nudge called（小说番外写法接她这段）。
+- 测试 src/phoneTheaterV461.test.tsx（11 条）。**没真机、没跑 WebKit、没用真模型试入场写得怎样。**
 
 ### 2026-12-26 v458（Hark）小剧场输入框自动长高 + ⤢ 大编辑
 - 她反馈（截图 IMG_3368）：小剧场输入框太小，小说式的长段（尤其 AI 帮答草稿）挤在一个药丸里只露两行半。

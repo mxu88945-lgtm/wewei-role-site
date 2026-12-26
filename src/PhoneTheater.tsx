@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterAudienceLabel, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
+import { THEATER_BACKGROUND_MAX, THEATER_LIVE_MAX_CAST, THEATER_MAX_CAST, insertStageMention, theaterMentionTargets, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterAudienceLabel, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
 import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
 import { PhoneVoiceCard } from './PhoneWechat'
 import { swallowGhostClick } from './ghostClick'
@@ -128,7 +128,7 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
  * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
  * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
  */
-export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp, audienceCount, danmakuNote = '', danmakuDetail = '', onDismissDanmakuDetail }: {
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp, audienceCount, danmakuNote = '', danmakuDetail = '', onDismissDanmakuDetail, cast = [], audience = [], onAddCast, onRemoveCast }: {
   theater: PhoneTheater
   ended: boolean
   passages: StagePassage[]
@@ -164,6 +164,14 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   userAvatar?: string
   /** v457 AI 帮答（照搬群里那套）：传她已经写下的方向，回一版草稿；只填进输入框，她改完再点「说」。失败 throw。 */
   onHelp?: (current: string) => Promise<string>
+  /** v461 台上的人（@ 选人那排、加人面板「台上」）。 */
+  cast?: Member[]
+  /** v461 台下能拉上来的人（没被留置 / 禁言）。 */
+  audience?: Member[]
+  /** v461 中途加人：返回一句话 = 没加成（面板里显示）。 */
+  onAddCast?: (id: string) => string | void
+  /** v461 请下台：返回一句话 = 没成。 */
+  onRemoveCast?: (id: string) => string | void
 }) {
   const tap = useOneTap()
   const regenId = onRegenerate && !busy ? stageRegenTarget(passages, ended) : null
@@ -174,6 +182,27 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   const [helping, setHelping] = useState(false)
   const [helpError, setHelpError] = useState('')
   const [voiceOf, setVoiceOf] = useState<{ name: string; voices: string[] } | null>(null)
+  // v461 加人面板 / 打 @ 时弹出的选人小框
+  const [castSheet, setCastSheet] = useState(false)
+  const [castError, setCastError] = useState('')
+  const [mentionOpen, setMentionOpen] = useState(false)
+  const mentionList = theaterMentionTargets(cast)
+  const pickMention = (name: string) => {
+    setMentionOpen(false)
+    setLine((current) => /[@＠]$/.test(current) ? `${current.slice(0, -1)}@${name} ` : insertStageMention(current, name))
+    window.requestAnimationFrame(() => { const el = inputRef.current; if (!el) return; el.focus({ preventScroll: true }); const end = el.value.length; try { el.setSelectionRange(end, end) } catch { /* ignore */ } })
+  }
+  const onLineChange = (value: string) => {
+    if (mentionList.length && /[@＠]$/.test(value) && value.length > line.length) setMentionOpen(true)
+    else if (mentionOpen && !/[@＠]$/.test(value)) setMentionOpen(false)
+    setLine(value)
+  }
+  const castAction = (fn: ((id: string) => string | void) | undefined, id: string) => {
+    if (!fn) return
+    const message = fn(id)
+    setCastError(message || '')
+    if (!message) setCastSheet(false)
+  }
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false }, [])
   const help = () => {
@@ -355,10 +384,18 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
         {!ended && danmakuOn && <PhoneDanmakuLayer items={danmaku} onDone={onDanmakuDone} />}
       </div>
       {!ended && helpError && <p className="pwx-stage-help-error" role="alert"><span>AI 帮答：{helpError}</span><button type="button" aria-label="关掉这条提示" {...tap(() => setHelpError(''))}>×</button></p>}
+      {!ended && mentionOpen && mentionList.length > 0 && <div className="pwx-stage-mention" role="listbox" aria-label="@ 谁来接">
+        {mentionList.map((member) => <button key={member.id} type="button" role="option" aria-selected="false" {...tap(() => pickMention(member.name))}>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span></button>)}
+        <button type="button" className="cancel" aria-label="不 @ 了" {...tap(() => setMentionOpen(false))}>×</button>
+      </div>}
+      {!ended && (mentionList.length > 0 || onAddCast) && <div className="pwx-stage-castbar" aria-label="点头像 @ 谁来接；＋ 加人">
+        {mentionList.map((member) => <button key={member.id} type="button" className="pwx-stage-at" aria-label={`@${member.name}，让${member.name}来接`} {...tap(() => pickMention(member.name))}>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>@{member.name}</span></button>)}
+        {onAddCast && <button type="button" className="pwx-stage-addcast" aria-label="加人 / 请下台" {...tap(() => { setCastError(''); setCastSheet(true) })}>＋ 加人</button>}
+      </div>}
       {!ended && <div className="pwx-stage-input">
         {onHelp && <button type="button" className={`pwx-stage-help${helping ? ' busy' : ''}`} disabled={helping} aria-label={helping ? 'AI 帮答正在起草' : 'AI 帮答：替你起草这一段，只填进输入框'} {...tap(help)}>✦</button>}
         <div className={`pwx-stage-field${multi ? ' multi' : ''}`}>
-          <textarea ref={inputRef} rows={1} value={line} placeholder={helping ? 'AI 帮答正在起草…' : '你的台词或动作…'} onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
+          <textarea ref={inputRef} rows={1} value={line} placeholder={helping ? 'AI 帮答正在起草…' : '你的台词或动作…'} onChange={(event) => onLineChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
           {inputLines > STAGE_INPUT_EXPAND_LINES && <button type="button" className="pwx-stage-expand" aria-label="展开大编辑框" {...tap(() => setExpanded(true))}>⤢</button>}
         </div>
         <button type="button" className="pwx-stage-say" disabled={!line.trim()} {...tap(send)}>说</button>
@@ -372,6 +409,16 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
         <textarea ref={sheetRef} value={line} placeholder="你的台词或动作…" onChange={(event) => setLine(event.target.value)} />
       </div>}
       {voiceOf && <PhoneVoiceCard name={voiceOf.name} voice={voiceOf.voices.join('\n')} acts={[]} onClose={() => setVoiceOf(null)} />}
+      {castSheet && !ended && <div className="pwx-stage-confirm pwx-stage-castsheet" role="dialog" aria-label="加人">
+        <div className="pwx-stage-confirm-card">
+          <strong>台上 {cast.length}/{THEATER_LIVE_MAX_CAST}</strong>
+          <div className="pwx-stage-castlist">{cast.map((member) => <div key={member.id} className="pwx-stage-castrow">{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span>{onRemoveCast && cast.length > 1 && <button type="button" aria-label={`请${member.name}下台`} {...tap(() => castAction(onRemoveCast, member.id))}>请下台</button>}</div>)}</div>
+          <strong>台下 <small>{cast.length >= THEATER_LIVE_MAX_CAST ? '台上满了，先请一位下台' : '点一下拉上场'}</small></strong>
+          <div className="pwx-stage-castlist">{audience.length ? audience.map((member) => <button key={member.id} type="button" className="pwx-stage-castrow add" disabled={cast.length >= THEATER_LIVE_MAX_CAST} aria-label={`让${member.name}上场`} {...tap(() => { if (cast.length < THEATER_LIVE_MAX_CAST) castAction(onAddCast, member.id) })}>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span><b>上场</b></button>) : <p className="pwx-stage-castempty">台下没人能拉（被禁言 / 移出群聊的不算）。</p>}</div>
+          {castError && <p className="pwx-theater-error" role="alert">{castError}</p>}
+          <div><button type="button" {...tap(() => setCastSheet(false))}>关掉</button></div>
+        </div>
+      </div>}
       {confirming && <div className="pwx-stage-confirm" role="alertdialog" aria-label="确认落幕">
         <div className="pwx-stage-confirm-card">
           <strong>落幕？</strong>

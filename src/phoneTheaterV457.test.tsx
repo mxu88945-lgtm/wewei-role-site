@@ -72,7 +72,8 @@ describe('v457 头像', () => {
     expect(tsx).toContain('{...tap(() => { if (voices.length) setVoiceOf({ name: label, voices }) })}')
   })
   it('App 传演员头像和她的小手机头像', () => {
-    expect(app).toContain('avatars={Object.fromEntries(stage.castIds.map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}')
+    // v461 头像表也带群里所有人（中途下台的人以前那几段还有头像）
+    expect(app).toContain('avatars={Object.fromEntries([...new Set([...stage.castIds, ...(activeConversation.participantIds || [])])].map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}')
   })
 })
 

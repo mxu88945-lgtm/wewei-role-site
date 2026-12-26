@@ -569,3 +569,27 @@ html .phone-canvas button.pwx-stage-audience-btn, button.pwx-stage-audience-btn 
 .pwx-stage-dm-detail strong { display: block; font-size: 12px; color: #8f3a24; margin-bottom: 2px; }
 .pwx-stage-dm-detail p { margin: 0; white-space: pre-line; word-break: break-all; user-select: text; -webkit-user-select: text; }
 html .phone-canvas .pwx-stage-dm-detail button, .pwx-stage-dm-detail button { position: absolute; top: 4px; right: 4px; min-height: 0; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; box-shadow: none; color: #8f3a24; font-size: 18px !important; line-height: 28px; }
+
+/* v461 小剧场：@ 谁来接（台上头像一排）+ ＋ 加人 / 请下台 */
+.pwx-stage-castbar { display: flex; align-items: center; gap: 6px; flex: none; padding: 7px 14px 0; border-top: .5px solid rgba(43, 38, 34, .12); background: #efe8da; overflow-x: auto; scrollbar-width: none; font-family: -apple-system, "PingFang SC", sans-serif; }
+.pwx-stage-castbar::-webkit-scrollbar { display: none; }
+.pwx-stage-castbar + .pwx-stage-input { border-top: 0; padding-top: 7px; }
+html .phone-canvas .pwx-stage-at, .pwx-stage-at, html .phone-canvas .pwx-stage-addcast, .pwx-stage-addcast { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 0; height: 28px; margin: 0; padding: 0 10px 0 3px; border: 1px solid rgba(43, 38, 34, .14); border-radius: 14px; background: #fbf8f1; color: #5b5248; box-shadow: none; font-size: 12.5px !important; font-weight: 500 !important; white-space: nowrap; }
+html .phone-canvas .pwx-stage-addcast, .pwx-stage-addcast { margin-left: auto; padding: 0 11px; color: #3a332d; }
+.pwx-stage-at img, .pwx-stage-at i { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; background: #e9e1d2; font-style: normal; font-size: 11px; color: #766d61; }
+.pwx-stage-mention { display: flex; flex-wrap: wrap; gap: 6px; flex: none; padding: 8px 14px; border-top: .5px solid rgba(43, 38, 34, .12); background: #f6f1e7; font-family: -apple-system, "PingFang SC", sans-serif; }
+html .phone-canvas .pwx-stage-mention button, .pwx-stage-mention button { display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 34px; margin: 0; padding: 0 12px 0 4px; border: 1px solid rgba(43, 38, 34, .16); border-radius: 17px; background: #fbf8f1; color: #2b2622; box-shadow: none; font-size: 14px !important; }
+html .phone-canvas .pwx-stage-mention button.cancel, .pwx-stage-mention button.cancel { padding: 0 12px; color: #766d61; }
+.pwx-stage-mention img, .pwx-stage-mention i { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; background: #e9e1d2; font-style: normal; font-size: 12px; color: #766d61; }
+.pwx-stage-castsheet .pwx-stage-confirm-card { text-align: left; max-height: 80%; overflow-y: auto; }
+.pwx-stage-castsheet .pwx-stage-confirm-card > strong { display: block; margin: 4px 0 8px; }
+.pwx-stage-castsheet .pwx-stage-confirm-card > strong small { color: #8a8073; font-size: 12px; font-weight: 400; margin-left: 6px; }
+.pwx-stage-castsheet .pwx-stage-confirm-card div.pwx-stage-castlist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.pwx-stage-castsheet .pwx-stage-confirm-card div.pwx-stage-castrow, html .phone-canvas .pwx-stage-castsheet .pwx-stage-confirm-card button.pwx-stage-castrow, .pwx-stage-castsheet .pwx-stage-confirm-card button.pwx-stage-castrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 10px; background: rgba(43, 38, 34, .05); text-align: left; }
+.pwx-stage-castrow img, .pwx-stage-castrow i { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; background: #e9e1d2; font-style: normal; font-size: 12px; color: #766d61; }
+.pwx-stage-castrow span { flex: 1; min-width: 0; font-size: 14.5px; }
+.pwx-stage-castrow b { color: #8a4b1f; font-size: 13px; font-weight: 500; }
+html .phone-canvas .pwx-stage-castsheet .pwx-stage-castrow button, .pwx-stage-castsheet .pwx-stage-castrow button { flex: none; padding: 5px 10px; font-size: 12.5px !important; }
+.pwx-stage-castsheet .pwx-stage-confirm-card button.pwx-stage-castrow:disabled { opacity: .45; }
+.pwx-stage-castempty { margin: 0 !important; font-size: 12.5px !important; }
+.pwx-stage-castsheet .pwx-stage-confirm-card > div:last-child { grid-template-columns: 1fr; }

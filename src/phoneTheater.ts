@@ -20,11 +20,13 @@ import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, sameTheaterScene, type 
 export { parseTheaterScene, sameTheaterScene, stripTheaterSceneTag, type TheaterScene } from './theaterScene'
 
 /** v454：time / place = 顶上状态栏（开演面板可填，演员可用【场景：时间｜地点】改）。 */
-export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number; time?: string; place?: string; /** v456 环境：一句氛围（演员场景栏里写的，或她手动写的）。 */ env?: string; /** v456 演员写过一次场景栏（开场那条）。没写过 = 下一条要以场景栏开头。 */ sceneWritten?: boolean; /** v455 time/place 里有按背景猜的（不是演员写的、也不是她定的）：提示词仍要演员写【场景】。 */ sceneGuess?: boolean }
+export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number; time?: string; place?: string; /** v456 环境：一句氛围（演员场景栏里写的，或她手动写的）。 */ env?: string; /** v456 演员写过一次场景栏（开场那条）。没写过 = 下一条要以场景栏开头。 */ sceneWritten?: boolean; /** v455 time/place 里有按背景猜的（不是演员写的、也不是她定的）：提示词仍要演员写【场景】。 */ sceneGuess?: boolean; /** v461 中途上场的人：演员 id → 上场那行灰字的消息 id（还没在那之后开过口 = 刚上场）。 */ entered?: Record<string, number> }
 export type PhoneTheaterRecord = PhoneTheater & { endedAt: number; endMsgId: number }
 export type PhoneDanmaku = { name: string; text: string }
 
 export const THEATER_MAX_CAST = 3
+/** v461 开演后中途加人：台上最多 5 个（开演面板仍是 1–3）。 */
+export const THEATER_LIVE_MAX_CAST = 5
 export const THEATER_BACKGROUND_MAX = 300
 export const THEATER_TITLE_MAX = 20
 export const THEATER_LOG_MAX = 8
@@ -184,7 +186,7 @@ export function phoneTheaterMessage(id: number, kind: 'start' | 'end', input: { 
 }
 
 /** 演员这次请求的【小剧场】说明（接在群里那些说明后面，只给演员）。 */
-export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerName: string; castNames: string[]; audienceNames: string[]; userName: string }) {
+export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerName: string; castNames: string[]; audienceNames: string[]; userName: string; /** v461 中途上场的演员名字 */ joinedNames?: string[]; /** v461 这位刚中途上场、还没开过口 */ justJoined?: boolean }) {
   const others = input.castNames.filter((name) => name !== input.speakerName)
   const { time, place } = input.theater
   return [
@@ -193,6 +195,8 @@ export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerNa
     `番外背景：${input.theater.background}`,
     `此刻场景：时间 ${time || '（还没定，你按背景定）'}｜地点 ${place || '（还没定，你按背景定）'}${input.theater.env ? `｜环境 ${input.theater.env}` : ''}`,
     `上场的：${input.userName}${others.length ? `、${others.join('、')}` : ''}和你（「${input.speakerName}」）。${input.audienceNames.length ? `${input.audienceNames.join('、')}在台下看，不上场，你不用理他们。` : ''}`,
+    ...(input.justJoined ? [`你是刚被${input.userName}中途拉上场的：这次先写你怎么出现在这场戏里（自然地入场，接上眼下的情境），再接戏；别重复别人已经演过的开场。`] : []),
+    ...((input.joinedNames || []).filter((name) => name !== input.speakerName).length && !input.justJoined ? [`${(input.joinedNames || []).filter((name) => name !== input.speakerName).join('、')}是中途上场的，现在也是演员，可以和他们对戏。`] : []),
     `这场戏里不适用「一句一行、只写说出口的话、不写动作」那条群聊规则：按小说番外来写——用第三人称写「${input.speakerName}」的动作、神态、环境（旁白段落，不用括号），对白用引号“”单独成段；一次可以写两到五段、两三百字左右，留个口子给${input.userName}接戏。一条回复就是一整段戏，不要拆成一句一行的聊天消息。不替${input.userName}说话、做决定或写她的心理。${input.userName}发的消息就是她在戏里的台词和动作。`,
     `场景栏（跟正文剧情模式的场景栏同一个写法）：回复最开头连着写三行，空一行再写正文——\n${THEATER_SCENE_HEADER_FORMAT}\n它会在小剧场窗口里排成一张场景卡（时间、地点写具体，环境写一句氛围）。`,
     theaterSceneHeaderDue(input.theater)
@@ -244,6 +248,70 @@ export function endPhoneTheater<P extends { theater?: PhoneTheater; theaters?: P
 /** 从愿望预填：演员 = 许愿的人（还在群里才算），背景 = 愿望。 */
 export function theaterDraftFromWish(wish: PhoneWish, memberIds: string[]) {
   return { castIds: memberIds.includes(wish.memberId) ? [wish.memberId] : [], background: wish.text, wishId: wish.id }
+}
+
+/* ---------- v461 中途加人 / 请下台 ---------- */
+
+/** v461 中途加人：只能加群里现在的人（不在台上、没被留置 / 禁言由调用方先筛掉），台上最多 THEATER_LIVE_MAX_CAST 个。 */
+export function addTheaterCast<T extends PhoneTheater>(theater: T, id: string, memberIds: string[], joinMsgId: number): T | { error: string } {
+  if (theater.castIds.includes(id)) return { error: '已经在台上了' }
+  if (!memberIds.includes(id)) return { error: '不在群里，拉不上来' }
+  if (theater.castIds.length >= THEATER_LIVE_MAX_CAST) return { error: `台上最多 ${THEATER_LIVE_MAX_CAST} 个人` }
+  return { ...theater, castIds: [...theater.castIds, id], entered: { ...(theater.entered || {}), [id]: joinMsgId } }
+}
+
+/** v461 请下台：至少留一个演员（要全下台就落幕）。 */
+export function removeTheaterCast<T extends PhoneTheater>(theater: T, id: string): T | { error: string } {
+  if (!theater.castIds.includes(id)) return { error: '不在台上' }
+  if (theater.castIds.length <= 1) return { error: '台上只剩一个人了，要结束就点「落幕」' }
+  const entered = { ...(theater.entered || {}) }
+  delete entered[id]
+  const { entered: _old, ...rest } = theater
+  void _old
+  return { ...rest, castIds: theater.castIds.filter((item) => item !== id), ...(Object.keys(entered).length ? { entered } : {}) } as T
+}
+
+/** v461 加人 / 下台那一行灰字（窗口里也是一行小字）：text = 她看到的，history = 进所有人聊天记录的。 */
+export function phoneTheaterCastTexts(kind: 'join' | 'leave', input: { name: string; userName: string }) {
+  if (kind === 'join') return { text: `${input.name} 上场了`, history: `群主${input.userName}把${input.name}拉上了小剧场，${input.name}中途加入这场番外，接下来也是演员。` }
+  return { text: `${input.name} 下台了`, history: `群主${input.userName}请${input.name}下了台：${input.name}退出这场小剧场，回台下看戏，不再上场说话。` }
+}
+
+export function phoneTheaterCastMessage(id: number, kind: 'join' | 'leave', input: { targetId: string; name: string; userName: string }) {
+  const texts = phoneTheaterCastTexts(kind, input)
+  return {
+    id,
+    role: 'assistant' as const,
+    text: texts.text,
+    phoneNotice: true,
+    phoneMute: { kind: kind === 'join' ? 'theater-join' : 'theater-leave', targetId: input.targetId, targetName: input.name, history: texts.history } as PhoneMuteLine,
+  }
+}
+
+/** v461 这个演员是中途上场、上场后还没开过口：这次要先入场。 */
+export function theaterJustJoined(theater: PhoneTheater | null | undefined, speakerId: string, messages: Array<{ id: number; role: string; characterId?: string; phoneNotice?: boolean }>) {
+  const at = theater?.entered?.[speakerId]
+  if (typeof at !== 'number') return false
+  return !messages.some((item) => item.id > at && item.role === 'assistant' && !item.phoneNotice && item.characterId === speakerId)
+}
+
+/** v461 加人面板里的候选：台下、没被留置 / 禁言（调用方传进来的 members 已经去掉这些）。 */
+export function theaterAddCandidates<T extends { id: string }>(members: T[], theater: PhoneTheater | null | undefined) {
+  if (!theater) return []
+  return members.filter((item) => !theater.castIds.includes(item.id))
+}
+
+/** v461 @ 选人：只列台上的人；台上只有一个时不用选（返回空）。 */
+export function theaterMentionTargets<T extends { id: string }>(cast: T[]) {
+  return cast.length > 1 ? cast : []
+}
+
+/** v461 在输入框里插 @名字：已经 @ 过就不再插；插在最前面（「@名字 」+ 原来写的）。 */
+export function insertStageMention(line: string, name: string) {
+  const tag = `@${name}`
+  if (line.includes(tag)) return line
+  const rest = line.replace(/^\s+/, '')
+  return `${tag} ${rest}`
 }
 
 /* ---------- 弹幕 ---------- */
@@ -324,7 +392,9 @@ export function danmakuEnabled(phone: { theaterDanmakuOff?: boolean } | undefine
 }
 
 /** 戏里每次请求挂的那句（代替平时「接着群里聊」的那些）。 */
-export function phoneTheaterNudge(input: { userName: string; open?: boolean; allowSkip?: boolean }) {
+export function phoneTheaterNudge(input: { userName: string; open?: boolean; allowSkip?: boolean; /** v461 她 @ 了你 */ called?: boolean; /** v461 你刚中途上场 */ joined?: boolean }) {
+  if (input.called) return `${input.userName}在小剧场里 @ 了你：这一段由你来接——接她刚才的台词和动作（小说番外写法），${input.joined ? '你刚中途上场，先写你怎么出现在这场戏里，' : ''}留个口子给她。不要提及本条指令。`
+  if (input.joined) return `你刚被${input.userName}中途拉上小剧场：先写你怎么出现在这场戏里（自然入场，接上眼下的情境），再接戏往下写一段（小说番外写法）。不要提及本条指令。`
   if (input.open) return `小剧场刚开演，${input.userName}还没开口：你先开场——先写三行场景栏（时间：/地点：/环境：），空一行，再按番外背景用小说番外的写法起一段戏（旁白写环境和动作 + 引号对白），留个口子给${input.userName}接。不要提及本条指令。`
   const lines = [`小剧场还在演：接着戏往下写一段（小说番外写法），接上一位的戏或${input.userName}刚才的台词和动作。不要提及本条指令。`]
   if (input.allowSkip) lines.push('这一下你不用接戏，就只回一行 [不接话]。')

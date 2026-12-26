@@ -61,7 +61,7 @@ import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, Phone
 import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelNote, stripReactionForStreaming, stripReactionTag, takeReactionTag, toggleReaction } from './messageReactions'
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { buildPhoneWishBoardNote, buildPhoneWishNote, buildPhoneWishRecheckMessages, hasNewPhoneWishes, mergePhoneWishRecheck, parsePhoneWishRecheck, phoneWishRecheckToast, readPhoneWishes, removePhoneWish, resolvePhoneWishes, selectPhoneWishRecheckLines, setPhoneWishStatus, stripPhoneWishTags, takePhoneWishTags, type PhoneWish, type PhoneWishStatus } from './phoneWish'
-import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, DANMAKU_DETAIL_MS, danmakuFailReason, danmakuWaitMs, applyTheaterScene, buildStagePassages, stageOpeningScene, stripTheaterSceneTag, type TheaterScene, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku } from './phoneTheater'
+import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, DANMAKU_DETAIL_MS, danmakuFailReason, danmakuWaitMs, applyTheaterScene, buildStagePassages, stageOpeningScene, stripTheaterSceneTag, type TheaterScene, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku, addTheaterCast, removeTheaterCast, phoneTheaterCastMessage, theaterJustJoined, theaterAddCandidates } from './phoneTheater'
 import { PhoneDanmakuLayer, PhoneTheaterBanner, PhoneTheaterSheet, PhoneTheaterStage, type DanmakuItem } from './PhoneTheater'
 import { oneTap } from './oneTap'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
@@ -3359,7 +3359,7 @@ function App() {
       // v448 AI 管理员：只给管理员本人加一段。
       // v453 小剧场：读最新的（这一轮开始后才开演 / 落幕也算）。演员拿【小剧场】说明；戏里不给管理员说明。
       const theater = conversation.phone?.dm ? null : liveTheater(conversation.id)
-      const theaterNote = theater && theater.castIds.includes(speaker.id) ? buildPhoneTheaterBlock({ theater, speakerName: speaker.name, castNames: theater.castIds.map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean), audienceNames: members.filter((member) => !theater.castIds.includes(member.id)).map((member) => member.name), userName: identity.name }) : ''
+      const theaterNote = theater && theater.castIds.includes(speaker.id) ? buildPhoneTheaterBlock({ theater, speakerName: speaker.name, castNames: theater.castIds.map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean), audienceNames: members.filter((member) => !theater.castIds.includes(member.id)).map((member) => member.name), userName: identity.name, joinedNames: Object.keys(theater.entered || {}).filter((id) => theater.castIds.includes(id)).map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean), justJoined: theaterJustJoined(theater, speaker.id, nextMessages) }) : ''   // v461 中途上场的人 / 刚上场先入场
       const theaterAfter = conversation.phone?.dm || theater ? '' : buildPhoneTheaterAfterNote(conversationsRef.current.find((item) => item.id === conversation.id)?.phone?.theaters, Date.now(), { nameOf: (id) => characters.find((item) => item.id === id)?.name || '群友', userName: identity.name })
       const groupAdmins = conversation.phone?.dm || theater ? [] : phoneAdminIds(conversation.phone?.admins, conversation.participantIds)
       // v450 愿望板：也只给管理员本人——怎么【记下】+ 板上已经有的（别重复记）。
@@ -4479,6 +4479,35 @@ function App() {
     setStageView((current) => current?.conversationId === conversationId ? null : current)   // v454 落幕关窗口
     requestChatLatestScroll(conversationId)
   }
+  /** v461 中途加人：台下的人（没被留置 / 禁言）拉上场，留一行「X 上场了」灰字（进所有人记录）；群里没人在回就让他马上入场。返回一句话 = 没加成。 */
+  const addStageCast = (conversationId: string, id: string): string | void => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const theater = readPhoneTheater(live?.phone?.theater)
+    if (!live?.phone || !theater) return '这场戏已经落幕了'
+    if (isPhoneMuted(live.phone.mutes, id, Date.now())) return '禁言中的人拉不上来'
+    const memberIds = (live.participantIds || []).filter((item) => !isPhoneHeld(live.phone!.holding, item))
+    const lineId = nextMessageId(live.messages)
+    const next = addTheaterCast(theater, id, memberIds, lineId)
+    if ('error' in next) return next.error
+    const line = phoneTheaterCastMessage(lineId, 'join', { targetId: id, name: memberName(id), userName: identityFor(live).name }) as Message
+    patchPhoneConversation(conversationId, (item) => readPhoneTheater(item.phone?.theater)?.id === theater.id ? { ...item, messages: [...item.messages, line], phone: { ...item.phone!, theater: next } } : item)
+    requestChatLatestScroll(conversationId)
+    if (!phoneConversationBusy(conversationId)) {
+      const fresh = conversationsRef.current.find((item) => item.id === conversationId)
+      if (fresh) void runPhoneTurn(fresh, fresh.messages, { continueWithoutUser: true, order: [id] }).catch((error) => setChatError(error instanceof Error ? error.message : '回复失败'))
+    }
+  }
+  /** v461 请下台：回台下看戏（之后不再开口），留一行「X 下台了」。至少留一个演员。 */
+  const removeStageCast = (conversationId: string, id: string): string | void => {
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    const theater = readPhoneTheater(live?.phone?.theater)
+    if (!live?.phone || !theater) return '这场戏已经落幕了'
+    const next = removeTheaterCast(theater, id)
+    if ('error' in next) return next.error
+    const line = phoneTheaterCastMessage(nextMessageId(live.messages), 'leave', { targetId: id, name: memberName(id), userName: identityFor(live).name }) as Message
+    patchPhoneConversation(conversationId, (item) => readPhoneTheater(item.phone?.theater)?.id === theater.id ? { ...item, messages: [...item.messages, line], phone: { ...item.phone!, theater: next } } : item)
+    requestChatLatestScroll(conversationId)
+  }
   const togglePhoneDanmaku = (conversationId: string) => {
     const on = danmakuEnabled(conversationsRef.current.find((item) => item.id === conversationId)?.phone)
     patchPhoneConversation(conversationId, (item) => { const { theaterDanmakuOff: _old, ...phone } = item.phone!; void _old; return { ...item, phone: on ? { ...phone, theaterDanmakuOff: true } : phone } })
@@ -4711,8 +4740,11 @@ function App() {
       const allowSkip = freeFlow && !caller && free
       const banter = freeFlow && !caller && free && Boolean(freePicks.get(speakerId))
       const summoned = summon && !caller && !free && (plan.mode === 'mention')
-      const inTheater = !dm && Boolean(liveTheater(conversation.id))
-      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : summoned ? phoneSummonNudge(identity.name) : inTheater ? phoneTheaterNudge({ userName: identity.name, open: Boolean(options.theaterOpen) && calls === 1, allowSkip }) : phoneTurnNudge({ userName: identity.name, allowSkip, banter })
+      const stageNow = dm ? null : liveTheater(conversation.id)
+      const inTheater = Boolean(stageNow)
+      // v461 小剧场里她 @ 了演员：被 @ 的先接她这段（仍是小说番外写法，不用「接着聊天回她」那句）；中途上场还没开过口的先入场。
+      const calledInTheater = inTheater && !free && !caller && atIds.includes(speakerId)
+      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : inTheater ? phoneTheaterNudge({ userName: identity.name, open: Boolean(options.theaterOpen) && calls === 1, allowSkip, called: calledInTheater, joined: theaterJustJoined(stageNow, speakerId, groupMessages) }) : summoned ? phoneSummonNudge(identity.name) : phoneTurnNudge({ userName: identity.name, allowSkip, banter })
       const nudge = options.continueWithoutUser && extra && !caller && !inTheater ? `${phoneDeliveryInstruction(speaker.name, identity.name, dm, true)}\n${extra}` : extra
       phoneSkipRef.current = null
       phoneAdminRef.current = null
@@ -6698,14 +6730,18 @@ function App() {
       const ended = live?.id !== stage.id
       const conversationId = activeConversation.id
       const castNames = stage.castIds.map((id) => characters.find((item) => item.id === id)?.name || '某人')
+      // v461 台上 / 台下的人（@ 选人那排、加人面板）
+      const stageMembers = (ids: string[]) => ids.map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))
       return <PhoneTheaterStage key={stage.id} theater={stage} ended={ended} passages={(() => { const items = theaterStageItems(activeConversation, stage, isGenerating); return buildStagePassages(items, { opening: stageOpeningScene(stage, items) }) })()} castNames={castNames} userName={identityFor(activeConversation).name} multiCast={stage.castIds.length > 1}
         danmakuOn={danmakuEnabled(phone)} danmaku={danmaku.conversationId === conversationId ? danmaku.items : []} onDanmakuDone={(id) => setDanmaku((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }))}
         onToggleDanmaku={() => togglePhoneDanmaku(conversationId)} onEnd={() => endPhoneTheaterNow(conversationId)}
         audienceCount={ended ? undefined : danmakuAudienceOf(activeConversation).length} danmakuNote={danmakuNote?.conversationId === conversationId ? danmakuNote.text : ''} danmakuDetail={danmakuNote?.conversationId === conversationId ? danmakuNote.detail || '' : ''} onDismissDanmakuDetail={() => setDanmakuNote(null)}
         busy={isGenerating || phoneTurnRunningRef.current.has(conversationId)} error={stageRegenPending ? chatError : ''} onRegenerate={(id) => regenerateStageMessage(conversationId, id)} onSetScene={ended ? undefined : (scene) => setStageScene(conversationId, stage.id, scene)} onDismissError={() => { setStageRegenPending(false); setChatError('') }}
         onClose={() => { setStageRegenPending(false); stageMinimizedRef.current.add(stage.id); setStageView(null) }} onSend={(text) => { setStageRegenPending(false); sendStageLine(conversationId, text) }}
-        avatars={Object.fromEntries(stage.castIds.map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}
-        onHelp={ended ? undefined : (current) => generateStageHelperDraft(conversationId, stage.id, current)} />
+        avatars={Object.fromEntries([...new Set([...stage.castIds, ...(activeConversation.participantIds || [])])].map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}
+        onHelp={ended ? undefined : (current) => generateStageHelperDraft(conversationId, stage.id, current)}
+        cast={stageMembers(stage.castIds)} audience={ended ? [] : stageMembers(theaterAddCandidates((activeConversation.participantIds || []).filter((id) => !isPhoneHeld(phone.holding, id) && !isPhoneMuted(phone.mutes, id, Date.now())).map((id) => ({ id })), stage).map((item) => item.id))}
+        onAddCast={ended ? undefined : (id) => addStageCast(conversationId, id)} onRemoveCast={ended ? undefined : (id) => removeStageCast(conversationId, id)} />
     })()}
     {theaterSheet && activeConversation?.id === theaterSheet.conversationId && activeConversation.phone && !activeConversation.phone.dm && <PhoneTheaterSheet key={theaterSheet.conversationId + (theaterSheet.wishId || '')} members={(activeConversation.participantIds || []).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} initial={{ castIds: theaterSheet.castIds, background: theaterSheet.background }} fromWish={Boolean(theaterSheet.wishId)} onStart={(draft) => startPhoneTheater(theaterSheet.conversationId, draft, theaterSheet.wishId)} onClose={() => setTheaterSheet(null)} />}
     {redPacketSheetOpen && activeConversation?.phone && <RedPacketSendSheet dm={Boolean(activeConversation.phone.dm)} memberCount={(activeConversation.participantIds || []).length} onSend={sendRedPacket} onClose={() => setRedPacketSheetOpen(false)} />}
@@ -6944,7 +6980,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v460 · 2026.12.26 小剧场弹幕没请到时，点开关旁的「弹幕没连上」（或后面带 ! 的「台下 N 人在看」）能看到原因和用的是哪个渠道、哪个模型；第二次会换一个台下成员的渠道再试，同一个渠道就等 6 秒再试，给模型的字数也放宽了。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v461 · 2026.12.26 小剧场演到一半也能加人啦：输入框上面点「＋ 加人」，从台下挑人拉上场（台上最多 5 个），也能请谁先下台；上场的人会先自己入场再接戏。台上不止一个人时，输入框上面有一排「@名字」，点一下（或在框里打 @）就点名让 TA 先接你这段。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
