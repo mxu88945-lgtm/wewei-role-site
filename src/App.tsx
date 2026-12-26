@@ -57,7 +57,8 @@ import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
 import { PhoneWallpaperPage } from './PhoneWallpaperPage'
 import { extractInnerVoice, withInnerVoice } from './phoneInnerVoice'
-import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, PhoneKickApplyRow } from './PhoneWechat'
+import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, PhoneKickApplyRow, ReactionPicker, ReactionBadges } from './PhoneWechat'
+import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelNote, stripReactionForStreaming, stripReactionTag, takeReactionTag, toggleReaction } from './messageReactions'
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
@@ -3312,7 +3313,9 @@ function App() {
       // v365：群聊里他也记得各本幕后手记里的真心话（打通三处；私聊已有上面的 backstageDmMemory，窗口记忆已有 persona note，都不重复带）。
       const channelBackstage = conversation.phone?.dm ? '' : channelDigestFor(speaker.id, ['phone', 'persona-window'])
       const funNote = conversation.phone?.dm ? `【拍一拍】看到「👋 ${identity.name} 拍了拍 …」就是她拍了你一下，接住它；你也可以单独一行写【拍一拍：${identity.name}】拍她。偶尔用。\n${buildRedPacketNote(readRedPackets(), conversation.id, speaker.id, Date.now(), true)}`.trim() : `【拍一拍】看到「👋 某人 拍了拍 @你」就是有人拍了你，要接话；你也可以在消息最后单独一行写【拍一拍：名字】拍一个群友（他会马上出来回你）或拍${identity.name}。偶尔用，别每条都拍。\n${buildRedPacketNote(readRedPackets(), conversation.id, speaker.id, Date.now())}`
-      const noticeNote = conversation.phone?.dm ? funNote : [funNote, buildNoticeNote(activeNotice(conversation.phone?.notice), identity.name), (() => { const story = phoneStoryNoteRef.current; return story && story.conversationId === conversation.id ? story.note : '' })()].filter(Boolean).join('\n\n')
+      // v447 表情回应：每个发言者都能给她最新那条贴一个。
+      const reactNote = reactionModelNote(identity.name)
+      const noticeNote = conversation.phone?.dm ? `${funNote}\n${reactNote}` : [funNote, reactNote, buildNoticeNote(activeNotice(conversation.phone?.notice), identity.name), (() => { const story = phoneStoryNoteRef.current; return story && story.conversationId === conversation.id ? story.note : '' })()].filter(Boolean).join('\n\n')
       const pointsNote = buildPointsNote(readPoints(), [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name)
       const giftNote = buildPhoneGiftMemoryNote(readPhoneGifts(), speaker.id, identity.name)
       const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name) + phoneStageNameNote(identities.map((item) => item.name), identity.name)
@@ -3426,6 +3429,8 @@ function App() {
     }
     // v186 一起听歌：只在有歌正在放时注入，导演不注入
     if (!isDirector) { const musicNote = currentMusicNote(buildMusicNote); if (musicNote) promptMessages.push({ role: 'system', content: musicNote }) }
+    // v447 表情回应（小手机的说明在 funNote 旁边）。
+    if (!isPhone && !isDirector) promptMessages.push({ role: 'system', content: reactionModelNote(identity.name) })
     if (storedRelationshipStage) promptMessages.push({ role: 'system', content: relationshipStageLockInstruction(storedRelationshipStage) })
     if (isPhone) {
       // v413 表情：怎么发、能发哪些（她起过名字的表情 + 内置会动的）。
@@ -3503,6 +3508,24 @@ function App() {
       if (note === null) delete bookmarks[String(messageId)]
       else bookmarks[String(messageId)] = { note, createdAt: bookmarks[String(messageId)]?.createdAt || Date.now() }
       return { ...item, bookmarks }
+    }))
+  }
+
+  /** v447 表情回应：她点一个贴上，同一个再点取消，点别的替换。不触发回复。 */
+  const reactToMessage = (messageId: number, emoji: string) => {
+    if (!activeConversation) return
+    const conversationId = activeConversation.id
+    const name = identityFor(activeConversation).name
+    setConversations((current) => current.map((item) => item.id !== conversationId || !item.messages.some((message) => message.id === messageId) ? item : {
+      ...item,
+      messages: item.messages.map((message) => {
+        if (message.id !== messageId) return message
+        const reactions = toggleReaction(message.reactions, 'user', name, emoji)
+        if (reactions) return { ...message, reactions }
+        const { reactions: _old, ...rest } = message
+        void _old
+        return rest
+      }),
     }))
   }
 
@@ -3625,7 +3648,7 @@ function App() {
     setConversations((current) => {
       const exists = current.some((item) => item.id === conversationId)
       if (!exists) return [...current, { ...capturedContext.conversation, messages: pendingMessages, updatedAt: Date.now() }]
-      return current.map((item) => item.id === conversationId ? { ...item, contextSnapshots: { ...item.contextSnapshots, ...capturedContext.conversation.contextSnapshots }, messages: pendingMessages, updatedAt: Date.now() } : item)
+      return current.map((item) => item.id === conversationId ? { ...item, contextSnapshots: { ...item.contextSnapshots, ...capturedContext.conversation.contextSnapshots }, messages: carryReactions(pendingMessages, item.messages), updatedAt: Date.now() } : item)
     })
     setChatError('')
 
@@ -3753,7 +3776,7 @@ function App() {
           const staged = sanitizeAssistantOutput(output, { director: isDirector })
           // Keep partial analysis headings private, but show completed chat sentences
           // while the model is still generating the rest of its reply.
-          const preview = conversation.phone ? phoneStreamPreview(staged) : stripStatusBlocksForStreaming(stripBackstageForStreaming(staged))
+          const preview = conversation.phone ? phoneStreamPreview(staged) : stripReactionForStreaming(stripStatusBlocksForStreaming(stripBackstageForStreaming(staged)))
           if (conversation.phone && (!preview || preview === stagedVisibleOutput)) return
           stagedVisibleOutput = preview
           // About 20 visual updates per second still looks fluid, while avoiding a full
@@ -3879,10 +3902,13 @@ function App() {
       // v412 心声：清理正文会剥掉 [心声:…]，先取出来，最后放回存储的正文末尾（显示时藏在头像后面）。
       const phoneInnerVoice = conversation.phone && !isDirector ? extractInnerVoice(cleanOutput || output).voice : ''
       let phoneLockDenied = false
+      // v447 表情回应：【表情：😂】先取出来（小手机清理会把它剥掉），最后贴到她最近一条消息上。
+      const modelReaction = isDirector ? null : takeReactionTag(cleanOutput || output).emoji
       let visibleOutput = isDirector
         ? normalizeDirectorStatusOutput(cleanOutput || output)
         : conversation.phone ? stripPhoneSkipTag(cleanPhoneOutput(cleanOutput || output) || phoneLockCommand?.text || cleanOutput || output)
         : cleanOutput || output
+      if (!isDirector) visibleOutput = stripReactionTag(visibleOutput)
       // v432：有客串者时模型偶尔照着历史在段首写【自己的名字｜…】，剥掉。
       if (!conversation.phone && !isDirector && canHostCameos(conversation) && (speakingCameo || cameoActive({ ...conversation, messages: nextMessages }, characters))) {
         visibleOutput = visibleOutput.replace(new RegExp(`^\\s*【${speaker.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:｜[^】\\n]*)?】[ \\t]*\\n?`), '')
@@ -4009,15 +4035,18 @@ function App() {
       // v250 图记：他看完本轮新图写的 [图记:…]（界面已剥掉）存到她那张图上；之后的请求只带这一行。
       const imageMemo = requestOptions.continueWithoutUser ? '' : extractImageMemo(output)
       const memoTurnIds = imageMemo ? new Set(currentImageTurn(nextMessages).map((index) => nextMessages[index].id)) : null
+      // v447：贴到本轮请求时她最近那条（不是之后又发的新消息）。
+      const reactionTargetId = modelReaction ? latestUserMessageId(nextMessages) : null
+      const withModelReaction = <T extends Message>(list: T[]) => modelReaction && reactionTargetId !== null ? applyModelReaction(list, speaker.id, speaker.name, modelReaction, reactionTargetId) : list
       setConversations((current) => current.map((item) => item.id === conversationId ? {
         ...withoutUsedPlotImages(plotApplied ? consumeTemporaryPlot(item, capturedTemporaryPlot, conversation.historyRevision || 0) : item, usedImages),
-        messages: (memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message),
+        messages: withModelReaction((memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message)),
         relationshipStages: nextRelationshipStage ? { ...(item.relationshipStages || {}), [capturedCharacter.id]: nextRelationshipStage } : item.relationshipStages,
         backstageNotebook: backstageNoteText ? addBackstageNote(item.backstageNotebook, speaker.id, backstageNoteText, Date.now()) : item.backstageNotebook,
         updatedAt: Date.now(),
       } : item))
       if (backstageNoteText && conversation.backstageNotebook?.writerIds.includes(speaker.id)) setBackstageNotice({ conversationId, name: speaker.name, at: Date.now() })
-      const completed = [...nextMessages, completedMessage]
+      const completed = [...withModelReaction(nextMessages), completedMessage]
       if (requestOptions.replacement) {
         setMemoryEntries((current) => replaceConversationMemories(current, conversationId, capturedCharacter.id, conversation.historyRevision || 0, snapshot.memories.map((entry) => ({ ...entry, historyRevision: conversation.historyRevision || 0 }))) as MemoryEntryMap)
         markStoryHistoryForReview(conversationId)
@@ -4044,7 +4073,7 @@ function App() {
       if (controller.signal.aborted) {
         if (mutedAway()) return nextMessages
         const sanitizedPartial = sanitizeAssistantOutput(output, { director: Boolean(conversation.directorCharacterId && speaker.id === conversation.directorCharacterId) })
-        const partialOutput = conversation.phone ? phoneStreamPreview(sanitizedPartial) : sanitizedPartial
+        const partialOutput = conversation.phone ? phoneStreamPreview(sanitizedPartial) : stripReactionForStreaming(sanitizedPartial)
         setConversations((current) => current.map((item) => item.id === conversationId ? {
           ...item,
           messages: partialOutput
@@ -4056,7 +4085,7 @@ function App() {
         const message = error instanceof Error ? error.message : '聊天请求失败'
         const requestContext = error instanceof ChatApiError ? `（请求：${apiRequestContext(resolvedSpeakerApi)}）` : ''
         const sanitizedPartial = sanitizeAssistantOutput(output, { director: Boolean(conversation.directorCharacterId && speaker.id === conversation.directorCharacterId) })
-        const partialOutput = conversation.phone ? phoneStreamPreview(sanitizedPartial) : sanitizedPartial
+        const partialOutput = conversation.phone ? phoneStreamPreview(sanitizedPartial) : stripReactionForStreaming(sanitizedPartial)
         setChatError(`${message}${requestContext}`)
         if (partialOutput) {
           setConversations((current) => current.map((item) => item.id === conversationId ? {
@@ -5742,6 +5771,7 @@ function App() {
         '裴成砚剧场·旁白导演',
       ])
     }
+    if (!isUser && !activeConversation?.phone && displayText.includes('表情')) displayText = stripReactionTag(displayText)
     if (!isUser && activeConversation?.phone) {
       const cleaned = cleanPhoneOutput(displayText)
       displayText = cleaned || (containsPhoneReasoning(displayText) ? '（已拦截模型内部分析，未作为群聊发言。）' : displayText)
@@ -5849,20 +5879,23 @@ function App() {
       return <div key={message.id} data-message-id={message.id} className={`pwx-msg ${isUser ? 'me' : 'him'}`}>
         {pieces.map((piece, index) => <div key={piece.key} className="pwx-row">
           {avatarFor(index === 0)}
-          <div className="pwx-col">{showName && <span className="pwx-name">{authorName}</span>}{piece.node}{index === pieces.length - 1 && quoteBlock}</div>
+          <div className="pwx-col">{showName && <span className="pwx-name">{authorName}</span>}{index === 0 && message.reactions?.length ? <div className="pwx-react-anchor">{piece.node}<ReactionBadges reactions={message.reactions} side={isUser ? 'me' : 'him'} userName={identity.name} /></div> : piece.node}{index === pieces.length - 1 && quoteBlock}</div>
         </div>)}
         {versions}
       </div>
     }
 
-    return <div key={message.id} data-message-id={message.id} className={`message-row ${message.role} message-layout-${chatLayout}${archiveTheme ? ` archive-row archive-${archiveTheme}` : ''}`}>
+    const reactionBadges = message.reactions?.length ? <ReactionBadges reactions={message.reactions} side={isUser ? 'me' : 'him'} userName={identity.name} /> : null
+    return <div key={message.id} data-message-id={message.id} className={`message-row ${message.role} message-layout-${chatLayout}${archiveTheme ? ` archive-row archive-${archiveTheme}` : ''}${reactionBadges ? ' has-reactions' : ''}`}>
       {archiveTheme === 'pudding' ? <><PuddingCapsule name={authorName} avatar={avatar} user={isUser} onAvatarTap={patTarget ? () => patAvatar(patTarget.id, patTarget.name) : undefined} /><PuddingLetter user={isUser} actions={actionRow}>{content}</PuddingLetter></> : archiveTheme ? <><ArchiveHeading theme={archiveTheme} name={authorName} avatar={avatar} user={isUser} /><div className="archive-body">{content}</div></> : chatLayout === 'flat' ? <div className="message-line message-line-flat">
         <div className="message-author">{avatarNode}<span>{authorName}</span></div>
         <div className="message-flat-body">{content}</div>
       </div> : <div className="message-line message-line-bubble">
         {avatarNode}
         <div className="message-bubble-column"><span className="message-bubble-author">{authorName}</span>{content}</div>
+        {reactionBadges}
       </div>}
+      {archiveTheme || chatLayout === 'flat' ? reactionBadges : null}
       {archiveTheme !== 'pudding' && actionRow}
       {message.role === 'assistant' && (message.finishReason === 'length' || message.finishReason === 'max_tokens') && <button className="message-continue" onClick={() => setDraft('请紧接上一句，从中断处继续，不要重复已经说过的内容。')}>回复达到上限 · 点此续写</button>}
       {message.role === 'assistant' && message.finishReason === 'content_filter' && <span className="message-finish-note">接口因内容过滤提前结束</span>}
@@ -6358,7 +6391,7 @@ function App() {
         ...(target.role === 'assistant' && isLast && activeConversation.kind !== 'group' && !isGenerating ? [{ key: 'continue', label: '接着说', onSelect: () => void continueSingleTurn() }] : []),
         { key: 'more', label: '更多', onSelect: () => setMessageMenuId(target.id) },
       ]
-      return <PhoneMessageMenu anchor={phoneMenu} items={items} onClose={() => setPhoneMenu(null)} />
+      return <PhoneMessageMenu anchor={phoneMenu} items={items} onClose={() => setPhoneMenu(null)} reaction={target.phoneNotice ? undefined : { selected: target.reactions?.find((item) => item.by === 'user')?.emoji, onPick: (emoji) => reactToMessage(target.id, emoji) }} />
     })()}
     {phoneVoice && activeConversation?.phone && (() => {
       const conv = activeConversation
@@ -6384,7 +6417,7 @@ function App() {
     {phoneKickFor && activeConversation?.id === phoneKickFor.conversationId && <PhoneKickSheet key={`${phoneKickFor.conversationId}:${phoneKickFor.id}`} name={phoneKickFor.name}
       onClose={() => setPhoneKickFor(null)}
       onKick={(reason) => { const target = phoneKickFor; setPhoneKickFor(null); kickPhoneMember(target.conversationId, target.id, reason) }} />}
-    {menuMessage && <div className="message-menu-layer"><button className="drawer-backdrop" aria-label="关闭消息菜单" onClick={() => setMessageMenuId(null)} /><section className="message-action-sheet"><header><div><small>{menuMessage.role === 'assistant' ? '模型消息' : '用户消息'}</small><strong>消息操作</strong></div><button onClick={() => setMessageMenuId(null)}>×</button></header>{activeConversation?.phone && <button onClick={() => startQuoteReply(menuMessage)}>引用回复</button>}{activeConversation?.phone && <button onClick={() => { updateBookmark(menuMessage.id, activeConversation.bookmarks?.[String(menuMessage.id)] ? null : ''); setMessageMenuId(null) }}>{activeConversation.bookmarks?.[String(menuMessage.id)] ? '取消收藏' : '收藏'}</button>}<button onClick={() => createStoryBranch(menuMessage)} disabled={isGenerating}>从这里另开剧情分线</button>{!activeConversation?.phone && <button onClick={() => postMessageToMoments(menuMessage)}>发到戏外论坛</button>}{activeConversation?.phone?.dm && <button onClick={() => forwardDmToGroup(menuMessage)}>转到群里</button>}{menuMessage.role === 'assistant' ? <><button onClick={() => regenerateMessage(menuMessage)} disabled={isGenerating}>重新生成（保留旧版）</button><button onClick={() => editAssistantMessage(menuMessage)} disabled={isGenerating}>编辑改写</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => withdrawMessage(menuMessage)} disabled={isGenerating}>撤回到这里</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></> : <><button onClick={() => editAndResendUserMessage(menuMessage)} disabled={isGenerating}>编辑并重新发送</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></>}</section></div>}
+    {menuMessage && <div className="message-menu-layer"><button className="drawer-backdrop" aria-label="关闭消息菜单" onClick={() => setMessageMenuId(null)} /><section className="message-action-sheet"><header><div><small>{menuMessage.role === 'assistant' ? '模型消息' : '用户消息'}</small><strong>消息操作</strong></div><button onClick={() => setMessageMenuId(null)}>×</button></header>{!menuMessage.phoneNotice && <ReactionPicker className="in-sheet" selected={menuMessage.reactions?.find((item) => item.by === 'user')?.emoji} onPick={(emoji) => { reactToMessage(menuMessage.id, emoji); setMessageMenuId(null) }} />}{activeConversation?.phone && <button onClick={() => startQuoteReply(menuMessage)}>引用回复</button>}{activeConversation?.phone && <button onClick={() => { updateBookmark(menuMessage.id, activeConversation.bookmarks?.[String(menuMessage.id)] ? null : ''); setMessageMenuId(null) }}>{activeConversation.bookmarks?.[String(menuMessage.id)] ? '取消收藏' : '收藏'}</button>}<button onClick={() => createStoryBranch(menuMessage)} disabled={isGenerating}>从这里另开剧情分线</button>{!activeConversation?.phone && <button onClick={() => postMessageToMoments(menuMessage)}>发到戏外论坛</button>}{activeConversation?.phone?.dm && <button onClick={() => forwardDmToGroup(menuMessage)}>转到群里</button>}{menuMessage.role === 'assistant' ? <><button onClick={() => regenerateMessage(menuMessage)} disabled={isGenerating}>重新生成（保留旧版）</button><button onClick={() => editAssistantMessage(menuMessage)} disabled={isGenerating}>编辑改写</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => withdrawMessage(menuMessage)} disabled={isGenerating}>撤回到这里</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></> : <><button onClick={() => editAndResendUserMessage(menuMessage)} disabled={isGenerating}>编辑并重新发送</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></>}</section></div>}
     {exportRange && (() => {
       const total = messages.length
       const clamp = (value: string) => Math.min(total, Math.max(1, Math.floor(Number(value)) || 1))
@@ -6436,7 +6469,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v446 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v447 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

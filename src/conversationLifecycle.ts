@@ -7,9 +7,10 @@ import type { StoryScript, StoryVariable } from './storyScripts'
 import type { MessageSticker } from './phoneStickers'
 import type { PhoneMuteLine, PhoneMuteMap } from './phoneMute'
 import type { PhoneHoldMap, PhoneKickCard, PhoneKickOutcome } from './phoneKick'
+import type { MessageReaction } from './messageReactions'
 
 export type ReplyAlternative = { text: string; finishReason?: string | null; contextSnapshotId?: string }
-export type Message = { id: number; role: 'user' | 'assistant'; text: string; sensorEvent?: { events: Array<{ event: string; strength?: number; direction?: string; duration_ms?: number; timestamp?: number }>; label: string }; images?: ChatImage[]; /** v284：他在正文里用 [配图:名称] 贴出的幕后配图。 */ plotImages?: PlotImage[]; characterId?: string; finishReason?: string | null; alternatives?: ReplyAlternative[]; selectedAlternative?: number; contextSnapshotId?: string; /** 小手机群里的系统小字（例如剧情更新提醒），不发给模型、不算发言。 */ phoneNotice?: boolean; /** 本条游戏的固定抽签结果。 */ phoneGame?: PhoneGameRound; /** 小手机「引用回复」：被引用那句的快照（约 80 字）。 */ quote?: { messageId: string; author: string; text: string }; /** v413 小手机：她发的表情（库里一张 / 内置 / 粘贴来的动图）。 */ sticker?: MessageSticker; /** v418 禁言 / 解除 / 到期的灰字：history 是记进角色们聊天记录的中性写法。 */ phoneMute?: PhoneMuteLine; /** v419 留置区的人写来的入群申请卡（同意 / 拒绝）。 */ phoneKickApply?: PhoneKickCard }
+export type Message = { id: number; role: 'user' | 'assistant'; text: string; sensorEvent?: { events: Array<{ event: string; strength?: number; direction?: string; duration_ms?: number; timestamp?: number }>; label: string }; images?: ChatImage[]; /** v284：他在正文里用 [配图:名称] 贴出的幕后配图。 */ plotImages?: PlotImage[]; characterId?: string; finishReason?: string | null; alternatives?: ReplyAlternative[]; selectedAlternative?: number; contextSnapshotId?: string; /** 小手机群里的系统小字（例如剧情更新提醒），不发给模型、不算发言。 */ phoneNotice?: boolean; /** 本条游戏的固定抽签结果。 */ phoneGame?: PhoneGameRound; /** 小手机「引用回复」：被引用那句的快照（约 80 字）。 */ quote?: { messageId: string; author: string; text: string }; /** v413 小手机：她发的表情（库里一张 / 内置 / 粘贴来的动图）。 */ sticker?: MessageSticker; /** v418 禁言 / 解除 / 到期的灰字：history 是记进角色们聊天记录的中性写法。 */ phoneMute?: PhoneMuteLine; /** v419 留置区的人写来的入群申请卡（同意 / 拒绝）。 */ phoneKickApply?: PhoneKickCard; /** v447 表情回应（像 iMessage tapback）：by = 'user' 或角色 id，每人一个。旧数据没有。 */ reactions?: MessageReaction[] }
 
 export type ConversationContextSnapshot = {
   memories: LongMemoryEntry[]

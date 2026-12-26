@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import type { PhoneMenuAnchor } from './usePhoneLongPress'
+import { REACTION_EMOJIS, type MessageReaction } from './messageReactions'
 
 /**
  * v412 小手机仿微信（照顾祁砚 1.0.116 的小手机）：
@@ -9,8 +10,8 @@ import type { PhoneMenuAnchor } from './usePhoneLongPress'
  */
 export type PhoneMenuItem = { key: string; label: string; onSelect: () => void }
 
-/** 气泡上方的深灰横条菜单；放不下就放到气泡下面。刚弹出 350ms 内的点击不关（手指刚抬起）。 */
-export function PhoneMessageMenu({ anchor, items, onClose }: { anchor: PhoneMenuAnchor; items: PhoneMenuItem[]; onClose: () => void }) {
+/** 气泡上方的深灰横条菜单；放不下就放到气泡下面。刚弹出 350ms 内的点击不关（手指刚抬起）。v447：上面可以多一排表情回应。 */
+export function PhoneMessageMenu({ anchor, items, onClose, reaction }: { anchor: PhoneMenuAnchor; items: PhoneMenuItem[]; onClose: () => void; reaction?: { selected?: string; onPick: (emoji: string) => void } }) {
   const ref = useRef<HTMLDivElement>(null)
   const shownAt = useRef(Date.now())
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
@@ -28,9 +29,28 @@ export function PhoneMessageMenu({ anchor, items, onClose }: { anchor: PhoneMenu
   }, [anchor])
   const close = () => { if (Date.now() - shownAt.current > 350) onClose() }
   return <div className="pwx-menu-layer" role="presentation" onClick={close} onContextMenu={(event) => event.preventDefault()}>
-    <div ref={ref} className="pwx-menu" role="menu" style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }} onClick={(event) => event.stopPropagation()}>
-      {items.map((item) => <button key={item.key} type="button" role="menuitem" onClick={() => { onClose(); item.onSelect() }}>{item.label}</button>)}
+    <div ref={ref} className="pwx-menu-stack" style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }} onClick={(event) => event.stopPropagation()}>
+      {reaction && <ReactionPicker selected={reaction.selected} onPick={(emoji) => { onClose(); reaction.onPick(emoji) }} />}
+      <div className="pwx-menu" role="menu">
+        {items.map((item) => <button key={item.key} type="button" role="menuitem" onClick={() => { onClose(); item.onSelect() }}>{item.label}</button>)}
+      </div>
     </div>
+  </div>
+}
+
+/** v447 表情回应那一排（小手机长按菜单、主聊天消息菜单共用）。已贴的那个高亮，再点取消。 */
+export function ReactionPicker({ selected, onPick, className = '' }: { selected?: string; onPick: (emoji: string) => void; className?: string }) {
+  return <div className={`msg-reaction-picker${className ? ` ${className}` : ''}`} role="group" aria-label="表情回应">
+    {REACTION_EMOJIS.map((emoji) => <button key={emoji} type="button" className={selected === emoji ? 'is-selected' : ''} aria-pressed={selected === emoji} aria-label={selected === emoji ? `取消 ${emoji}` : `回应 ${emoji}`} onClick={() => onPick(emoji)}>{emoji}</button>)}
+  </div>
+}
+
+/** v447 贴在气泡角上的小圆徽章；群里几个人贴了就并排。side = him 压右上角，me 压左上角。 */
+export function ReactionBadges({ reactions, side, userName }: { reactions?: MessageReaction[]; side: 'him' | 'me'; userName: string }) {
+  if (!reactions?.length) return null
+  const label = reactions.map((item) => `${item.by === 'user' ? userName : item.name || '某人'} ${item.emoji}`).join('，')
+  return <div className={`msg-reactions msg-reactions-${side}`} role="img" aria-label={`表情回应：${label}`} title={label}>
+    {reactions.map((item) => <span key={item.by} className={`msg-reaction${item.by === 'user' ? ' is-mine' : ''}`}>{item.emoji}</span>)}
   </div>
 }
 

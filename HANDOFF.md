@@ -427,3 +427,11 @@
 
 ## v446 (2026-12-26)
 - 转账也不马上触发回复：sendTransfer 只追加转账行（积分照旧立即到账），她下一条消息再一起回。
+
+## v447 (2026-12-26)
+- 消息表情回应（像 iMessage tapback）：新 src/messageReactions.ts。Message 新可选字段 `reactions?: Array<{ by: 'user' | 角色id; name; emoji }>`（每人每条一个，旧数据没有也行，跟消息一起存）。可用：❤️ 👍 👎 😂 ‼️ ❓ 🥺。
+- 她贴：小手机长按菜单（PhoneMessageMenu 新 `reaction` prop）深灰条上方一排表情；主聊天「•••」消息操作单顶部同一排（ReactionPicker）。点一个贴上、同一个再点取消、点别的替换；选完菜单关。App `reactToMessage` 只改 reactions，不调用模型、不改 updatedAt。小手机系统小字（phoneNotice）不出这一排。
+- 显示：ReactionBadges 小圆徽章，他的消息压右上角、她的压左上角，群里几个人贴了并排（她的是蓝底）。小手机压在第一个气泡上（.pwx-react-anchor）；主聊天气泡布局压在 .message-line-bubble 角上，平铺/档案主题压在整条消息角上。样式在 phone-wechat.css 末尾。
+- 模型贴：回复最后单独一行【表情：😂】（只认全角【】+ 上面几个，❤/‼/❔ 等变体会归一；方括号 [表情:x] 仍是表情包）。说明：小手机 funNote 后的 reactNote（私聊、群聊都有），主聊天在音乐提示后推一条 system（导演不带）。generateAssistant 里 `takeReactionTag(cleanOutput || output)` 先取，再 stripReactionTag；贴到本轮请求时她最近一条 user 消息（by=发言者 id，name=角色名），返回的 completed 也带上，群里下一个人看得到、各自能贴。cleanPhoneOutput / phoneStreamPreview / 主聊天流式预览和中断留存 / 主聊天显示都会去掉标签，流式中半截「【表情：😂」先藏起来。新一轮开始整表覆盖消息时 carryReactions 留住已有表情。
+- 模型看得到她的回应：promptBuilder 历史里，她贴过表情的消息文本后附「（{她的身份名}给这条回了 😂）」；存储正文不改。
+- 测试 src/messageReactions.test.ts。

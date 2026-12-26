@@ -8,6 +8,7 @@ import { selectRelevantMemories, type LongMemoryEntry } from './memoryEngine'
 import { stripStageGateMetadata } from './actorContinuity'
 import { uncompressedMessages } from './contextCompression'
 import { modelVisibleMessageText, stripUiOnlyStatusBlocks } from './modelContext'
+import { withReactionPromptNote, type MessageReaction } from './messageReactions'
 import { withQuotePrefix, type MessageQuote } from './quoteReply'
 import { getStatusProtocol } from './statusProtocol'
 import { activeCharacterMemory, characterMemoryContinuityGuard, characterMemoryPrompt, planCharacterMemory, CORE_MEMORY_FULL_BUDGET } from './characterMemory'
@@ -19,7 +20,7 @@ import type { PersonaMessage } from './personaWindow'
 
 // promptRole: how the turn is sent to the model. In a group chat another
 // member's reply goes out as 'user' so the model never reads it as its own.
-type SourceMessage = { id?: number | string; createdAt?: number; role: 'user' | 'assistant'; promptRole?: 'user' | 'assistant'; text: string; characterId?: string; images?: ChatImage[]; attachments?: ChatAttachment[]; quote?: MessageQuote }
+type SourceMessage = { id?: number | string; createdAt?: number; role: 'user' | 'assistant'; promptRole?: 'user' | 'assistant'; text: string; characterId?: string; images?: ChatImage[]; attachments?: ChatAttachment[]; quote?: MessageQuote; reactions?: MessageReaction[] }
 type MemoryInput = { entries: LongMemoryEntry[]; injectPosition: string; injectPrompt: string }
 
 type PromptInput = {
@@ -548,7 +549,8 @@ ${stripStageGateMetadata(input.actorContinuityAnchor || '')}`,
     // 小手机引用回复：只在发出的请求里加前缀，存储的原文、记忆扫描都不受影响。
     const quotedText = message.role === 'user' ? withQuotePrefix(scripted, message.quote) : scripted
     const attachmentText = message.role === 'user' ? attachmentPromptText(message.attachments, attachmentTurns.has(index)) : ''
-    const text = [quotedText, attachmentText].filter(Boolean).join('\n\n')
+    // v447：她贴过表情的消息，请求里附一行小注；存储正文不改。
+    const text = withReactionPromptNote([quotedText, attachmentText].filter(Boolean).join('\n\n'), message.reactions, input.user.name)
     const recalled = imageWire.recall?.index === index ? imageWire.recall.image : null
     return { role: message.promptRole || message.role, content: message.role === 'user' ? userContentWithImages(text, message.images, imageWire.live.has(index), recalled) : text }
   }).filter((message) => Array.isArray(message.content) || String(message.content).trim())
