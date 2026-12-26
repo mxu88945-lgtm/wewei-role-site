@@ -454,3 +454,6 @@
 - UI：聊天信息「群聊名称」下一行「愿望板」（有新待办 = 小红点 + N 条待办）；聊天页 ••• 上的 pwx-more-dot 也亮（入群申请优先）。打开 / 关闭愿望板都写 wishesSeenAt。板里：待办（新条目名字旁红点）/ 延后 / 已完成（折叠），按今天/昨天/日期分组；点一条弹「待办 / 延后 / 完成」+「划掉」（删除）。空：「管理员还没记下愿望」。
 - 「重新整理」（板右上）：recheckPhoneWishes 用第一个有效管理员的渠道（conversationApiFor）一次非流式请求，最近 3 天 ≤200 条、≤12000 字的群聊 + 现有板 → JSON [{member,text}]；去 <think>，空 / 读不出再试一次（maxTokens ≥1200，第二次翻倍）。mergePhoneWishRecheck：漏的加成待办（at=now → 红点），跟任何已有条目相近的不加，只把同一人两条都是待办的明显重复并成最早那条；她选的状态不动、不删她的条目。板内 toast「新增 N 条」/「没整理成：原因」。惟境小手机没有渠道队列，没接排队。
 - 测试 src/phoneWishV450.test.ts。
+
+## v451 (2026-12-26)
+- 愿望板排版修复：行在按日期分组的 <div> 里，不是 .wx-info-group 的直接子元素，index.css 的 `.wx-info-group > button` flex 基础样式没生效（按钮默认居中、头像独占一行）。改为 `.pwx-wish-group button.pwx-wish-row` 自带 display:flex / width:100% / text-align:left / 底线，名字行靠左。
