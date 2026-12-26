@@ -4,7 +4,7 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v458**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v459**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
@@ -33,7 +33,18 @@
   3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
-## 改动记录（新的写最上面）
+## 交接给顾琛（2026-12-26 晚）
+v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没真机）。
+**做完的（4 项都做了）**
+1. 场景卡归那段戏：头像+名字 → 场景卡 → 正文。src/phoneTheater.ts buildStagePassages：演员自己写的场景栏（开场 / 转场）挂在那段 cast passage 的 `scene` 上，带卡的那条不跟上一段并段、必写名字；只有没人认领的 opening（正在演的场景）还单独放顶上；没正文的那条卡单独放。渲染 src/PhoneTheater.tsx（ownCard）。
+2. ✦ AI 帮答：48px 浅色圆按钮（#fbf8f1 + 细边），和「说」同尺寸、底边对齐（phone-wechat.css .pwx-stage-help）。
+3. ✕ 穿透：iOS pointerup 关窗后补的 click 落到群聊顶栏左上 → 打开小手机聊天列表。新 src/ghostClick.ts swallowGhostClick（捕获阶段吞 450ms 内的 click + html[data-ghost-guard] 让 #root 暂不接触摸）；useOneTap(action,{closes:true}) 用在 ✕ 和开演面板「取消」，还 stopPropagation。
+4. 弹幕：代码走查 + WebKit 组件检查（perf-wk/stage459/run.mjs）确认「触发 → 请求 → 窗口里飘」链路是通的、层在米白页上面、开关没反。**没能在她数据上锁定唯一根因**；会让她「一次都没见过」的都是静默关口：(a) 台下没人（群里除演员外没人/被留置/禁言）；(b) 台下和管理员都没配完整渠道；(c) 请求失败 / 思考模型空回 / JSON 不严格（尾逗号等）被 parseDanmaku 拒；加上 v453 节奏是一对一每轮只 1 段 → 要攒 2 段 + 30 秒，失败也清零，窗口里「重新生成」不算。改了：每段演员戏后就试（≥20 秒、一次一个，只差时间就排定时）、重新生成也算、解析放宽（尾逗号 / 一行一条「名字：弹幕」）、失败在弹幕开关旁小字「弹幕没连上」（没渠道写「…台下没人配好渠道」）4 秒 + console.warn 原因、开关旁常显「台下 N 人在看」/「台下没人」。App.tsx：danmakuAudienceOf / flashDanmakuNote / notePhoneTheaterReplies / requestPhoneDanmaku。
+**没做完 / 要她真机确认**：弹幕真实根因要看她下一场的那行小字——「台下没人」= 群成员问题；「弹幕没连上」= 渠道/模型（可看 Safari 控制台 `[weijing] 弹幕没请到：原因`）。✕ 穿透和圆按钮都没真机验。
+**验证**：测试 src/phoneTheaterV459.test.tsx（场景卡顺序、ghostClick、弹幕节奏/解析/接线/小字）、V456/V453 已按新行为改；`npm run lint && npm test && npm run build`；组件截图 perf-wk/stage459（esbuild 打包 entry 到 out/ 再 `node run.mjs`）。她：设置 → 应用更新 → 强制刷新，看到「当前版本：v459」。
+
+## 改动记录
+- 2026-12-26 v459：小剧场场景卡挂在名字下；✦ 圆按钮；✕ 不再穿透到聊天列表；弹幕每段后试 + 失败小字 + 台下人数（详见上面交接）。（新的写最上面）
 
 ### 2026-12-26 v458（Hark）小剧场输入框自动长高 + ⤢ 大编辑
 - 她反馈（截图 IMG_3368）：小剧场输入框太小，小说式的长段（尤其 AI 帮答草稿）挤在一个药丸里只露两行半。

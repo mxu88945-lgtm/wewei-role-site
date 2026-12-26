@@ -33,8 +33,11 @@ export const THEATER_AFTER_MS = 3 * 3_600_000
 export const DANMAKU_MAX_ITEMS = 4
 export const DANMAKU_MIN_ITEMS = 2
 export const DANMAKU_MAX_CHARS = 15
-export const DANMAKU_EVERY_REPLIES = 2
-export const DANMAKU_MIN_GAP_MS = 30_000
+/** v459 每段演员的戏后都试一次（还是隔 ≥20 秒、一次只请一个）。v453 是攒 2 条 + 隔 30 秒。 */
+export const DANMAKU_EVERY_REPLIES = 1
+export const DANMAKU_MIN_GAP_MS = 20_000
+/** v459 弹幕没请到时，弹幕开关旁那行小字留几秒。 */
+export const DANMAKU_NOTE_MS = 4_000
 
 const chars = (text: string, max: number) => Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('')
 const cleanBlock = (text: string, max: number) => Array.from(String(text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim()).slice(0, max).join('')
@@ -243,12 +246,23 @@ export function theaterDraftFromWish(wish: PhoneWish, memberIds: string[]) {
 
 /* ---------- 弹幕 ---------- */
 
-/** 该不该请一次弹幕：开着、没在请、演员又回了 ≥2 条、离上次 ≥30 秒、台下有人。 */
+/** 该不该请一次弹幕：开着、没在请、演员又回了 ≥1 段、离上次 ≥20 秒、台下有人。 */
 export function shouldRequestDanmaku(input: { enabled: boolean; inFlight: boolean; repliesSince: number; lastAt: number; now: number; audience: number }) {
   return input.enabled && !input.inFlight && input.audience > 0 && input.repliesSince >= DANMAKU_EVERY_REPLIES && input.now - input.lastAt >= DANMAKU_MIN_GAP_MS
 }
 
 /** 台下的人：不在戏里、没被禁言 / 移出（调用方传进来已经筛过的）。 */
+/** v459 只差「离上次不够 20 秒」时，还要等多久（ms）；别的条件不满足 → null（不用排）。 */
+export function danmakuWaitMs(input: { enabled: boolean; inFlight: boolean; repliesSince: number; lastAt: number; now: number; audience: number }) {
+  if (!input.enabled || input.inFlight || input.audience <= 0 || input.repliesSince < DANMAKU_EVERY_REPLIES) return null
+  return Math.max(0, DANMAKU_MIN_GAP_MS - (input.now - input.lastAt))
+}
+
+/** v459 弹幕开关旁的小字：台下有几个人在看（没人 = 不会有弹幕，直说）。 */
+export function theaterAudienceLabel(count: number) {
+  return count > 0 ? `台下 ${count} 人在看` : '台下没人'
+}
+
 export function theaterAudience<T extends { id: string }>(members: T[], theater: PhoneTheater | null | undefined) {
   if (!theater) return []
   return members.filter((item) => !theater.castIds.includes(item.id))
@@ -272,9 +286,20 @@ export function parseDanmaku(raw: string, audience: Array<{ id: string; name: st
   const text = String(raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^[\s\S]*<\/think>/i, '').replace(/```(?:json)?/gi, '')
   const start = text.indexOf('[')
   const end = text.lastIndexOf(']')
-  if (start < 0 || end <= start) return null
-  let list: unknown
-  try { list = JSON.parse(text.slice(start, end + 1)) } catch { return null }
+  let list: unknown = null
+  if (start >= 0 && end > start) {
+    const body = text.slice(start, end + 1)
+    // v459 宽松一点：尾逗号、中文引号包键名都认。
+    for (const candidate of [body, body.replace(/,\s*([\]}])/g, '$1'), body.replace(/[“”]/g, '"').replace(/,\s*([\]}])/g, '$1')]) {
+      try { list = JSON.parse(candidate); break } catch { /* 下一个 */ }
+    }
+  }
+  if (!Array.isArray(list)) {
+    // v459 兜底：模型没给 JSON、写成一行一条「名字：弹幕」。
+    const lines = text.split(/\n+/).map((line) => line.replace(/^[\s\-*·•\d.、]+/, '').trim()).map((line) => line.match(/^([^：:\s]{1,8})\s*[：:]\s*(.+)$/)).filter((m): m is RegExpMatchArray => Boolean(m))
+    if (!lines.length) return null
+    list = lines.map((m) => ({ name: m[1], text: m[2].trim() }))
+  }
   if (!Array.isArray(list)) return null
   const out: PhoneDanmaku[] = []
   const seen = new Set<string>()
@@ -310,7 +335,7 @@ export type StageParagraph = { kind: 'narr' | 'say'; text: string }
 /** v455 'fail' = 演员这条没写出来（没连上 / 空回复 / 被过滤），窗口里画成一行可点的「X这段没写出来 · 重新生成」。 */
 /** v456 scene = 这条戏开头写的场景栏（窗口里排成场景卡）。 */
 export type StageItem = { id: number; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; text: string; typing?: boolean; scene?: TheaterScene | null; /** v457 这条的 [心声:…]（正文里已剥掉）。 */ voice?: string }
-/** v456 'scene' = 场景卡（时间 / 地点 / 环境），scene 里是内容。 */
+/** v456 'scene' = 场景卡（时间 / 地点 / 环境），scene 里是内容。v459 cast 段也可带 scene：这段开头的场景卡（画在名字下、正文上）。 */
 export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note' | 'fail' | 'scene'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean; scene?: TheaterScene; /** v457 这段里各条的心声（并段时按顺序）；点头像看。 */ voices?: string[] }
 
 const OPEN_QUOTE = /^[“「『"‘]/
@@ -359,18 +384,21 @@ export function stageParagraphs(text: string, options: { bareIsSay?: boolean } =
 export function buildStagePassages(items: StageItem[], options: { opening?: TheaterScene | null } = {}): StagePassage[] {
   const out: StagePassage[] = []
   // v456 场景卡：最上面一张（第一条戏自己写的场景栏，没有就用 opening：当前场景 / 按背景猜的），之后时间或地点变了再来一张。
+  // v459 戏里自己写的场景卡归那段戏：挂在那段 cast passage 的 scene 上（头像+名字 → 场景卡 → 正文）；只有 opening（没人认领）才单独一张放最上面。
   const firstCast = items.find((item) => item.kind === 'cast')
-  const open = (firstCast?.scene && (firstCast.scene.time || firstCast.scene.place) ? firstCast.scene : null) || (options.opening && (options.opening.time || options.opening.place) ? options.opening : null)
+  const ownOpen = firstCast?.scene && (firstCast.scene.time || firstCast.scene.place) ? firstCast.scene : null
+  const open = ownOpen || (options.opening && (options.opening.time || options.opening.place) ? options.opening : null)
   let lastScene: TheaterScene | null = null
-  if (open) {
+  if (open && !ownOpen) {
     out.push({ key: 'scene-open', kind: 'scene', name: '', ids: [], paragraphs: [], typing: false, scene: open })
     lastScene = open
   }
   for (const item of items) {
+    let card: TheaterScene | null = null
     if (item.kind === 'cast' && item.scene && (item.scene.time || item.scene.place) && !sameTheaterScene(lastScene, item.scene)) {
       // 只写了一项（比如只换了地点）：另一项接着上一张的。
       const scene = { time: item.scene.time || lastScene?.time, place: item.scene.place || lastScene?.place, env: item.scene.env }
-      out.push({ key: `s${item.id}`, kind: 'scene', name: '', ids: [], paragraphs: [], typing: false, scene: Object.fromEntries(Object.entries(scene).filter(([, v]) => v)) as TheaterScene })
+      card = Object.fromEntries(Object.entries(scene).filter(([, v]) => v)) as TheaterScene
       lastScene = scene
     }
     if (item.kind === 'fail') {
@@ -378,16 +406,20 @@ export function buildStagePassages(items: StageItem[], options: { opening?: Thea
       continue
     }
     const paragraphs = item.kind === 'note' ? [{ kind: 'narr' as const, text: item.text.trim() }].filter((p) => p.text) : stageParagraphs(item.text, { bareIsSay: item.kind === 'me' })
-    if (!paragraphs.length && !item.typing) continue
+    if (!paragraphs.length && !item.typing) {
+      // 这条没正文：卡没人可挂，单独放。
+      if (card) out.push({ key: `s${item.id}`, kind: 'scene', name: '', ids: [], paragraphs: [], typing: false, scene: card })
+      continue
+    }
     const last = out[out.length - 1]
-    if (last && item.kind !== 'note' && last.kind === item.kind && last.speakerId === item.speakerId && !last.typing) {
+    if (!card && last && item.kind !== 'note' && last.kind === item.kind && last.speakerId === item.speakerId && !last.typing) {
       last.ids.push(item.id)
       last.paragraphs.push(...paragraphs)
       last.typing = Boolean(item.typing)
       if (item.voice) last.voices = [...(last.voices || []), item.voice]
       continue
     }
-    out.push({ key: `p${item.id}`, kind: item.kind, ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs, typing: Boolean(item.typing), ...(item.voice ? { voices: [item.voice] } : {}) })
+    out.push({ key: `p${item.id}`, kind: item.kind, ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs, typing: Boolean(item.typing), ...(card ? { scene: card } : {}), ...(item.voice ? { voices: [item.voice] } : {}) })
   }
   return out
 }

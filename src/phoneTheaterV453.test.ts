@@ -142,13 +142,13 @@ describe('v453 弹幕', () => {
     expect(parseDanmaku('不好意思', audience)).toBeNull()
     expect(parseDanmaku('[]', audience)).toEqual([])
   })
-  it('节奏：开着、没在请、演员回了 ≥2 条、隔 ≥30 秒、台下有人', () => {
-    const base = { enabled: true, inFlight: false, repliesSince: 2, lastAt: 0, now: 30_000, audience: 2 }
+  it('节奏（v459 起）：开着、没在请、演员回了 ≥1 段、隔 ≥20 秒、台下有人', () => {
+    const base = { enabled: true, inFlight: false, repliesSince: 1, lastAt: 0, now: 20_000, audience: 2 }
     expect(shouldRequestDanmaku(base)).toBe(true)
     expect(shouldRequestDanmaku({ ...base, enabled: false })).toBe(false)
     expect(shouldRequestDanmaku({ ...base, inFlight: true })).toBe(false)
-    expect(shouldRequestDanmaku({ ...base, repliesSince: 1 })).toBe(false)
-    expect(shouldRequestDanmaku({ ...base, now: 29_999 })).toBe(false)
+    expect(shouldRequestDanmaku({ ...base, repliesSince: 0 })).toBe(false)
+    expect(shouldRequestDanmaku({ ...base, now: 19_999 })).toBe(false)
     expect(shouldRequestDanmaku({ ...base, audience: 0 })).toBe(false)
     expect(danmakuEnabled({})).toBe(true)
     expect(danmakuEnabled({ theaterDanmakuOff: true })).toBe(false)

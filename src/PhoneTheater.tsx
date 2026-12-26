@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
+import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterAudienceLabel, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
 import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
 import { PhoneVoiceCard } from './PhoneWechat'
+import { swallowGhostClick } from './ghostClick'
 import { STAGE_INPUT_EXPAND_LINES, stageInputHeight, stageInputLines } from './stageInputSize'
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -9,16 +10,19 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 type Member = { id: string; name: string; avatar?: string }
 
 /** iPhone 偶尔吞第一下：触屏 pointerup 直接执行，忽略随后的 click。 */
+/** v459 closes=true：这下会把自己所在的层关掉——拦住冒泡，并吞掉 iOS 随后补的 click（不然落到底下群聊顶栏的按钮上，打开小手机聊天列表）。 */
 function useOneTap() {
   const suppressUntil = useRef(0)
-  return (action: () => void) => ({
+  return (action: () => void, options: { closes?: boolean } = {}) => ({
     onPointerUp: (event: React.PointerEvent) => {
       if (event.pointerType !== 'touch') return
       event.preventDefault()
+      if (options.closes) { event.stopPropagation(); swallowGhostClick() }
       suppressUntil.current = Date.now() + 500
       action()
     },
-    onClick: () => {
+    onClick: (event: React.MouseEvent) => {
+      if (options.closes) event.stopPropagation()
       if (Date.now() < suppressUntil.current) return
       action()
     },
@@ -56,7 +60,7 @@ export function PhoneTheaterSheet({ members, initial, fromWish, onStart, onClose
   return <div className="pwx-theater-layer" role="dialog" aria-modal="true" aria-label="小剧场">
     <button type="button" className="pwx-theater-backdrop" aria-label="关闭小剧场" onClick={onClose} />
     <div className="pwx-theater-sheet">
-      <div className="pwx-theater-head"><button type="button" aria-label="取消" {...tap(onClose)}>取消</button><strong>🎭 小剧场</strong><button type="button" className="pwx-theater-go" disabled={!ready} {...tap(start)}>开演</button></div>
+      <div className="pwx-theater-head"><button type="button" aria-label="取消" {...tap(onClose, { closes: true })}>取消</button><strong>🎭 小剧场</strong><button type="button" className="pwx-theater-go" disabled={!ready} {...tap(start)}>开演</button></div>
       <div className="pwx-theater-body">
         <div className="pwx-theater-label">谁上场 <small>{cast.length}/{THEATER_MAX_CAST} · 其他人在台下看</small></div>
         <div className="pwx-theater-cast">
@@ -124,7 +128,7 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
  * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
  * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
  */
-export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp }: {
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp, audienceCount, danmakuNote = '' }: {
   theater: PhoneTheater
   ended: boolean
   passages: StagePassage[]
@@ -137,6 +141,10 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   onToggleDanmaku: () => void
   onEnd: () => void
   onClose: () => void
+  /** v459 台下几个人（弹幕从他们那来）；undefined = 不显示（落幕重看）。 */
+  audienceCount?: number
+  /** v459 弹幕没请到时的一行小字，App 几秒后清掉。 */
+  danmakuNote?: string
   onSend: (text: string) => void
   /** v455 有人正在写（这时不给重新生成）。 */
   busy?: boolean
@@ -281,8 +289,9 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   return <div className="pwx-stage-layer" role="dialog" aria-modal="true" aria-label={`小剧场：${theater.title || '番外'}`}>
     <div className="pwx-stage">
       <div className="pwx-stage-top">
-        <button type="button" className="pwx-stage-close" aria-label="收起小剧场，回到群聊" {...tap(onClose)}>✕</button>
+        <button type="button" className="pwx-stage-close" aria-label="收起小剧场，回到群聊" {...tap(onClose, { closes: true })}>✕</button>
         <strong className="pwx-stage-title">{theater.title || '小剧场'}</strong>
+        {!ended && (danmakuNote || audienceCount !== undefined) && <span className={`pwx-stage-audience${danmakuNote ? ' warn' : ''}`} role={danmakuNote ? 'status' : undefined}>{danmakuNote || theaterAudienceLabel(audienceCount || 0)}</span>}
         {!ended && <button type="button" className={`pwx-stage-pill${danmakuOn ? ' on' : ''}`} aria-pressed={danmakuOn} {...tap(onToggleDanmaku)}>弹幕 {danmakuOn ? '开' : '关'}</button>}
         {ended ? <span className="pwx-stage-ended">已落幕</span> : <button type="button" className="pwx-stage-end" {...tap(() => setConfirming(true))}>落幕</button>}
       </div>
@@ -312,7 +321,8 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
               const me = passage.kind === 'me'
               // v455 一对一也写名字：换人就写（演员在左上，她的在右边）。
               const label = passage.name
-              const showLabel = Boolean(label) && label !== prevName
+              const ownCard = !me && passage.kind === 'cast' ? passage.scene : undefined
+              const showLabel = Boolean(label) && (label !== prevName || Boolean(ownCard))
               prevName = label
               void multiCast
               const face = me ? userAvatar : passage.speakerId ? avatars[passage.speakerId] : undefined
@@ -325,6 +335,7 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
                     : <button type="button" className={`pwx-stage-face${voices.length ? ' has-voice' : ''}`} aria-label={voices.length ? `看${label}这段的心声` : `${label}的头像`} {...tap(() => { if (voices.length) setVoiceOf({ name: label, voices }) })}>{faceNode}</button>}
                   <span className="pwx-stage-speaker">{label}</span>
                 </div>}
+                {ownCard && <TheaterSceneCard scene={ownCard} />}
                 {passage.paragraphs.map((para, index) => <p key={index} className={para.kind === 'say' ? 'say' : 'narr'}>{para.text}</p>)}
                 {passage.typing && <p className="pwx-stage-typing" aria-label={`${passage.name}正在写`}>……</p>}
                 {regenId !== null && passage.ids[passage.ids.length - 1] === regenId && <div className="pwx-stage-regen-row"><button type="button" className="pwx-stage-regen" aria-label={`重新生成${passage.name}这段`} {...tap(() => onRegenerate?.(regenId))}>↻ 重新生成</button></div>}

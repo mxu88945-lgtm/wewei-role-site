@@ -86,9 +86,11 @@ describe('v456 窗口里的场景卡', () => {
   it('第一条戏自己的场景栏 = 最上面那张；转场再来一张；同一处不重复', () => {
     const items = [cast(1, '他推门。', { time: '午后', place: '雪道', env: '风大。' }), { id: 2, kind: 'me' as const, name: '周惟惟', text: '走吧' }, cast(3, '他跟上。', { time: '午后', place: '雪道' }), cast(4, '入夜。', { time: '深夜', place: '木屋' })]
     const passages = buildStagePassages(items, { opening: stageOpeningScene({ ...base, time: '深夜', place: '木屋' }, items) })
-    expect(passages.map((p) => p.kind)).toEqual(['scene', 'cast', 'me', 'cast', 'scene', 'cast'])
+    // v459 卡挂在那段戏上（名字 → 卡 → 正文），不再单独一段
+    expect(passages.map((p) => p.kind)).toEqual(['cast', 'me', 'cast', 'cast'])
     expect(passages[0].scene).toEqual({ time: '午后', place: '雪道', env: '风大。' })
-    expect(passages[4].scene).toEqual({ time: '深夜', place: '木屋' })
+    expect(passages[2].scene).toBeUndefined()
+    expect(passages[3].scene).toEqual({ time: '深夜', place: '木屋' })
     expect(stageRegenTarget(passages, false)).toBe(4)
   })
   it('没写过场景栏（老场次）：最上面用当前场景（猜的也算）；后面换过场 → 按背景猜', () => {
