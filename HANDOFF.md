@@ -33,6 +33,14 @@
   3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
+## 交接给顾琛（2026-12-26 晚 · v460）
+v460 已推 main（lint 0 error、全量 1697 测试过、build 过；没真机）。
+- 她真机：v459 第一次闪「弹幕没连上」，过几分钟同一场就飘出来了（任聿晞特助「注意雪道安全」等）→ 链路是通的，失败是**间歇的**。推断：每次随机抽一个台下成员的渠道去请，抽中坏渠道 / 刚写完戏被限流（晚晚舟 key 很紧）就失败。未锁定，等她点开详情。
+- 改：requestPhoneDanmaku 先筛出填全的渠道，去重取最多 2 条不同渠道；第二次换渠道重试，只有一条渠道就等 6 秒再试；maxTokens 1200→2000（重试 4000）；每次失败记「渠道名 · 模型：原因」（phoneTheater.ts danmakuFailReason：429/限流、报错原文、思考吃光字数 finish length、空回、读不出时附模型原话前 80 字）。
+- UI：flashDanmakuNote(id, text, detail)。小字 4 秒后变回「台下 N 人在看 !」，详情留 2 分钟（DANMAKU_DETAIL_MS）；小字是按钮（.pwx-stage-audience-btn），点开顶栏下 .pwx-stage-dm-detail 一块（可选中复制、× 关）。
+- 测试 src/phoneTheaterV460.test.ts；V459 一处断言改成新签名。
+- 她下一步：再遇到「弹幕没连上」就点它，截图原因给我。
+
 ## 交接给顾琛（2026-12-26 晚）
 v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没真机）。
 **做完的（4 项都做了）**
@@ -44,6 +52,7 @@ v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没�
 **验证**：测试 src/phoneTheaterV459.test.tsx（场景卡顺序、ghostClick、弹幕节奏/解析/接线/小字）、V456/V453 已按新行为改；`npm run lint && npm test && npm run build`；组件截图 perf-wk/stage459（esbuild 打包 entry 到 out/ 再 `node run.mjs`）。她：设置 → 应用更新 → 强制刷新，看到「当前版本：v459」。
 
 ## 改动记录
+- 2026-12-26 v460：弹幕没请到可点看原因（渠道 · 模型：原因）+ 换渠道重试 + 字数放宽。
 - 2026-12-26 v459：小剧场场景卡挂在名字下；✦ 圆按钮；✕ 不再穿透到聊天列表；弹幕每段后试 + 失败小字 + 台下人数（详见上面交接）。（新的写最上面）
 
 ### 2026-12-26 v458（Hark）小剧场输入框自动长高 + ⤢ 大编辑

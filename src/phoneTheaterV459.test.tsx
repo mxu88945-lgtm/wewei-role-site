@@ -110,7 +110,7 @@ describe('v459 弹幕：每段戏后都试、失败看得见、台下几人', as
     expect(app).toContain('if (!dm && liveTheater(conversation.id)) notePhoneTheaterReplies(conversation.id, 1, groupMessages)')
     expect(app).not.toContain('if (!dm && replies > 0) notePhoneTheaterReplies(conversation.id, replies)')
     expect(app).toContain('.then(() => { if (inCast) notePhoneTheaterReplies(conversationId, 1) })')
-    expect(app).toContain("flashDanmakuNote(conversationId, '弹幕没连上')")
+    expect(app).toContain("flashDanmakuNote(conversationId, '弹幕没连上', fails.join")
     expect(app).toContain('audienceCount={ended ? undefined : danmakuAudienceOf(activeConversation).length}')
   })
   it('窗口：弹幕开关旁显示台下人数 / 失败那行', () => {

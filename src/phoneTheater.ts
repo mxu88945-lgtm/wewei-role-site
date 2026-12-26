@@ -38,6 +38,8 @@ export const DANMAKU_EVERY_REPLIES = 1
 export const DANMAKU_MIN_GAP_MS = 20_000
 /** v459 弹幕没请到时，弹幕开关旁那行小字留几秒。 */
 export const DANMAKU_NOTE_MS = 4_000
+/** v460 弹幕没请到的详情（点「弹幕没连上」展开那条）留多久。 */
+export const DANMAKU_DETAIL_MS = 120_000
 
 const chars = (text: string, max: number) => Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, max).join('')
 const cleanBlock = (text: string, max: number) => Array.from(String(text || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim()).slice(0, max).join('')
@@ -477,4 +479,16 @@ export function isStageFailedReply(message: { role: string; phoneNotice?: boolea
   if (message.role !== 'assistant' || !message.characterId) return false
   if (message.phoneNotice) return message.finishReason === 'request_failed'
   return !cleanText.trim()
+}
+
+/** v460 弹幕没请到的原因，写成她看得懂的一句（窗口里点「弹幕没连上」能看到）。 */
+export function danmakuFailReason(input: { error?: unknown; output?: string; finishReason?: string | null }) {
+  if (input.error) {
+    const msg = input.error instanceof Error ? input.error.message : String(input.error)
+    if (/429|rate|limit|频繁|限流|too many/i.test(msg)) return `渠道限流了（429），刚写完戏马上请弹幕被挡：${oneLine(msg, 80)}`
+    return oneLine(msg, 120) || '请求失败'
+  }
+  const out = String(input.output || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+  if (!out) return input.finishReason === 'length' ? '模型把字数都用在思考上了，正文是空的（finish: length）' : `模型回了空的${input.finishReason ? `（finish: ${input.finishReason}）` : ''}`
+  return `读不出弹幕，模型回的是：${oneLine(out, 80)}${input.finishReason === 'length' ? '（被截断）' : ''}`
 }

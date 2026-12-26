@@ -128,7 +128,7 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
  * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
  * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
  */
-export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp, audienceCount, danmakuNote = '' }: {
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp, audienceCount, danmakuNote = '', danmakuDetail = '', onDismissDanmakuDetail }: {
   theater: PhoneTheater
   ended: boolean
   passages: StagePassage[]
@@ -145,6 +145,9 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   audienceCount?: number
   /** v459 弹幕没请到时的一行小字，App 几秒后清掉。 */
   danmakuNote?: string
+  /** v460 弹幕没请到的原因（渠道 · 模型：原因），点小字展开。 */
+  danmakuDetail?: string
+  onDismissDanmakuDetail?: () => void
   onSend: (text: string) => void
   /** v455 有人正在写（这时不给重新生成）。 */
   busy?: boolean
@@ -166,6 +169,7 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   const regenId = onRegenerate && !busy ? stageRegenTarget(passages, ended) : null
   const [line, setLine] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
   const [sceneDraft, setSceneDraft] = useState<{ time: string; place: string; env: string } | null>(null)
   const [helping, setHelping] = useState(false)
   const [helpError, setHelpError] = useState('')
@@ -291,10 +295,13 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
       <div className="pwx-stage-top">
         <button type="button" className="pwx-stage-close" aria-label="收起小剧场，回到群聊" {...tap(onClose, { closes: true })}>✕</button>
         <strong className="pwx-stage-title">{theater.title || '小剧场'}</strong>
-        {!ended && (danmakuNote || audienceCount !== undefined) && <span className={`pwx-stage-audience${danmakuNote ? ' warn' : ''}`} role={danmakuNote ? 'status' : undefined}>{danmakuNote || theaterAudienceLabel(audienceCount || 0)}</span>}
+        {!ended && (danmakuNote || audienceCount !== undefined) && (danmakuDetail
+          ? <button type="button" className="pwx-stage-audience warn pwx-stage-audience-btn" aria-label="看弹幕没请到的原因" {...tap(() => setDetailOpen((open) => !open))}>{danmakuNote || `${theaterAudienceLabel(audienceCount || 0)} !`}</button>
+          : <span className={`pwx-stage-audience${danmakuNote ? ' warn' : ''}`} role={danmakuNote ? 'status' : undefined}>{danmakuNote || theaterAudienceLabel(audienceCount || 0)}</span>)}
         {!ended && <button type="button" className={`pwx-stage-pill${danmakuOn ? ' on' : ''}`} aria-pressed={danmakuOn} {...tap(onToggleDanmaku)}>弹幕 {danmakuOn ? '开' : '关'}</button>}
         {ended ? <span className="pwx-stage-ended">已落幕</span> : <button type="button" className="pwx-stage-end" {...tap(() => setConfirming(true))}>落幕</button>}
       </div>
+      {!ended && detailOpen && danmakuDetail && <div className="pwx-stage-dm-detail" role="status"><strong>弹幕没请到</strong><p>{danmakuDetail}</p><button type="button" aria-label="关掉" {...tap(() => { setDetailOpen(false); onDismissDanmakuDetail?.() })}>×</button></div>}
       {onSetScene && !ended
         ? <button type="button" className={`pwx-stage-status pwx-stage-status-edit${status.length ? '' : ' empty'}`} aria-label="设定时间地点" {...tap(() => setSceneDraft({ time: theater.time || '', place: theater.place || '', env: theater.env || '' }))}>{status.length ? [...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ') : <>点此设定时间地点<span> · {castNames.length ? `${castNames.join('、')} · ${userName}` : userName}</span></>}</button>
         : <div className="pwx-stage-status">{[...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ')}</div>}

@@ -61,7 +61,7 @@ import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, Phone
 import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelNote, stripReactionForStreaming, stripReactionTag, takeReactionTag, toggleReaction } from './messageReactions'
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { buildPhoneWishBoardNote, buildPhoneWishNote, buildPhoneWishRecheckMessages, hasNewPhoneWishes, mergePhoneWishRecheck, parsePhoneWishRecheck, phoneWishRecheckToast, readPhoneWishes, removePhoneWish, resolvePhoneWishes, selectPhoneWishRecheckLines, setPhoneWishStatus, stripPhoneWishTags, takePhoneWishTags, type PhoneWish, type PhoneWishStatus } from './phoneWish'
-import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, danmakuWaitMs, applyTheaterScene, buildStagePassages, stageOpeningScene, stripTheaterSceneTag, type TheaterScene, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku } from './phoneTheater'
+import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, DANMAKU_DETAIL_MS, danmakuFailReason, danmakuWaitMs, applyTheaterScene, buildStagePassages, stageOpeningScene, stripTheaterSceneTag, type TheaterScene, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku } from './phoneTheater'
 import { PhoneDanmakuLayer, PhoneTheaterBanner, PhoneTheaterSheet, PhoneTheaterStage, type DanmakuItem } from './PhoneTheater'
 import { oneTap } from './oneTap'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
@@ -690,7 +690,7 @@ function App() {
   const [danmaku, setDanmaku] = useState<{ conversationId: string; items: DanmakuItem[] }>({ conversationId: '', items: [] })
   const danmakuPaceRef = useRef(new Map<string, { theaterId: string; repliesSince: number; lastAt: number; inFlight: boolean; timer?: number }>())
   /** v459 弹幕开关旁那行小字（「弹幕没连上」），几秒后自己消失。 */
-  const [danmakuNote, setDanmakuNote] = useState<{ conversationId: string; text: string; at: number } | null>(null)
+  const [danmakuNote, setDanmakuNote] = useState<{ conversationId: string; text: string; at: number; detail?: string } | null>(null)
   // v454 小剧场窗口：开着哪一场（落幕的也能重看）；点过 ✕ 的场次这次打开 App 期间不再自动弹出；群里展开看原消息的场次。
   const [stageView, setStageView] = useState<{ conversationId: string; theaterId: string } | null>(null)
   const [stageRegenPending, setStageRegenPending] = useState(false)   // v455 窗口里点过重新生成：之后的 chatError 在窗口里显示
@@ -4505,10 +4505,12 @@ function App() {
     const members = (live.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item) && !isPhoneHeld(live.phone!.holding, item!.id) && !isPhoneMuted(live.phone!.mutes, item!.id, now))
     return theaterAudience(members, theater)
   }
-  const flashDanmakuNote = (conversationId: string, text: string) => {
+  const flashDanmakuNote = (conversationId: string, text: string, detail = '') => {
     const at = Date.now()
-    setDanmakuNote({ conversationId, text, at })
-    window.setTimeout(() => setDanmakuNote((current) => current?.at === at ? null : current), DANMAKU_NOTE_MS)
+    setDanmakuNote({ conversationId, text, at, detail })
+    // v460 小字 4 秒后变回「台下 N 人在看」，但详情留着：小字后面多个「!」可点开看原因。
+    window.setTimeout(() => setDanmakuNote((current) => current?.at === at ? { ...current, text: '' } : current), DANMAKU_NOTE_MS)
+    window.setTimeout(() => setDanmakuNote((current) => current?.at === at ? null : current), DANMAKU_DETAIL_MS)
   }
   /** v459 演员每写完一段（含窗口里重新生成）：记一笔，然后试着请一次弹幕（隔 ≥20 秒、一次一个；只差时间就排个定时）。 */
   const notePhoneTheaterReplies = (conversationId: string, replies: number, messages?: Message[]) => {
@@ -4534,11 +4536,17 @@ function App() {
       return
     }
     const routeIds = [...[...audience].sort(() => Math.random() - 0.5).map((item) => item.id), ...phoneAdminIds(live.phone.admins, live.participantIds)]
-    const routeId = routeIds.find((id) => isApiChannelComplete(conversationApiFor(live, id, api)))
+    const routeCandidates = routeIds.filter((id) => isApiChannelComplete(conversationApiFor(live, id, api)))
     pace.repliesSince = 0
     pace.lastAt = now
-    if (!routeId) { flashDanmakuNote(conversationId, '弹幕没连上：台下没人配好渠道'); return }
-    const channel = conversationApiFor(live, routeId, api)
+    if (!routeCandidates.length) { flashDanmakuNote(conversationId, '弹幕没连上：台下没人配好渠道', '台下的人和管理员都没有填全的渠道（地址 / key / 模型）。'); return }
+    // v460 第二次换一条不同的渠道（有的话）；同一条渠道刚写完戏可能被限流。
+    const channels: ApiChannel[] = []
+    for (const id of routeCandidates) {
+      const ch = conversationApiFor(live, id, api)
+      if (!channels.some((item) => item.baseUrl === ch.baseUrl && item.modelName === ch.modelName && item.apiKey === ch.apiKey)) channels.push(ch)
+      if (channels.length >= 2) break
+    }
     pace.inFlight = true
     const userName = identityFor(live).name
     const source = messagesOverride && messagesOverride.length >= live.messages.length ? messagesOverride : live.messages
@@ -4548,21 +4556,25 @@ function App() {
     })
     const messagesForModel = buildDanmakuMessages({ theater, castNames: theater.castIds.map(memberName), audience: audience.map((item) => ({ name: item.name, brief: item.personality || item.description })), userName, sceneLines })
     let items: PhoneDanmaku[] | null = null
-    let reason = ''
+    const fails: string[] = []
     try {
-      for (let attempt = 0; attempt < 2 && !items?.length; attempt += 1) {   // 空回复 / 读不出再试一次
+      for (let attempt = 0; attempt < 2 && !items?.length; attempt += 1) {   // 空回复 / 读不出 / 失败再试一次
+        const channel = channels[Math.min(attempt, channels.length - 1)]
+        const label = `${channel.name || '渠道'} · ${channel.modelName || '?'}`
+        if (attempt && channels.length < 2) await new Promise((resolve) => window.setTimeout(resolve, 6_000))
         let output = ''
-        await completeChat({ api: channel, messages: messagesForModel, temperature: 0.9, topP, maxTokens: 1200 * (attempt ? 2 : 1), streaming: false, timeoutMs: 60_000, signal: new AbortController().signal, onDelta: (delta) => { output += delta } })
-        items = parseDanmaku(output, audience)
-        if (!items?.length) reason = output.trim() ? '读不出弹幕' : '模型回了空的'
+        try {
+          const result = await completeChat({ api: channel, messages: messagesForModel, temperature: 0.9, topP, maxTokens: 2000 * (attempt ? 2 : 1), streaming: false, timeoutMs: 60_000, signal: new AbortController().signal, onDelta: (delta) => { output += delta } })
+          items = parseDanmaku(output, audience)
+          if (!items?.length) fails.push(`${label}：${danmakuFailReason({ output, finishReason: result.finishReason })}`)
+        } catch (error) { fails.push(`${label}：${danmakuFailReason({ error })}`) }
       }
-    } catch (error) { reason = error instanceof Error ? error.message : '请求失败' }
-    finally { pace.inFlight = false }
+    } finally { pace.inFlight = false }
     const still = conversationsRef.current.find((item) => item.id === conversationId)
     if (readPhoneTheater(still?.phone?.theater)?.id !== theater.id || !danmakuEnabled(still?.phone)) return
     if (!items?.length) {
-      console.warn('[weijing] 弹幕没请到：', reason)
-      flashDanmakuNote(conversationId, '弹幕没连上')
+      console.warn('[weijing] 弹幕没请到：', fails.join(' / '))
+      flashDanmakuNote(conversationId, '弹幕没连上', fails.join('\n'))
       return
     }
     showPhoneDanmaku(conversationId, items)
@@ -6689,7 +6701,7 @@ function App() {
       return <PhoneTheaterStage key={stage.id} theater={stage} ended={ended} passages={(() => { const items = theaterStageItems(activeConversation, stage, isGenerating); return buildStagePassages(items, { opening: stageOpeningScene(stage, items) }) })()} castNames={castNames} userName={identityFor(activeConversation).name} multiCast={stage.castIds.length > 1}
         danmakuOn={danmakuEnabled(phone)} danmaku={danmaku.conversationId === conversationId ? danmaku.items : []} onDanmakuDone={(id) => setDanmaku((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }))}
         onToggleDanmaku={() => togglePhoneDanmaku(conversationId)} onEnd={() => endPhoneTheaterNow(conversationId)}
-        audienceCount={ended ? undefined : danmakuAudienceOf(activeConversation).length} danmakuNote={danmakuNote?.conversationId === conversationId ? danmakuNote.text : ''}
+        audienceCount={ended ? undefined : danmakuAudienceOf(activeConversation).length} danmakuNote={danmakuNote?.conversationId === conversationId ? danmakuNote.text : ''} danmakuDetail={danmakuNote?.conversationId === conversationId ? danmakuNote.detail || '' : ''} onDismissDanmakuDetail={() => setDanmakuNote(null)}
         busy={isGenerating || phoneTurnRunningRef.current.has(conversationId)} error={stageRegenPending ? chatError : ''} onRegenerate={(id) => regenerateStageMessage(conversationId, id)} onSetScene={ended ? undefined : (scene) => setStageScene(conversationId, stage.id, scene)} onDismissError={() => { setStageRegenPending(false); setChatError('') }}
         onClose={() => { setStageRegenPending(false); stageMinimizedRef.current.add(stage.id); setStageView(null) }} onSend={(text) => { setStageRegenPending(false); sendStageLine(conversationId, text) }}
         avatars={Object.fromEntries(stage.castIds.map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}
@@ -6932,7 +6944,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v459 · 2026.12.26 小剧场里，戏中途换场的那张场景卡现在跟着说话的人走：先是他的头像和名字，下面才是场景卡，再接正文；输入框左边的 ✦ AI 帮答也换成了和「说」一样大小的浅色圆按钮；点左上 ✕ 收起小剧场会留在群聊里，不会再跳到小手机聊天列表；弹幕开关旁会写「台下 N 人在看」，他每写完一段就试着飘一次弹幕（隔 20 秒以上），没请到会小字提示「弹幕没连上」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v460 · 2026.12.26 小剧场弹幕没请到时，点开关旁的「弹幕没连上」（或后面带 ! 的「台下 N 人在看」）能看到原因和用的是哪个渠道、哪个模型；第二次会换一个台下成员的渠道再试，同一个渠道就等 6 秒再试，给模型的字数也放宽了。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

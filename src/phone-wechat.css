@@ -562,3 +562,10 @@ html .phone-canvas .pwx-stage-help-error button, .pwx-stage-help-error button { 
 
 /* v459 关掉小剧场那一下之后 ~450ms 不接触摸，免得 iOS 补的 click 点到底下群聊顶栏（ghostClick.ts）。 */
 html[data-ghost-guard] #root, html[data-ghost-guard] #root * { pointer-events: none !important; }
+
+/* v460 弹幕没请到：小字可点，展开原因 */
+html .phone-canvas button.pwx-stage-audience-btn, button.pwx-stage-audience-btn { min-height: 0; padding: 4px 2px; border: 0; background: transparent; box-shadow: none; font-size: 11.5px !important; font-weight: 400 !important; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pwx-stage-dm-detail { position: relative; margin: 6px 16px 0; padding: 9px 34px 10px 12px; border: .5px solid rgba(143, 58, 36, .25); border-radius: 10px; background: #f3e6dc; color: #5a2a1a; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12.5px; line-height: 1.5; }
+.pwx-stage-dm-detail strong { display: block; font-size: 12px; color: #8f3a24; margin-bottom: 2px; }
+.pwx-stage-dm-detail p { margin: 0; white-space: pre-line; word-break: break-all; user-select: text; -webkit-user-select: text; }
+html .phone-canvas .pwx-stage-dm-detail button, .pwx-stage-dm-detail button { position: absolute; top: 4px; right: 4px; min-height: 0; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; box-shadow: none; color: #8f3a24; font-size: 18px !important; line-height: 28px; }
