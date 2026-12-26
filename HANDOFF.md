@@ -435,3 +435,11 @@
 - 模型贴：回复最后单独一行【表情：😂】（只认全角【】+ 上面几个，❤/‼/❔ 等变体会归一；方括号 [表情:x] 仍是表情包）。说明：小手机 funNote 后的 reactNote（私聊、群聊都有），主聊天在音乐提示后推一条 system（导演不带）。generateAssistant 里 `takeReactionTag(cleanOutput || output)` 先取，再 stripReactionTag；贴到本轮请求时她最近一条 user 消息（by=发言者 id，name=角色名），返回的 completed 也带上，群里下一个人看得到、各自能贴。cleanPhoneOutput / phoneStreamPreview / 主聊天流式预览和中断留存 / 主聊天显示都会去掉标签，流式中半截「【表情：😂」先藏起来。新一轮开始整表覆盖消息时 carryReactions 留住已有表情。
 - 模型看得到她的回应：promptBuilder 历史里，她贴过表情的消息文本后附「（{她的身份名}给这条回了 😂）」；存储正文不改。
 - 测试 src/messageReactions.test.ts。
+
+## v448 (2026-12-26)
+- 小手机群聊 AI 管理员：新 src/phoneAdmin.ts。conversation.phone 新可选 `admins?: string[]`（角色 id，旧数据没有 = 无管理员）；有效管理员 = phoneAdminIds(admins, participantIds)（被移出/不在群的不算，留置区里的保留在列表里，拉回仍是管理员）。
+- 设置：群设置（phoneDraft）选中的成员卡里多一个「设为管理员」胶囊（.phone-admin-toggle，可多选）。标签：聊天里名字后、聊天信息成员格名字下显示小「管理员」（.pwx-admin-tag，phone-wechat.css）。
+- 提示词：只给管理员本人在 funNote 后加 buildPhoneAdminNote：消息最后单独一行【踢出：名字】或【禁言：名字 10分钟】（时长=PHONE_MUTE_DURATIONS 的 label），要理由、慎用，不能对她/自己/其他管理员。
+- 解析：generateAssistant 里 takePhoneAdminTag(cleanOutput || output) 先取第一个标签 → resolvePhoneAdminAction（只认管理员；名字去空格宽松匹配：全名→三字名的名→唯一包含；她的各身份名/群主/我、自己、管理员、非成员 → 忽略；时长 normalizeMuteDuration 取最接近，读不出=10分钟）。cleanPhoneOutput / phoneStreamPreview（stripPhoneAdminForStreaming 截半截）谁写的都去掉标签。
+- 执行：存进 phoneAdminRef，这条发出去后在 runPhoneTurnInner 里 runPhoneAdminAction 再核一次，复用 kickPhoneMember / setPhoneMemberMute（新可选 byAdmin=管理员名），灰字 phoneAdminMessage：「XX 被管理员 YY 移出群聊」「XX 被管理员 YY 禁言 10 分钟」（她和角色记录同一写法）；留置区理由记「被管理员YY移出」。之后申请回群/到期解除照旧。一条最多一个动作。
+- 测试 src/phoneAdminV448.test.ts。

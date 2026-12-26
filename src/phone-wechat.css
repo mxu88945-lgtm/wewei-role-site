@@ -244,6 +244,9 @@ html .phone-canvas .pwx-mute-actions button.primary { background: #07c160; color
 .pwx-avatar.is-muted::before { content: "\1F507"; position: absolute; left: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; font-size: 8px; line-height: 14px; text-align: center; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12); pointer-events: none; }
 .pwx-name .pwx-muted-tag, .wx-info-members .pwx-muted-tag { font-size: 10px; color: #a0a0a0; font-style: normal; }
 .wx-info-members .pwx-muted-tag { margin-top: -3px; }
+/* v448 AI 管理员小标签 */
+.pwx-name .pwx-admin-tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: rgba(7, 193, 96, .12); color: #07a352; font-size: 10px; font-style: normal; line-height: 14px; vertical-align: 1px; }
+.wx-info-members .pwx-admin-tag { margin-top: -3px; font-size: 10px; color: #07a352; font-style: normal; }
 .wx-info-members button.pwx-member i { background: #d8d8d8; border: 0; color: #fff; font-size: 18px; }
 
 /* v419 移出群聊 + 留置区：卡片上的「移出群聊」、确认框、群里的入群申请卡、聊天信息里的留置区、••• 上的小红点。不用毛玻璃。 */

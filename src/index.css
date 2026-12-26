@@ -696,6 +696,8 @@ button { cursor: pointer; }
 .phone-binding { display: grid; gap: 6px; padding: 0 12px 12px 46px; color: #7d7583; font-size: 12px; font-weight: 700; }
 .phone-binding select { width: 100%; min-height: 40px; border: 1px solid rgba(71,55,80,.1); border-radius: 12px; padding: 0 10px; font-size: 14px; color: #37313a; background: #fff; }
 .phone-binding-group { display: grid; }
+.phone-admin-toggle { justify-self: start; margin: 0 12px 8px 46px; min-height: 30px; padding: 0 12px; border: 1px solid rgba(71,55,80,.18); border-radius: 999px; background: transparent; color: #7d7583; font-size: 12px; font-weight: 700; }
+.phone-admin-toggle.active { border-color: rgba(7,163,82,.35); background: rgba(7,193,96,.1); color: #07a352; }
 .phone-binding-group .phone-binding + .phone-binding { margin-top: -4px; }
 .phone-binding-add { margin: 0 12px 12px 46px; min-height: 36px; border: 1px dashed rgba(71,55,80,.22); border-radius: 12px; background: transparent; color: #7d7583; font-size: 13px; font-weight: 700; }
 .phone-chat .message-row .message-bubble, .phone-chat .message-row .message-content { font-size: calc(var(--chat-font-size, 16px) * .94); line-height: 1.55; }

@@ -9,7 +9,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], onMember, held = [], onPullBack, onPurge, models }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models }: {
   title: string
   dm: boolean
   members: Member[]
@@ -24,6 +24,8 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   wallpaperLabel?: string
   /** v418 禁言中的成员（名字下面一行小字「禁言中」）。 */
   mutedIds?: string[]
+  /** v448 她设的 AI 管理员（名字下面一行小字「管理员」）。 */
+  adminIds?: string[]
   /** v418 群里点成员头像 → 禁言 / 解除禁言。 */
   onMember?: (member: Member) => void
   /** v419 已移出（留置区）的人：移出时间、理由、有没有待处理的申请。 */
@@ -42,7 +44,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
     <div className="wx-info-scroll">
       <section className="wx-info-members">
         {members.map((member) => {
-          const face = <>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span>{mutedIds.includes(member.id) && <em className="pwx-muted-tag">禁言中</em>}</>
+          const face = <>{member.avatar ? <img src={member.avatar} alt="" /> : <i>{member.name.slice(-1)}</i>}<span>{member.name}</span>{adminIds.includes(member.id) && <em className="pwx-admin-tag">管理员</em>}{mutedIds.includes(member.id) && <em className="pwx-muted-tag">禁言中</em>}</>
           return onMember && !dm ? <button key={member.id} type="button" className="pwx-member" aria-label={`${member.name}${mutedIds.includes(member.id) ? '（禁言中）' : ''}：禁言、移出群聊`} onClick={() => onMember(member)}>{face}</button> : <div key={member.id}>{face}</div>
         })}
         {onGroupSettings && <button aria-label="管理成员" onClick={onGroupSettings}><i>＋</i><span /></button>}

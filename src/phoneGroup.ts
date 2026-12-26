@@ -30,6 +30,7 @@ import { sanitizeAssistantOutput } from './outputSanitizer'
 import { stripFilmBlocks } from './filmBlock'
 import { formatHostedCameos, formatVisitCameos, type PhoneCameoArchive } from './phoneCameo'
 import { stripReactionForStreaming, stripReactionTag } from './messageReactions'
+import { stripPhoneAdminForStreaming, stripPhoneAdminTags } from './phoneAdmin'
 
 /**
  * 小手机：戏外日常群。角色卡们知道自己是惟境里的角色，用户是现实中陪他们
@@ -264,7 +265,8 @@ function stripMessageFormatTag(line: string): string | null {
 /** 小手机最终清理：任何 HTML/标签块、状态栏、场景栏、内心字段都不保留。 */
 export function cleanPhoneOutput(text: string) {
   // v447：【表情：😂】是贴给她消息的表情回应，不进正文。
-  let out = stripReactionTag(stripInnerVoice(text)).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
+  // v448：【踢出：…】【禁言：…】是管理员动作，不进正文（谁写的都去掉）。
+  let out = stripPhoneAdminTags(stripReactionTag(stripInnerVoice(text))).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
   for (let i = 0; i < 3; i += 1) out = out.replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
   out = out
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?:status|state|scene|plot)[\w-]*|status|state|scene|plot|statusbar)\b[^>]*>[\s\S]*$/gi, '')
@@ -278,7 +280,7 @@ export function cleanPhoneOutput(text: string) {
 
 /** Reveal completed chat sentences without flashing partial analysis headings or panels. */
 export function phoneStreamPreview(text: string) {
-  let candidate = stripReactionForStreaming(stripInnerVoice(text, true))
+  let candidate = stripPhoneAdminForStreaming(stripReactionForStreaming(stripInnerVoice(text, true)))
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
