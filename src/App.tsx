@@ -56,7 +56,7 @@ import { shortFailReason } from './phoneFailReason'
 import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
 import { PhoneWallpaperPage } from './PhoneWallpaperPage'
-import { extractInnerVoice, withInnerVoice } from './phoneInnerVoice'
+import { extractInnerVoice, stripInnerVoice, withInnerVoice } from './phoneInnerVoice'
 import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, PhoneKickApplyRow, ReactionPicker, ReactionBadges } from './PhoneWechat'
 import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelNote, stripReactionForStreaming, stripReactionTag, takeReactionTag, toggleReaction } from './messageReactions'
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
@@ -115,7 +115,7 @@ import { buildPersonaWindowNoteForPhone, characterAliasIds, PERSONA_WINDOWS_KEY,
 import { normalizeStoryProjects, type StoryProject } from './storyProject'
 import { buildStoryProjectPrompt, selectConversationStoryProject } from './storyProjectPrompt'
 import { buildAutomaticContinuityInput, captureAssistantMessageIds, hasUnprocessedAssistantMessages, mergeAutomaticContinuity, parseAutomaticContinuityResponse } from './storyContinuity'
-import { buildReplyHelperCardBrief, buildReplyHelperMessages, cleanReplyHelperDraft, REPLY_HELPER_MAX_TOKENS } from './replyHelper'
+import { buildReplyHelperCardBrief, buildReplyHelperMessages, cleanReplyHelperDraft, REPLY_HELPER_CARD_BUDGET, REPLY_HELPER_MAX_TOKENS } from './replyHelper'
 import { EVICTION_COMPRESSION_TRIGGER, PHONE_COMPRESSION_KEEP_RECENT, PHONE_COMPRESSION_TRIGGER, planEvictionCompression, canApplyContextCompression, planAutoContextCompression, planContextCompression, shouldStartAutoCompression, uncompressedMessages, type ContextCompressionPlan } from './contextCompression'
 import { buildMessageQuote, expandQuoteForPrompt, prioritizeAddressed, quotedParticipantIds, type MessageQuote } from './quoteReply'
 import { acceptSensorBundle, DEFAULT_SENSE_SETTINGS, PERSONA_SENSE_EVENT, labelForEvent, sensorEventPrompt, SenseInteractionRuntime, stripSenseNotice, type SenseSettings, type SensorEventBundle } from './senseInteraction'
@@ -6046,7 +6046,9 @@ function App() {
       // v455 没写出来的（没连上 / 空回复 / 被过滤 / 卡在「正在回应…」）：一行可点的「X这段没写出来 · 重新生成」。
       if (!streaming && !(generating && pending) && isStageFailedReply(message, text)) return [{ id: message.id, kind: 'fail', speakerId: message.characterId, name, text: '' }]
       if (!text && !streaming) return []
-      return [{ id: message.id, kind: 'cast', speakerId: message.characterId, name, text, typing: streaming, ...(scene ? { scene } : {}) }]
+      // v457 心声：cleanPhoneOutput 已经把 [心声:…] 剥掉，这里取出来挂在这段上，窗口里点头像看。
+      const voice = streaming || pending ? '' : extractInnerVoice(message.text || '').voice
+      return [{ id: message.id, kind: 'cast', speakerId: message.characterId, name, text, typing: streaming, ...(scene ? { scene } : {}), ...(voice ? { voice } : {}) }]
     })
   }
   /** v455 小剧场窗口里的「重新生成」：跟群里长按「重新生成」同一条路（regenerateMessage），用的是她现在给这个人设的模型 / 渠道；戏的提示词块照常带上，外加演员那句 nudge。 */
@@ -6057,6 +6059,45 @@ function App() {
     setStageRegenPending(true)
     const inCast = Boolean(readPhoneTheater(activeConversation.phone?.theater)?.castIds.includes(message.characterId || ''))
     void regenerateMessage(message, inCast ? { phoneNudge: phoneTheaterNudge({ userName: identityFor(activeConversation).name, open: false, allowSkip: false }) } : {})
+  }
+  /**
+   * v457 小剧场窗口里的 AI 帮答：照搬群里「AI 帮答」——同一个渠道 / 模型（AI 帮答设置）、同一份 buildReplyHelperMessages、
+   * 同样的参数和 90 秒超时、cleanReplyHelperDraft；只多给番外背景、此刻场景和窗口里的戏（最近 30 段），角色卡换成上场的人。
+   * 回草稿给窗口填进输入框（不发）；失败 throw，窗口里一行小字。
+   */
+  const generateStageHelperDraft = async (conversationId: string, theaterId: string, currentLine: string) => {
+    const conversation = conversationsRef.current.find((item) => item.id === conversationId)
+    const stage = readPhoneTheater(conversation?.phone?.theater)
+    if (!conversation || !stage || stage.id !== theaterId) throw new Error('这场戏已经落幕了')
+    const baseChannel = apiChannels.find((item) => item.id === replyHelperApiId) || api
+    const helperApi = withApiModel(baseChannel, replyHelperModelName || baseChannel.modelName)
+    if (!helperApi.baseUrl.trim() || !helperApi.apiKey.trim() || !helperApi.modelName.trim()) throw new Error('API 尚未配置完整，请在「AI 帮答设置」中选择渠道和模型。')
+    const who = identityFor(conversation)
+    const cast = stage.castIds.map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item))
+    const cardText = cast.map((item) => buildReplyHelperCardBrief(item, who.name)).filter(Boolean).join('\n\n━━━━\n\n')
+    const recent = theaterStageItems(conversation, stage, false).filter((item) => item.kind === 'cast' || item.kind === 'me').slice(-30)
+    const promptMessages = buildReplyHelperMessages({
+      userName: who.name,
+      userDescription: who.description,
+      conversationTitle: `${shownTitle(conversation)} · 小剧场${stage.title ? `「${stage.title}」` : ''}`,
+      characterCard: cardText.length > REPLY_HELPER_CARD_BUDGET ? `${cardText.slice(0, REPLY_HELPER_CARD_BUDGET)}\n……（角色卡过长，后面略）` : cardText,
+      currentDraft: currentLine,
+      recentMessages: recent.map((item) => ({ author: item.name, text: item.text })),
+      theater: { background: stage.background, time: stage.time, place: stage.place, env: stage.env, castNames: cast.map((item) => item.name) },
+    })
+    let output = ''
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 90_000)
+    try {
+      await completeChat({ api: helperApi, messages: promptMessages, temperature: .75, topP: .95, maxTokens: REPLY_HELPER_MAX_TOKENS, streaming: false, signal: controller.signal, onDelta: (delta) => { output += delta } })
+    } catch (error) {
+      throw new Error(controller.signal.aborted ? '等了 90 秒还没回，已停止，可以再试一次。' : error instanceof Error ? error.message : '生成失败')
+    } finally {
+      window.clearTimeout(timeout)
+    }
+    const nextDraft = stripTheaterSceneTag(stripInnerVoice(cleanReplyHelperDraft(output)), { anyHeader: true }).trim()
+    if (!nextDraft) throw new Error('模型没有生成可用草稿')
+    return nextDraft
   }
   /** v455 她在窗口里点场景栏手动改时间 / 地点（只改进行中的那场）。 */
   const setStageScene = (conversationId: string, theaterId: string, scene: { time: string; place: string; env?: string }) => {
@@ -6623,7 +6664,9 @@ function App() {
         danmakuOn={danmakuEnabled(phone)} danmaku={danmaku.conversationId === conversationId ? danmaku.items : []} onDanmakuDone={(id) => setDanmaku((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }))}
         onToggleDanmaku={() => togglePhoneDanmaku(conversationId)} onEnd={() => endPhoneTheaterNow(conversationId)}
         busy={isGenerating || phoneTurnRunningRef.current.has(conversationId)} error={stageRegenPending ? chatError : ''} onRegenerate={(id) => regenerateStageMessage(conversationId, id)} onSetScene={ended ? undefined : (scene) => setStageScene(conversationId, stage.id, scene)} onDismissError={() => { setStageRegenPending(false); setChatError('') }}
-        onClose={() => { setStageRegenPending(false); stageMinimizedRef.current.add(stage.id); setStageView(null) }} onSend={(text) => { setStageRegenPending(false); sendStageLine(conversationId, text) }} />
+        onClose={() => { setStageRegenPending(false); stageMinimizedRef.current.add(stage.id); setStageView(null) }} onSend={(text) => { setStageRegenPending(false); sendStageLine(conversationId, text) }}
+        avatars={Object.fromEntries(stage.castIds.map((id) => [id, characters.find((item) => item.id === id)?.avatar]))} userAvatar={identityFor(activeConversation).avatar}
+        onHelp={ended ? undefined : (current) => generateStageHelperDraft(conversationId, stage.id, current)} />
     })()}
     {theaterSheet && activeConversation?.id === theaterSheet.conversationId && activeConversation.phone && !activeConversation.phone.dm && <PhoneTheaterSheet key={theaterSheet.conversationId + (theaterSheet.wishId || '')} members={(activeConversation.participantIds || []).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} initial={{ castIds: theaterSheet.castIds, background: theaterSheet.background }} fromWish={Boolean(theaterSheet.wishId)} onStart={(draft) => startPhoneTheater(theaterSheet.conversationId, draft, theaterSheet.wishId)} onClose={() => setTheaterSheet(null)} />}
     {redPacketSheetOpen && activeConversation?.phone && <RedPacketSendSheet dm={Boolean(activeConversation.phone.dm)} memberCount={(activeConversation.participantIds || []).length} onSend={sendRedPacket} onClose={() => setRedPacketSheetOpen(false)} />}
@@ -6862,7 +6905,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v456 · 2026.12.26 小剧场的开场和每次转场，戏里会出现一张场景卡，跟正文剧情开头那张一样：时间、地点、环境三行，左边一道竖线。正在演的那场一打开，最上面就有一张（按现在的时间地点）。顶上那行 🕰 · 📍 还在，点它能改时间、地点，也能写一句环境。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v457 · 2026.12.26 小剧场窗口里每段名字旁边有了头像（他们在左、你在右）。点他们的头像能看这段的心声，有心声的头像右上角有一粒小点。输入框左边的 ✦ 是 AI 帮答：替你起草这一段戏，只填进输入框，你改完再点「说」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

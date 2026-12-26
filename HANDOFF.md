@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v456**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1667 过（4 个 shard 共 220 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v456 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v457**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1679 过（4 个 shard 共 221 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v457 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v457. 小剧场窗口：每段名字旁有没有 30px 圆头像（演员左、她右、她那张是小手机身份的头像）；点演员头像能不能弹出这段的心声卡（有心声的头像右上角一粒暖棕小点，没心声点了不弹）；演员是不是真的还在写 [心声]、写得俏皮一点；输入框左边 ✦ 点一下 → 闪烁 → 草稿填进输入框（不自动发）、写得像她这一段戏（第三人称动作 + 引号对白），失败时输入框上面一行小字。
   v456. 小剧场场景卡：新开一场时，演员第一条开头有没有写三行场景栏（时间：/地点：/环境：），窗口里是不是排成一张跟正文剧情开头一样的卡（左边竖线、THEATER · SCENE 小字、三行）；转场（换地方 / 过一夜）有没有再出一张；正在演的老场次一打开最上面有没有一张（按当前时间地点，没环境就两行）；顶上 🕰 · 📍 点开能不能写环境；群里「在群里展开」后那条消息开头有没有残留场景栏行（带环境的应该剥掉）。
   v455. 小剧场窗口：米白底看着舒不舒服、对白褐红字够不够清楚；顶上 iPhone 时间/电量是不是白字看不见（black-translucent 状态栏字色由 iOS 定，没法从网页改，真机看）；每段名字（他左上、她整块靠右 + 右边蓝灰线）；场景栏一开窗口有没有自动补上（老的那场应该是「🕰 周末 · 📍 雪山」之类）、演员下一条会不会写【场景】把它改成具体的；点场景栏 → 小框改时间地点；失败那段「X这段没写出来 · 重新生成」、最后一段末尾「↻ 重新生成」点一下就重写（换模型后）。
   v454. 小剧场窗口：开演后是不是直接进全屏深色窗口；戏是不是像小说一段段（旁白 / 引号对白分段、同一个人连着的几条并成一段、她的话左边一道蓝线 + 名字）；顶上 ✕ 回群里后横幅 / 群里那张「🎭 小剧场 · N 段 · 点开看」卡能不能点回来；「弹幕 开/关」；「落幕」确认框；场景栏 🕰 时间 · 📍 地点 演员转场后会不会自己变；窗口底下输入框键盘弹起时会不会被挡（iPhone）、发出去是不是马上有人接；演员是不是真的写成一整段（不再一句一行）。落幕后卡片「点开重看」。
@@ -32,6 +33,13 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v457（Hark）小剧场窗口：头像、点头像看心声、✦ AI 帮答
+- 她要：窗口里也能用 AI 帮答（照搬群里那套，只填输入框）；每段名字旁加头像；v454 藏掉的心声改成点演员头像看。
+- AI 帮答：没另起一套。App generateStageHelperDraft 照搬 generateReplyHelperDraft——同一个渠道/模型（AI 帮答设置 replyHelperApiId / replyHelperModelName）、同一份 buildReplyHelperMessages、temperature .75 / topP .95 / REPLY_HELPER_MAX_TOKENS / 非流式 / 90 秒超时、cleanReplyHelperDraft。只多给：ReplyHelperContext 新可选 theater {background, time, place, env, castNames} → system 里一段【小剧场番外｜此刻在演】（写她这一段戏：第三人称动作 + 引号对白、一到三段、不写场景栏/心声/名字前缀）；最近对话 = 窗口里的戏（theaterStageItems 的 cast/me，最近 30 段）；角色卡 = 上场的人的 buildReplyHelperCardBrief 拼起来（总长 REPLY_HELPER_CARD_BUDGET）；她输入框里已写的当 currentDraft。结果再剥一次 [心声] 和场景栏。没传 theater 时群里帮答提示词一字不变（有测试）。PhoneTheaterStage 新 prop onHelp(current) → Promise<string>：输入框左边 ✦（.pwx-stage-help，一下点按），起草中闪烁 + placeholder「AI 帮答正在起草…」，成功 setLine + focus，失败输入框上方一行「AI 帮答：原因 ×」。落幕的不给。
+- 头像：PhoneTheaterStage 新 props avatars（speakerId → 图）、userAvatar（identityFor(conv).avatar，小手机身份头像，群里她那侧同一张）。名字那行改成 .pwx-stage-who（30px 圆头像 + 名字），她的段 row-reverse 头像在最右；没图显示名字末字。
+- 心声：StageItem.voice（App 里 extractInnerVoice(message.text)，cleanPhoneOutput 本来就剥掉了正文里的 [心声:…]），StagePassage.voices（并段按顺序收齐）。演员头像是按钮：有心声 → .has-voice 右上 8px 暖棕点 + 微光，点开复用群里的 PhoneVoiceCard（渲染在 .pwx-stage-layer 里，层级稳在窗口之上；多条用换行，.pwx-stage-layer .pwx-voice-card p pre-line）；没心声点了不弹。提示词：buildPhoneTheaterBlock / phoneTheaterFinalGuard 仍要求 [心声:…]，加一句番外可以俏皮、坦白、吐槽自己（≤80 字，INNER_VOICE_MAX_CHARS 没改）。
+- 测试 src/phoneTheaterV457.test.tsx（12 条：心声并段、剥/取、提示词、SSR 头像/小点/✦ 位置、CSS、帮答同一套接线）。静态截图 /workspace/work/ww457/stage.png（真组件 SSR + 构建 CSS，假数据）。**没真机、没用真模型试帮答草稿和心声写得怎样。**
 
 ### 2026-12-26 v456（Hark）小剧场场景卡（照正文剧情开头那张）
 - 她反馈（截图 IMG_3365，谢聿衡正文剧情）：她说的「场景状态栏」是正文里那张开头场景卡——左边竖线的框、上面一行间距很开的小字（她那张卡的正则写的 LINJIANG · SCENE）、下面 时间：/地点：/环境：三行。v455 的只是顶上一行 🕰 · 📍。

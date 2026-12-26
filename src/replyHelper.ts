@@ -45,6 +45,14 @@ export type ReplyHelperContext = {
     presentCharacters: string[]
     publicEvidence: Array<{ title: string; detail: string }>
   }
+  /** v457 小剧场窗口里的帮答：照搬同一套，只多给番外背景和此刻场景，草稿写成她这一段戏（小说写法）。 */
+  theater?: {
+    background: string
+    time?: string
+    place?: string
+    env?: string
+    castNames: string[]
+  }
 }
 
 // AI 帮答是独立的草稿功能，不应继承旧版本保存在本机的全局低令牌上限。
@@ -61,6 +69,15 @@ export function buildReplyHelperMessages(context: ReplyHelperContext): ChatApiMe
 当前在场：${project.presentCharacters.join('、') || '以最近对话为准'}
 当前关系阶段：${project.relationshipStage || '沿用对话中已经形成的阶段'}
 用户当前可使用的公开证据：${project.publicEvidence.length ? project.publicEvidence.map((item) => `${item.title}：${item.detail}`).join('；') : '仅使用对话中已经明确获知的信息'}` : ''
+  const theater = context.theater
+  const name = context.userName || '用户'
+  const stage = theater ? `
+
+【小剧场番外｜此刻在演】
+番外背景：${theater.background}
+此刻场景：时间 ${theater.time || '以最近戏文为准'}｜地点 ${theater.place || '以最近戏文为准'}${theater.env ? `｜环境 ${theater.env}` : ''}
+上场的：${name}${theater.castNames.length ? `、${theater.castNames.join('、')}` : ''}
+这是一段番外小剧场，会像小说一样排版。草稿就是${name}接下来的这一段戏：用第三人称写${name}的动作、神态（旁白段落，不用括号），她说的话用引号“”单独成段；一到三段、一两百字左右，接住最后一段戏，留口子给对方。不写场景栏、不写 [心声]、不加名字前缀。` : ''
 
   return [
     {
@@ -78,7 +95,7 @@ export function buildReplyHelperMessages(context: ReplyHelperContext): ChatApiMe
 4. 不擅自替用户确认恋爱、原谅、复合、离开、赴约、相信某人、公开证据或作出其他重大决定。除非用户当前输入已经明确表达该决定，否则停在可继续选择的位置。
 5. 保留人物拉扯与用户人设，避免客服腔、总结腔、解释规则和替用户变得过度温顺。不要写“你可以这样回复”等引导语。
 6. 只输出一版可直接放入输入框的中文草稿，不加标题、代码块或前后说明。
-7. 输出完整、自然收束的回复；不要为了简短只写半句，也不要在句子、动作或标点中间截断。内容需要展开时可以写成 2—4 个自然段。${scene}${context.characterCard ? `\n\n【角色卡与世界观｜背景资料】\n${context.characterCard}` : ''}`,
+7. 输出完整、自然收束的回复；不要为了简短只写半句，也不要在句子、动作或标点中间截断。内容需要展开时可以写成 2—4 个自然段。${scene}${stage}${context.characterCard ? `\n\n【角色卡与世界观｜背景资料】\n${context.characterCard}` : ''}`,
     },
     {
       role: 'user',

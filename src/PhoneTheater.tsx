@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
 import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
+import { PhoneVoiceCard } from './PhoneWechat'
 
 type Member = { id: string; name: string; avatar?: string }
 
@@ -120,7 +121,7 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
  * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
  * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
  */
-export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene }: {
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene, avatars = {}, userAvatar, onHelp }: {
   theater: PhoneTheater
   ended: boolean
   passages: StagePassage[]
@@ -143,12 +144,35 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   onDismissError?: () => void
   /** v455 点场景栏手动设时间 / 地点（落幕的不给）。v456 加环境。 */
   onSetScene?: (scene: { time: string; place: string; env: string }) => void
+  /** v457 演员头像（speakerId → 图），名字旁边的小圆头像。 */
+  avatars?: Record<string, string | undefined>
+  /** v457 她在小手机里用的头像（群聊里她那一侧同一张）。 */
+  userAvatar?: string
+  /** v457 AI 帮答（照搬群里那套）：传她已经写下的方向，回一版草稿；只填进输入框，她改完再点「说」。失败 throw。 */
+  onHelp?: (current: string) => Promise<string>
 }) {
   const tap = useOneTap()
   const regenId = onRegenerate && !busy ? stageRegenTarget(passages, ended) : null
   const [line, setLine] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [sceneDraft, setSceneDraft] = useState<{ time: string; place: string; env: string } | null>(null)
+  const [helping, setHelping] = useState(false)
+  const [helpError, setHelpError] = useState('')
+  const [voiceOf, setVoiceOf] = useState<{ name: string; voices: string[] } | null>(null)
+  const alive = useRef(true)
+  useEffect(() => () => { alive.current = false }, [])
+  const help = () => {
+    if (!onHelp || helping) return
+    setHelping(true)
+    setHelpError('')
+    onHelp(line).then((text) => {
+      if (!alive.current) return
+      setLine(text)
+      window.requestAnimationFrame(() => inputRef.current?.focus())
+    }, (reason: unknown) => {
+      if (alive.current) setHelpError(reason instanceof Error ? reason.message : 'AI 帮答没写出来')
+    }).finally(() => { if (alive.current) setHelping(false) })
+  }
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pinned = useRef(true)
@@ -208,8 +232,16 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
               const showLabel = Boolean(label) && label !== prevName
               prevName = label
               void multiCast
+              const face = me ? userAvatar : passage.speakerId ? avatars[passage.speakerId] : undefined
+              const voices = me ? [] : passage.voices || []
+              const faceNode = face ? <img src={face} alt="" /> : <i>{label.slice(-1)}</i>
               return <section key={passage.key} className={`pwx-stage-passage${me ? ' me' : ''}`}>
-                {showLabel && <span className="pwx-stage-speaker">{label}</span>}
+                {showLabel && <div className="pwx-stage-who">
+                  {me
+                    ? <span className="pwx-stage-face" aria-hidden="true">{faceNode}</span>
+                    : <button type="button" className={`pwx-stage-face${voices.length ? ' has-voice' : ''}`} aria-label={voices.length ? `看${label}这段的心声` : `${label}的头像`} {...tap(() => { if (voices.length) setVoiceOf({ name: label, voices }) })}>{faceNode}</button>}
+                  <span className="pwx-stage-speaker">{label}</span>
+                </div>}
                 {passage.paragraphs.map((para, index) => <p key={index} className={para.kind === 'say' ? 'say' : 'narr'}>{para.text}</p>)}
                 {passage.typing && <p className="pwx-stage-typing" aria-label={`${passage.name}正在写`}>……</p>}
                 {regenId !== null && passage.ids[passage.ids.length - 1] === regenId && <div className="pwx-stage-regen-row"><button type="button" className="pwx-stage-regen" aria-label={`重新生成${passage.name}这段`} {...tap(() => onRegenerate?.(regenId))}>↻ 重新生成</button></div>}
@@ -221,10 +253,13 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
         </div>
         {!ended && danmakuOn && <PhoneDanmakuLayer items={danmaku} onDone={onDanmakuDone} />}
       </div>
+      {!ended && helpError && <p className="pwx-stage-help-error" role="alert"><span>AI 帮答：{helpError}</span><button type="button" aria-label="关掉这条提示" {...tap(() => setHelpError(''))}>×</button></p>}
       {!ended && <div className="pwx-stage-input">
-        <textarea ref={inputRef} rows={1} value={line} placeholder="你的台词或动作…" onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
+        {onHelp && <button type="button" className={`pwx-stage-help${helping ? ' busy' : ''}`} disabled={helping} aria-label={helping ? 'AI 帮答正在起草' : 'AI 帮答：替你起草这一段，只填进输入框'} {...tap(help)}>✦</button>}
+        <textarea ref={inputRef} rows={1} value={line} placeholder={helping ? 'AI 帮答正在起草…' : '你的台词或动作…'} onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
         <button type="button" className="pwx-stage-say" disabled={!line.trim()} {...tap(send)}>说</button>
       </div>}
+      {voiceOf && <PhoneVoiceCard name={voiceOf.name} voice={voiceOf.voices.join('\n')} acts={[]} onClose={() => setVoiceOf(null)} />}
       {confirming && <div className="pwx-stage-confirm" role="alertdialog" aria-label="确认落幕">
         <div className="pwx-stage-confirm-card">
           <strong>落幕？</strong>

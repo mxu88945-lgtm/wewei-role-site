@@ -193,7 +193,7 @@ export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerNa
     theaterSceneHeaderDue(input.theater)
       ? `${!time || !place ? '现在时间 / 地点还没定' : input.theater.sceneGuess ? '现在时间 / 地点只是按背景猜的' : '这是你们这场戏的开场'}：这次回复必须以场景栏开头。例如：\n${THEATER_SCENE_HEADER_EXAMPLE}`
       : `之后只有转场（过了一夜、换了地方、时间跳了）才在那条回复开头再写一次场景栏；没变就不写，直接写戏。`,
-    `一直待在戏里，不跳出来聊群聊、积分、愿望板，不写【踢出】【禁言】【记下】【退群】之类的群操作。最后仍另起一行写 [心声:…]（戏里此刻没说出口的一句）。`,
+    `一直待在戏里，不跳出来聊群聊、积分、愿望板，不写【踢出】【禁言】【记下】【退群】之类的群操作。最后仍另起一行写 [心声:…]（戏里此刻没说出口的一句，≤80 字；只在窗口里点你头像才看得到。番外是娱乐，心声可以俏皮、坦白、吐槽自己，不必端着）。`,
   ].join('\n')
 }
 
@@ -202,7 +202,7 @@ export function phoneTheaterFinalGuard(speakerName: string, userName: string, sc
   const needed = scene ? theaterSceneHeaderDue(scene) : false
   const base = `【小剧场｜输出前最后检查】
 现在在演群里的小剧场番外，不是平时的戏外聊天：按番外背景入戏，用小说番外的写法演「${speakerName}」这一段——第三人称旁白写动作、神态（不用括号），对白用引号单独成段，两到五段、别写太长；一条回复是一整段戏，不拆成一句一行的聊天；不替${userName}说话或做决定。
-不跳出戏、不写群操作标签、不写状态栏或任何 <标签>，不加自己的名字前缀。${needed ? '' : '转场（时间或地点变了）才在回复开头写三行场景栏（时间：/地点：/环境：），没变不写。'}最后一行写 [心声:…]。
+不跳出戏、不写群操作标签、不写状态栏或任何 <标签>，不加自己的名字前缀。${needed ? '' : '转场（时间或地点变了）才在回复开头写三行场景栏（时间：/地点：/环境：），没变不写。'}最后一行写 [心声:…]（没说出口的一句，可以俏皮坦白）。
 严禁输出思考过程或分析；第一行就直接是戏。`
   if (!needed) return base
   // v455 场景栏还空着 / 是猜的：放在最后检查的最末尾，写死格式和例子（模型只在「变了才写」时几乎从不写）。
@@ -309,9 +309,9 @@ export function phoneTheaterNudge(input: { userName: string; open?: boolean; all
 export type StageParagraph = { kind: 'narr' | 'say'; text: string }
 /** v455 'fail' = 演员这条没写出来（没连上 / 空回复 / 被过滤），窗口里画成一行可点的「X这段没写出来 · 重新生成」。 */
 /** v456 scene = 这条戏开头写的场景栏（窗口里排成场景卡）。 */
-export type StageItem = { id: number; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; text: string; typing?: boolean; scene?: TheaterScene | null }
+export type StageItem = { id: number; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; text: string; typing?: boolean; scene?: TheaterScene | null; /** v457 这条的 [心声:…]（正文里已剥掉）。 */ voice?: string }
 /** v456 'scene' = 场景卡（时间 / 地点 / 环境），scene 里是内容。 */
-export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note' | 'fail' | 'scene'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean; scene?: TheaterScene }
+export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note' | 'fail' | 'scene'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean; scene?: TheaterScene; /** v457 这段里各条的心声（并段时按顺序）；点头像看。 */ voices?: string[] }
 
 const OPEN_QUOTE = /^[“「『"‘]/
 const ACT_ONLY = /^(?:（([^（）]+)）|\(([^()]+)\)|\*([^*]+)\*)$/
@@ -384,9 +384,10 @@ export function buildStagePassages(items: StageItem[], options: { opening?: Thea
       last.ids.push(item.id)
       last.paragraphs.push(...paragraphs)
       last.typing = Boolean(item.typing)
+      if (item.voice) last.voices = [...(last.voices || []), item.voice]
       continue
     }
-    out.push({ key: `p${item.id}`, kind: item.kind, ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs, typing: Boolean(item.typing) })
+    out.push({ key: `p${item.id}`, kind: item.kind, ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs, typing: Boolean(item.typing), ...(item.voice ? { voices: [item.voice] } : {}) })
   }
   return out
 }
