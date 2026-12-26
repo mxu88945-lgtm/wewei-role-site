@@ -437,53 +437,77 @@ html .phone-canvas .pwx-wish-act:disabled { opacity: .5; }
   @keyframes pwx-danmaku-still { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
 }
 
-/* v454 小剧场窗口（照顾祁砚「一起看」）：全屏深色、小说排版；不用毛玻璃。高度走 index.html 内联高度列表（键盘弹起时输入框贴键盘）。 */
+/* v454 小剧场窗口（照顾祁砚「一起看」）：全屏（v455 起米白纸色）、小说排版；不用毛玻璃。高度走 index.html 内联高度列表（键盘弹起时输入框贴键盘）。 */
 .pwx-theater-scene { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pwx-stage-layer { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: #121214; }
+/* v455 小剧场窗口换成米白纸色（她说深色看久了眼睛累）。正文 #2b2622 / 对白 #8a4b1f 在 #f6f1e7 上对比度 ≥4.5:1。 */
+.pwx-stage-layer { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; background: #f6f1e7; color-scheme: light; }
 html[data-standalone] .pwx-stage-layer { bottom: auto; }
-.pwx-stage { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); background: #121214; color: #e8e2d6; }
+.pwx-stage { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); background: #f6f1e7; color: #2b2622; }
+.pwx-stage::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 56px); background: #efe8da; pointer-events: none; }
 html[data-kb] .pwx-stage { padding-bottom: 0; }
-.pwx-stage-top { display: flex; align-items: center; gap: 10px; flex: none; height: 56px; padding: 0 12px; }
+.pwx-stage-top { position: relative; display: flex; align-items: center; gap: 10px; flex: none; height: 56px; padding: 0 12px; border-bottom: .5px solid rgba(43, 38, 34, .12); }
 html .phone-canvas .pwx-stage-top button, .pwx-stage-top button { min-height: 0; margin: 0; box-shadow: none; font-weight: 500 !important; line-height: 1; cursor: pointer; }
-html .phone-canvas .pwx-stage-close, .pwx-stage-close { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: #26262a; color: #f2f2f2; font-size: 16px !important; }
-.pwx-stage-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; font-weight: 600; color: #f4efe6; }
-html .phone-canvas .pwx-stage-pill, .pwx-stage-pill { flex: none; padding: 7px 13px; border: 1px solid #55555c; border-radius: 16px; background: transparent; color: #8d8d94; font-size: 13.5px !important; }
-html .phone-canvas .pwx-stage-pill.on, .pwx-stage-pill.on { border-color: #8a8a90; color: #ececec; }
-html .phone-canvas .pwx-stage-end, .pwx-stage-end { flex: none; padding: 8px 15px; border: 0; border-radius: 17px; background: #efece6; color: #18181a; font-size: 14px !important; }
-.pwx-stage-ended { flex: none; padding: 7px 12px; border-radius: 16px; background: #26262a; color: #9a968e; font-size: 13px; }
-.pwx-stage-status { flex: none; margin: 0 16px; padding: 6px 0 10px; border-bottom: .5px solid rgba(232, 226, 214, .12); color: #a49d90; font-family: "Songti SC", "Noto Serif SC", STSong, serif; font-size: 12.5px; letter-spacing: .04em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .phone-canvas .pwx-stage-close, .pwx-stage-close { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: rgba(43, 38, 34, .07); color: #3d3631; font-size: 16px !important; }
+.pwx-stage-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; font-weight: 600; color: #2b2622; }
+html .phone-canvas .pwx-stage-pill, .pwx-stage-pill { flex: none; padding: 7px 13px; border: 1px solid rgba(43, 38, 34, .2); border-radius: 16px; background: transparent; color: #8a8175; font-size: 13.5px !important; }
+html .phone-canvas .pwx-stage-pill.on, .pwx-stage-pill.on { border-color: rgba(43, 38, 34, .45); color: #2b2622; }
+html .phone-canvas .pwx-stage-end, .pwx-stage-end { flex: none; padding: 8px 15px; border: 0; border-radius: 17px; background: #3a332d; color: #f6f1e7; font-size: 14px !important; }
+.pwx-stage-ended { flex: none; padding: 7px 12px; border-radius: 16px; background: rgba(43, 38, 34, .07); color: #7a7166; font-size: 13px; }
+.pwx-stage-status { display: block; width: auto; flex: none; margin: 0 16px; padding: 8px 0 10px; border: 0; border-bottom: .5px solid rgba(43, 38, 34, .12); border-radius: 0; background: transparent; box-shadow: none; color: #6f665b; font-family: "Songti SC", "Noto Serif SC", STSong, serif; font-size: 12.5px; letter-spacing: .04em; line-height: 1.4; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html .phone-canvas button.pwx-stage-status, button.pwx-stage-status { min-height: 0; margin: 0 16px; padding: 8px 0 10px; border: 0; border-bottom: .5px solid rgba(43, 38, 34, .12); border-radius: 0; background: transparent; box-shadow: none; color: #6f665b; font-size: 12.5px !important; font-weight: 400 !important; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+html .phone-canvas button.pwx-stage-status.empty, button.pwx-stage-status.empty { color: #8a4b1f; }
+button.pwx-stage-status.empty span { color: #8a8175; }
+.pwx-stage-scene-edit { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 16px 0; padding: 10px; border: .5px solid rgba(43, 38, 34, .14); border-radius: 12px; background: #efe8da; }
+html .phone-canvas .pwx-stage-scene-edit input, .pwx-stage-scene-edit input { min-width: 0; min-height: 0; height: 38px; margin: 0; padding: 0 10px; border: 1px solid rgba(43, 38, 34, .16); border-radius: 9px; background: #fbf8f1; color: #2b2622; font-size: 16px; box-shadow: none; }
+.pwx-stage-scene-edit div { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+html .phone-canvas .pwx-stage-scene-edit button, .pwx-stage-scene-edit button { min-height: 0; margin: 0; padding: 7px 16px; border: 0; border-radius: 15px; background: rgba(43, 38, 34, .07); color: #3d3631; box-shadow: none; font-size: 13.5px !important; font-weight: 500 !important; }
+html .phone-canvas .pwx-stage-scene-edit button.save, .pwx-stage-scene-edit button.save { background: #3a332d; color: #f6f1e7; }
 .pwx-stage-body { position: relative; flex: 1 1 auto; min-height: 0; }
 .pwx-stage-scroll { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .pwx-stage-page { max-width: 640px; margin: 0 auto; padding: 18px 22px 28px; font-family: "Songti SC", "Noto Serif SC", STSong, serif; font-size: 16.5px; line-height: 1.95; letter-spacing: .02em; }
 .pwx-stage-page p { margin: 0 0 .85em; white-space: pre-wrap; word-break: break-word; }
-.pwx-stage-prologue { padding: 10px 12px; border-left: 2px solid rgba(201, 169, 110, .45); color: #8f897d; font-size: 13.5px; line-height: 1.75; font-style: italic; }
-.pwx-stage-prologue span { margin-right: 8px; color: #c9a96e; font-style: normal; font-size: 12px; letter-spacing: .12em; }
+.pwx-stage-prologue { padding: 10px 12px; border-left: 2px solid rgba(138, 75, 31, .3); background: rgba(138, 75, 31, .04); color: #6f665b; font-size: 13.5px; line-height: 1.75; font-style: italic; }
+.pwx-stage-prologue span { margin-right: 8px; color: #8a4b1f; font-style: normal; font-size: 12px; letter-spacing: .12em; }
 .pwx-stage-passage { margin: 0 0 .4em; }
-.pwx-stage-passage .narr { color: #ddd6c8; }
-.pwx-stage-passage .say { color: #f3d9a6; }
-.pwx-stage-speaker { display: block; margin: 1.1em 0 .25em; color: #c9a96e; font-size: 12px; letter-spacing: .14em; font-family: -apple-system, "PingFang SC", sans-serif; }
-.pwx-stage-passage.me { padding-left: 12px; border-left: 2px solid rgba(143, 184, 222, .45); }
-.pwx-stage-passage.me .pwx-stage-speaker { color: #8fb8de; }
-.pwx-stage-passage.me .narr { color: #b9c7d4; }
-.pwx-stage-passage.me .say { color: #cfe2f3; }
-.pwx-stage-note { color: #6f6b64; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12px; text-align: center; }
-.pwx-stage-typing { color: #8d877b; letter-spacing: .3em; animation: pwx-stage-breathe 1.6s ease-in-out infinite; }
+.pwx-stage-passage .narr { color: #2b2622; }
+.pwx-stage-passage .say { color: #8a4b1f; }
+.pwx-stage-speaker { display: block; margin: 1.1em 0 .25em; color: #766d61; font-size: 12px; letter-spacing: .14em; font-family: -apple-system, "PingFang SC", sans-serif; text-align: left; }
+/* v455 她的段落：整块靠右，右边一道浅灰蓝线 + 淡底，名字在右上；段内文字仍左对齐好读。 */
+.pwx-stage-passage.me { width: fit-content; max-width: 88%; margin: .4em 0 .8em auto; padding: 4px 12px 2px; border-right: 2px solid rgba(92, 120, 148, .45); border-radius: 10px 0 0 10px; background: rgba(110, 138, 166, .09); }
+.pwx-stage-passage.me .pwx-stage-speaker { margin: .5em 0 .15em; color: #4c6680; text-align: right; }
+.pwx-stage-passage.me .narr { color: #3a4450; }
+.pwx-stage-passage.me .say { color: #2f4a66; }
+.pwx-stage-passage.me p { text-align: left; }
+.pwx-stage-note { color: #8a8175; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12px; text-align: center; }
+.pwx-stage-typing { color: #8a8175; letter-spacing: .3em; animation: pwx-stage-breathe 1.6s ease-in-out infinite; }
 @keyframes pwx-stage-breathe { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-.pwx-stage-curtain { margin-top: 1.4em !important; color: #6f6b64; font-size: 13px; text-align: center; letter-spacing: .3em; }
+.pwx-stage-curtain { margin-top: 1.4em !important; color: #8a8175; font-size: 13px; text-align: center; letter-spacing: .3em; }
 .pwx-stage .pwx-danmaku-layer { top: 6px; }
-.pwx-stage-input { display: flex; align-items: flex-end; gap: 10px; flex: none; padding: 10px 14px 12px; border-top: .5px solid rgba(232, 226, 214, .1); background: #17171a; }
-html .phone-canvas .pwx-stage-input textarea, .pwx-stage-input textarea { flex: 1; min-width: 0; min-height: 0; height: 44px; max-height: 120px; margin: 0; padding: 11px 16px; border: 1px solid #3a3a40; border-radius: 22px; background: #1f1f23; color: #ece6da; font-size: 16px; line-height: 1.35; box-shadow: none; resize: none; }
-.pwx-stage-input textarea::placeholder { color: #6d6a64; }
-html .phone-canvas .pwx-stage-say, .pwx-stage-say { flex: none; width: 54px; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 22px; background: #efece6; color: #18181a; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; }
-html .phone-canvas .pwx-stage-say:disabled, .pwx-stage-say:disabled { background: #3a3a3f; color: #7d7a74; }
-.pwx-stage-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, .55); }
-.pwx-stage-confirm-card { width: min(300px, 100%); padding: 20px 18px 14px; border-radius: 14px; background: #232327; color: #ece6da; text-align: center; }
+.pwx-stage .pwx-danmaku { background: rgba(43, 38, 34, .72); color: #fbf8f1; }
+.pwx-stage .pwx-danmaku b { color: #f3cf8a; }
+/* v455 窗口里的重新生成：失败行（小字居中、可点）+ 最后一段末尾一个很淡的 ↻ */
+.pwx-stage-page p.pwx-stage-fail { margin: .6em 0 1em; text-align: center; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12.5px; line-height: 1.6; color: #6f665b; }
+html .phone-canvas .pwx-stage-fail button, .pwx-stage-fail button { min-height: 0; margin: 0; padding: 6px 12px; border: 0; border-radius: 14px; background: rgba(43, 38, 34, .05); box-shadow: none; color: #6f665b; font: inherit; font-size: 12.5px !important; font-weight: 400 !important; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pwx-stage-fail button span { color: #8a4b1f; }
+html .phone-canvas .pwx-stage-fail button:disabled, .pwx-stage-fail button:disabled { opacity: .45; }
+.pwx-stage-regen-row { display: flex; justify-content: flex-end; margin: -.3em 0 .6em; }
+html .phone-canvas .pwx-stage-regen, .pwx-stage-regen { min-height: 0; margin: 0; padding: 6px 4px 6px 12px; border: 0; background: transparent; box-shadow: none; color: #8a8175; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12px !important; font-weight: 400 !important; letter-spacing: .04em; line-height: 1; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+html .phone-canvas .pwx-stage-regen:active, .pwx-stage-regen:active { color: #8a4b1f; }
+.pwx-stage-page p.pwx-stage-error { display: flex; align-items: flex-start; gap: 8px; margin: .4em 0 1em; padding: 8px 10px; border-radius: 10px; background: rgba(168, 64, 40, .08); color: #8f3a24; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 12.5px; line-height: 1.55; }
+.pwx-stage-error span { flex: 1; min-width: 0; }
+html .phone-canvas .pwx-stage-error button, .pwx-stage-error button { flex: none; min-height: 0; margin: 0; padding: 0 4px; border: 0; background: transparent; box-shadow: none; color: #8f3a24; font-size: 15px !important; line-height: 1.3; }
+.pwx-stage-input { display: flex; align-items: flex-end; gap: 10px; flex: none; padding: 10px 14px 12px; border-top: .5px solid rgba(43, 38, 34, .12); background: #efe8da; }
+html .phone-canvas .pwx-stage-input textarea, .pwx-stage-input textarea { flex: 1; min-width: 0; min-height: 0; height: 44px; max-height: 120px; margin: 0; padding: 11px 16px; border: 1px solid rgba(43, 38, 34, .16); border-radius: 22px; background: #fbf8f1; color: #2b2622; font-size: 16px; line-height: 1.35; box-shadow: none; resize: none; }
+.pwx-stage-input textarea::placeholder { color: #9a9084; }
+html .phone-canvas .pwx-stage-say, .pwx-stage-say { flex: none; width: 54px; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 22px; background: #3a332d; color: #f6f1e7; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; }
+html .phone-canvas .pwx-stage-say:disabled, .pwx-stage-say:disabled { background: rgba(43, 38, 34, .1); color: #9a9084; }
+.pwx-stage-confirm { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: rgba(43, 38, 34, .32); }
+.pwx-stage-confirm-card { width: min(300px, 100%); padding: 20px 18px 14px; border-radius: 14px; background: #fbf8f1; color: #2b2622; text-align: center; box-shadow: 0 8px 30px rgba(43, 38, 34, .18); }
 .pwx-stage-confirm-card strong { font-size: 16px; }
-.pwx-stage-confirm-card p { margin: 8px 0 16px; color: #a49d90; font-size: 13.5px; line-height: 1.6; }
+.pwx-stage-confirm-card p { margin: 8px 0 16px; color: #6f665b; font-size: 13.5px; line-height: 1.6; }
 .pwx-stage-confirm-card div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-html .phone-canvas .pwx-stage-confirm-card button, .pwx-stage-confirm-card button { min-height: 0; margin: 0; padding: 10px 0; border: 0; border-radius: 10px; background: #34343a; color: #ece6da; box-shadow: none; font-size: 14.5px !important; font-weight: 500 !important; }
-html .phone-canvas .pwx-stage-confirm-card button.danger, .pwx-stage-confirm-card button.danger { background: #efece6; color: #18181a; }
-
+html .phone-canvas .pwx-stage-confirm-card button, .pwx-stage-confirm-card button { min-height: 0; margin: 0; padding: 10px 0; border: 0; border-radius: 10px; background: rgba(43, 38, 34, .07); color: #2b2622; box-shadow: none; font-size: 14.5px !important; font-weight: 500 !important; }
+html .phone-canvas .pwx-stage-confirm-card button.danger, .pwx-stage-confirm-card button.danger { background: #3a332d; color: #f6f1e7; }
 /* 群聊里收起来的那张卡 */
 .pwx-stage-card-row { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 10px 0; }
 html .phone-canvas .pwx-stage-card, .pwx-stage-card { display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 86%; min-height: 0; margin: 0; padding: 10px 18px; border: 1px solid rgba(201, 169, 110, .4); border-radius: 12px; background: rgba(24, 24, 27, .9); color: #f0e6d2; box-shadow: none; font-size: 14px !important; font-weight: 500 !important; line-height: 1.5; text-align: center; cursor: pointer; }

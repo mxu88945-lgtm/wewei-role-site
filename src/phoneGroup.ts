@@ -290,7 +290,7 @@ export function phoneStreamPreview(text: string) {
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
-  const opening = candidate.search(/<|```|【场景|\[场景|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
+  const opening = candidate.search(/<|```|【\s*场\s*景|\[场景|〔场景|【时间[：:]|【地点[：:]|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
   if (opening >= 0) candidate = candidate.slice(0, opening)
   const boundary = Array.from(candidate.matchAll(/[。！？!?\n]/g)).pop()
   if (!boundary || boundary.index === undefined) return ''

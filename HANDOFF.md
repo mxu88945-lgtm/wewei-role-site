@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v454**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1641 过（4 个 shard 共 218 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v454 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v455**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1653 过（4 个 shard 共 219 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v455 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v455. 小剧场窗口：米白底看着舒不舒服、对白褐红字够不够清楚；顶上 iPhone 时间/电量是不是白字看不见（black-translucent 状态栏字色由 iOS 定，没法从网页改，真机看）；每段名字（他左上、她整块靠右 + 右边蓝灰线）；场景栏一开窗口有没有自动补上（老的那场应该是「🕰 周末 · 📍 雪山」之类）、演员下一条会不会写【场景】把它改成具体的；点场景栏 → 小框改时间地点；失败那段「X这段没写出来 · 重新生成」、最后一段末尾「↻ 重新生成」点一下就重写（换模型后）。
   v454. 小剧场窗口：开演后是不是直接进全屏深色窗口；戏是不是像小说一段段（旁白 / 引号对白分段、同一个人连着的几条并成一段、她的话左边一道蓝线 + 名字）；顶上 ✕ 回群里后横幅 / 群里那张「🎭 小剧场 · N 段 · 点开看」卡能不能点回来；「弹幕 开/关」；「落幕」确认框；场景栏 🕰 时间 · 📍 地点 演员转场后会不会自己变；窗口底下输入框键盘弹起时会不会被挡（iPhone）、发出去是不是马上有人接；演员是不是真的写成一整段（不再一句一行）。落幕后卡片「点开重看」。
   v453. 小手机群聊「小剧场」：群「＋」→ 小剧场（或 愿望板点一条 →「🎭 演这个」）→ 挑 1–3 人、写番外背景 → 开演：顶栏下面那条横幅对不对、开演后演员是不是先开场、只有演员说话（@ 台下的人没反应、也没有禁言灰字）、戏里的（动作）是不是以小灰字出现在气泡之间；台下弹幕多久飘一次、会不会太吵 / 挡字，横幅点开里「台下弹幕」开关；落幕后灰字、愿望是不是变「完成」、其他人能不能自然聊起刚才的戏。开演面板的输入框键盘弹起时会不会被挡（iPhone）。
   v452. 小手机撤回：长按自己的消息（文字 / 图片 / 表情）→「撤回」→ 原地灰字「你撤回了一条消息」，文字还有「重新编辑」；长按图片现在也能弹菜单（以前图片没 data-pwx-mid，长按没反应）；群友之后只说/只看到【周惟惟撤回了一条消息】。
@@ -30,6 +31,15 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v455（Hark）小剧场窗口：重新生成、场景栏必写 + 兜底、名字、米白
+- 她要：窗口里模型失败时能直接重试（之前只能「在群里展开」→ 长按）；换模型后能重写最后一段。截图（IMG_3364）：场景栏一直只有「傅承砚 · 周惟惟」，没时间地点；一对一时演员段没名字、她的段在左边；深色看久了眼睛累。
+- 失败 / 重新生成：phoneTheater.ts StageItem/StagePassage 加 kind 'fail'；isStageFailedReply（没连上的灰字 finishReason request_failed，或不在写时洗完一个字不剩的演员消息）；stageRegenTarget（最后一段非灰字是演员的、没在写、没落幕 → 那段最后一条 id；后面是她的话 / 失败行就不给）；stageFailLabel。App theaterStageItems 出 fail 项；窗口失败行「X这段没写出来 · 重新生成」、最后一段末尾「↻ 重新生成」→ regenerateStageMessage → 群里长按同一个 regenerateMessage（用她此刻给这个人的渠道/模型；戏的提示词块 + 小剧场最后检查照常，另外带 phoneTheaterNudge）。regenerateMessage 加可选 extra（phoneNudge）；失败那条（灰字 / 空回复）不传 replacement（不把「⚠️没连上」留成旧版本），照样有 rollback。重生成没成功的原因（chatError）在窗口里一行小字（stageRegenPending 时才显示）。小剧场演员失败时就算这个群关了「没连上」提示（muteFailNotice）也留灰字（群里收在卡里看不到）。卡片里「N 段」只数 cast/me。
+- 一下点按：新 src/oneTap.ts（非 hook，pointerup 执行、挪 >10px 不算、随后 click 忽略），群里那张卡和「在群里展开」用它；窗口里的新按钮用 PhoneTheater.tsx 里原来的 useOneTap。横幅本来就是 useOneTap。
+- 场景栏：theaterScene.ts 认得更宽：【场景:…|…】全/半角冒号竖线、多余空格、[场景]/〔场景〕、/ 分隔、「时间：X，地点：Y」、分开写的【时间：…】【地点：…】；全部剥掉（cleanPhoneOutput），phoneStreamPreview 遇到也截断。PhoneTheater 加 sceneGuess；theaterSceneNeeded（缺项或猜的）时 buildPhoneTheaterBlock 写「这次必须写」，phoneTheaterFinalGuard 第 3 参 = 当前 theater，最末尾加【必须】+ 一字不差格式 + 例子【场景：周末午后｜瑞士雪山滑雪场】。兜底：演员每条回复后 fillTheaterSceneGuess（只补缺的，按背景猜：guessTheaterScene 先认场景词 雪山/木屋/海边…，再「去了X」，最后国家城市；周末等时间词），打开窗口时也补一次（v453/v454 那场一打开就有）。演员写齐后 sceneGuess 清掉、不再逼。场景栏可点（进行中）→ 小框改时间/地点 → setTheaterSceneManual（空 = 清掉）；两项都空时显示「点此设定时间地点」。
+- 名字：一对一也写，换人就写；她的段落整块靠右（fit-content、max 88%、右边 2px 蓝灰线 + 淡底），名字右对齐，段内文字左对齐。
+- 米白：.pwx-stage 全套换色：底 #f6f1e7、顶栏/输入区 #efe8da、细分割线；旁白 #2b2622（13:1）、对白 #8a4b1f（6:1）、名字 #766d61、她的对白 #2f4a66；落幕/说 按钮深棕底米白字；弹幕在窗口里是深棕半透明胶囊 + 米白字。群里那张卡没改。仍无 backdrop-filter。状态栏（时钟）字色由 iOS black-translucent 决定，网页改不了，没处理。
+- 测试 src/phoneTheaterV455.test.ts（12 条）；v453/v454 测试里 4 处接线断言改成新写法。静态截图 /workspace/work/ww455/stage.png（真组件 SSR + 构建 CSS，chromium，假数据）。**没真机、没跑 WebKit。**
 
 ### 2026-12-26 v454（Hark）小剧场变成单独的沉浸窗口（照顾祁砚「一起看」）
 - 她反馈（截图）：v453 的戏在群里每句一个带头像的微信气泡，太出戏；要像顾祁砚「一起看」那样单独一个全屏窗口，戏像顾祁砚聊天里那样小说式（旁白段 + 对白段连成一块）。

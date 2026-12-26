@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_TITLE_MAX, guessTheaterScene, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
+import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
 import { THEATER_SCENE_FIELD_MAX } from './theaterScene'
 
 type Member = { id: string; name: string; avatar?: string }
@@ -107,7 +107,7 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
  * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
  * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
  */
-export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend }: {
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend, busy = false, error = '', onRegenerate, onDismissError, onSetScene }: {
   theater: PhoneTheater
   ended: boolean
   passages: StagePassage[]
@@ -121,10 +121,21 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   onEnd: () => void
   onClose: () => void
   onSend: (text: string) => void
+  /** v455 有人正在写（这时不给重新生成）。 */
+  busy?: boolean
+  /** v455 刚点的重新生成没成功时的原因（窗口里一行小字）。 */
+  error?: string
+  /** v455 重新生成某条（失败行 / 最后一段戏），走群里长按「重新生成」同一条路。 */
+  onRegenerate?: (messageId: number) => void
+  onDismissError?: () => void
+  /** v455 点场景栏手动设时间 / 地点（落幕的不给）。 */
+  onSetScene?: (scene: { time: string; place: string }) => void
 }) {
   const tap = useOneTap()
+  const regenId = onRegenerate && !busy ? stageRegenTarget(passages, ended) : null
   const [line, setLine] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [sceneDraft, setSceneDraft] = useState<{ time: string; place: string } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pinned = useRef(true)
@@ -134,7 +145,7 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   useEffect(() => {
     const box = scrollRef.current
     if (box && pinned.current) box.scrollTop = box.scrollHeight
-  }, [tail, passages.length])
+  }, [tail, passages.length, error])
   useEffect(() => { const box = scrollRef.current; if (box) box.scrollTop = box.scrollHeight }, [])
   const onScroll = () => { const box = scrollRef.current; if (box) pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80 }
   const send = () => {
@@ -155,24 +166,42 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
         {!ended && <button type="button" className={`pwx-stage-pill${danmakuOn ? ' on' : ''}`} aria-pressed={danmakuOn} {...tap(onToggleDanmaku)}>弹幕 {danmakuOn ? '开' : '关'}</button>}
         {ended ? <span className="pwx-stage-ended">已落幕</span> : <button type="button" className="pwx-stage-end" {...tap(() => setConfirming(true))}>落幕</button>}
       </div>
-      <div className="pwx-stage-status">{[...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ')}</div>
+      {onSetScene && !ended
+        ? <button type="button" className={`pwx-stage-status pwx-stage-status-edit${status.length ? '' : ' empty'}`} aria-label="设定时间地点" {...tap(() => setSceneDraft({ time: theater.time || '', place: theater.place || '' }))}>{status.length ? [...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ') : <>点此设定时间地点<span> · {castNames.length ? `${castNames.join('、')} · ${userName}` : userName}</span></>}</button>
+        : <div className="pwx-stage-status">{[...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ')}</div>}
+      {sceneDraft && <div className="pwx-stage-scene-edit" role="group" aria-label="设定时间地点">
+        <input type="text" aria-label="时间" value={sceneDraft.time} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="🕰 时间，比如：周末午后" onChange={(event) => setSceneDraft({ ...sceneDraft, time: event.target.value })} />
+        <input type="text" aria-label="地点" value={sceneDraft.place} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="📍 地点，比如：雪山木屋" onChange={(event) => setSceneDraft({ ...sceneDraft, place: event.target.value })} />
+        <div><button type="button" {...tap(() => setSceneDraft(null))}>取消</button><button type="button" className="save" {...tap(() => { onSetScene?.(sceneDraft); setSceneDraft(null) })}>好</button></div>
+      </div>}
       <div className="pwx-stage-body">
         <div className="pwx-stage-scroll" ref={scrollRef} onScroll={onScroll}>
           <div className="pwx-stage-page">
             <p className="pwx-stage-prologue"><span>番外</span>{theater.background}</p>
             {passages.map((passage) => {
               if (passage.kind === 'note') return <p key={passage.key} className="pwx-stage-note">{passage.paragraphs[0]?.text}</p>
+              if (passage.kind === 'fail') {
+                const failId = passage.ids[0]
+                const canRetry = Boolean(onRegenerate) && !ended
+                return <p key={passage.key} className="pwx-stage-fail">{canRetry
+                  ? <button type="button" disabled={busy} aria-label={`${stageFailLabel(passage.name)}，点一下重新生成`} {...tap(() => { if (!busy) onRegenerate?.(failId) })}>{stageFailLabel(passage.name)}<span> · 重新生成</span></button>
+                  : <span>{stageFailLabel(passage.name)}</span>}</p>
+              }
               const me = passage.kind === 'me'
-              const label = me || multiCast ? passage.name : ''
+              // v455 一对一也写名字：换人就写（演员在左上，她的在右边）。
+              const label = passage.name
               const showLabel = Boolean(label) && label !== prevName
               prevName = label
+              void multiCast
               return <section key={passage.key} className={`pwx-stage-passage${me ? ' me' : ''}`}>
                 {showLabel && <span className="pwx-stage-speaker">{label}</span>}
                 {passage.paragraphs.map((para, index) => <p key={index} className={para.kind === 'say' ? 'say' : 'narr'}>{para.text}</p>)}
                 {passage.typing && <p className="pwx-stage-typing" aria-label={`${passage.name}正在写`}>……</p>}
+                {regenId !== null && passage.ids[passage.ids.length - 1] === regenId && <div className="pwx-stage-regen-row"><button type="button" className="pwx-stage-regen" aria-label={`重新生成${passage.name}这段`} {...tap(() => onRegenerate?.(regenId))}>↻ 重新生成</button></div>}
               </section>
             })}
             {ended && <p className="pwx-stage-curtain">— 落幕 —</p>}
+            {error && !ended && <p className="pwx-stage-error" role="alert"><span>{error}</span>{onDismissError && <button type="button" aria-label="关掉这条提示" {...tap(onDismissError)}>×</button>}</p>}
           </div>
         </div>
         {!ended && danmakuOn && <PhoneDanmakuLayer items={danmaku} onDone={onDanmakuDone} />}

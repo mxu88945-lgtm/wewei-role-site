@@ -82,7 +82,7 @@ describe('v454 时间地点', () => {
   })
   it('接线：演员的回复里有标签就更新进行中的 theater', () => {
     expect(app).toContain('stage.castIds.includes(speaker.id) ? parseTheaterScene(cleanOutput || output) || parseTheaterScene(output) : null')
-    expect(app).toContain('theater: applyTheaterScene(now, scene)')
+    expect(app).toContain('fillTheaterSceneGuess(applyTheaterScene(now, scene))')
   })
 })
 
@@ -104,12 +104,12 @@ describe('v454 一条回复 = 一整段（不拆成一句一行）', () => {
 describe('v454 窗口', () => {
   it('开演 / 横幅 / 卡片打开；✕ 收起不再自动弹；落幕关窗口', () => {
     expect(app).toContain('setStageView({ conversationId, theaterId: theater.id })   // v454 开演直接进小剧场窗口')
-    expect(app).toContain('onClose={() => { stageMinimizedRef.current.add(stage.id); setStageView(null) }}')
+    expect(app).toContain('stageMinimizedRef.current.add(stage.id); setStageView(null) }}')
     expect(app).toContain("setStageView((current) => current?.conversationId === conversationId ? null : current)   // v454 落幕关窗口")
     expect(app).toContain('<PhoneTheaterBanner theater={activeConversation.phone.theater}')
   })
   it('她在窗口里说的走群聊发送；顶栏 ✕ / 弹幕 开关 / 落幕（要确认）', () => {
-    expect(app).toContain('onSend={(text) => sendStageLine(conversationId, text)}')
+    expect(app).toContain('sendStageLine(conversationId, text) }}')
     expect(app).toContain('void sendMessage(text)')
     expect(stageTsx).toContain("弹幕 {danmakuOn ? '开' : '关'}")
     expect(stageTsx).toContain('role="alertdialog" aria-label="确认落幕"')

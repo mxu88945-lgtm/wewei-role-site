@@ -68,7 +68,7 @@ describe('v453 提示词', () => {
   })
   it('接线：只给演员说明 + 换最后检查；戏里不给管理员说明', () => {
     expect(app).toContain('theater && theater.castIds.includes(speaker.id) ? buildPhoneTheaterBlock(')
-    expect(app).toContain('castNow?.castIds.includes(speaker.id) ? phoneTheaterFinalGuard(speaker.name, identity.name) : phoneFinalGuard(speaker.name, identity.name)')
+    expect(app).toContain('castNow?.castIds.includes(speaker.id) ? phoneTheaterFinalGuard(speaker.name, identity.name, castNow) : phoneFinalGuard(speaker.name, identity.name)')
     expect(app).toContain('const groupAdmins = conversation.phone?.dm || theater ? [] : phoneAdminIds(')
   })
   it('落幕后 3 小时内给大家一句', () => {
