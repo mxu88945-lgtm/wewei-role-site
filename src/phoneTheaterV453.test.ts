@@ -60,9 +60,9 @@ describe('v453 提示词', () => {
     expect(block).toContain('番外背景：雪夜，客栈只剩一间房。')
     expect(block).toContain('周惟惟、顾荒和你（「秦放」）')
     expect(block).toContain('谢聿衡、苏苒在台下看')
-    expect(block).toContain('（动作、神态）加对白')
+    expect(block).toContain('对白用引号“”单独成段')   // v454 改成小说番外写法
     expect(block).toContain('不写【踢出】【禁言】【记下】')
-    expect(phoneTheaterFinalGuard('秦放', '周惟惟')).toContain('（动作、神态）+ 对白都可以')
+    expect(phoneTheaterFinalGuard('秦放', '周惟惟')).toContain('用小说番外的写法')
     expect(phoneTheaterNudge({ userName: '周惟惟', open: true })).toContain('你先开场')
     expect(phoneTheaterNudge({ userName: '周惟惟', allowSkip: true })).toContain('[不接话]')
   })

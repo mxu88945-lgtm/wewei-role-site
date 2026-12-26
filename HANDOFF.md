@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v453**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1627 过（4 个 shard 共 217 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452、v453 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v454**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1641 过（4 个 shard 共 218 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v454 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v454. 小剧场窗口：开演后是不是直接进全屏深色窗口；戏是不是像小说一段段（旁白 / 引号对白分段、同一个人连着的几条并成一段、她的话左边一道蓝线 + 名字）；顶上 ✕ 回群里后横幅 / 群里那张「🎭 小剧场 · N 段 · 点开看」卡能不能点回来；「弹幕 开/关」；「落幕」确认框；场景栏 🕰 时间 · 📍 地点 演员转场后会不会自己变；窗口底下输入框键盘弹起时会不会被挡（iPhone）、发出去是不是马上有人接；演员是不是真的写成一整段（不再一句一行）。落幕后卡片「点开重看」。
   v453. 小手机群聊「小剧场」：群「＋」→ 小剧场（或 愿望板点一条 →「🎭 演这个」）→ 挑 1–3 人、写番外背景 → 开演：顶栏下面那条横幅对不对、开演后演员是不是先开场、只有演员说话（@ 台下的人没反应、也没有禁言灰字）、戏里的（动作）是不是以小灰字出现在气泡之间；台下弹幕多久飘一次、会不会太吵 / 挡字，横幅点开里「台下弹幕」开关；落幕后灰字、愿望是不是变「完成」、其他人能不能自然聊起刚才的戏。开演面板的输入框键盘弹起时会不会被挡（iPhone）。
   v452. 小手机撤回：长按自己的消息（文字 / 图片 / 表情）→「撤回」→ 原地灰字「你撤回了一条消息」，文字还有「重新编辑」；长按图片现在也能弹菜单（以前图片没 data-pwx-mid，长按没反应）；群友之后只说/只看到【周惟惟撤回了一条消息】。
   v436. 小手机客串近况：她在戏外群里问「虞山行去谢聿衡那客串」时，谢聿衡/虞山行是不是都知道（谢聿衡知道有人来他戏里、虞山行知道自己在别人戏里客串、不跟他自己的戏混）；私聊同样。
@@ -29,6 +30,17 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v454（Hark）小剧场变成单独的沉浸窗口（照顾祁砚「一起看」）
+- 她反馈（截图）：v453 的戏在群里每句一个带头像的微信气泡，太出戏；要像顾祁砚「一起看」那样单独一个全屏窗口，戏像顾祁砚聊天里那样小说式（旁白段 + 对白段连成一块）。
+- 新 src/theaterScene.ts（无 import）：parseTheaterScene / stripTheaterSceneTag，标签【场景：时间｜地点】（全/半角括号、冒号、竖线都认；「时间：/地点：」前缀去掉；空 / - / 同上 / 不变不算；每项 ≤24 字）。cleanPhoneOutput 剥掉（不显示、不进历史 / 记忆 / 弹幕素材），phoneStreamPreview 遇到【场景 就截断。
+- phoneTheater.ts：PhoneTheater 加 time? / place?；createPhoneTheater 收 time/place；applyTheaterScene（只改写到的项，没变返回同一对象）；guessTheaterScene（背景里的时间词 +「去了/在/来到X」最后一个地点，看不出就空）；stageParagraphs（引号开头 = 对白；「……：“……”」冒号后断开；整行括号 = 旁白；v453 旧写法 括号动作 + 不带引号台词 → 括号旁白、其余对白；她的不带引号的话算对白）；buildStagePassages（同一个人连着的几条并成一段，她算一个人，灰字各自一段，正在写的挂 typing）；theaterCardLabel、theaterStatusParts。
+- 提示词：buildPhoneTheaterBlock 加「此刻场景：时间 X｜地点 Y」（没定写「你按背景定」）+ 明说本场不适用「一句一行、只写说出口的话、不写动作」：第三人称旁白（不用括号）+ 引号对白单独成段，两到五段、两三百字，一条回复 = 一整段戏；时间/地点变了（或还没定）才在末尾单独一行写【场景：…｜…】。phoneTheaterFinalGuard / nudge 同步。拆气泡本来就只是显示层（splitPhoneBubbles），一条回复一直是一条消息；窗口里不走 splitPhoneBubbles。
+- generateAssistant：演员（castIds 里的）回复里有【场景】→ patchPhoneConversation 更新进行中的 theater.time/place（id 对得上才改）。
+- PhoneTheater.tsx：开演面板加「时间 · 地点」两格（愿望 / 预填背景能看出就先填）；PhoneTheaterBanner 简化成点了 = 打开窗口（旧的详情卡、台下弹幕开关、落幕按钮都搬进窗口）；新 PhoneTheaterStage：.pwx-stage-layer（fixed inset 0，z 130，开演面板 140 在它上面），顶栏 ✕ / 标题 / 「弹幕 开/关」胶囊 /「落幕」（窗口内确认框）；场景栏「🕰 时间 · 📍 地点 · 演员 · 她」；正文 Songti SC 16.5px 行高 1.95，开头一块「番外」背景，旁白米白、对白暖金、她的段左边蓝线 + 名字（多人上场时演员换人也写名字），灰字小字居中，正在写「……」呼吸；弹幕 PhoneDanmakuLayer 飘在正文上（.pwx-stage .pwx-danmaku-layer top 6px）；底部 textarea +「说」。落幕的场次 = 只读重看（无输入框 / 弹幕 / 落幕，顶上「已落幕」，末尾「— 落幕 —」）。没有毛玻璃。.pwx-stage-layer 加进 index.html 内联高度列表 + pwaViewportCss.test，standalone bottom:auto，data-kb 时 padding-bottom 0。
+- App：stageView {conversationId, theaterId}；开演 → 打开；进到正在演的群自动打开（点过 ✕ 的场次记在 stageMinimizedRef，本次打开 App 期间不再自动弹）；横幅 / 卡片点了打开；落幕关窗口。theaterStageItems 取 startMsgId < id ≤ endMsgId 的消息（撤回的跳过、表情 / 图片变一行灰字、cleanPhoneOutput + 去名字前缀）。她在窗口里说 = sendStageLine → 他们还在写就 abortConversation（跟输入框一样），然后 sendMessage(text)（带 textOverride：不等「连发 3 秒」，马上叫演员接）。群聊里一场戏的消息收成第一条位置上的一张卡（theaterCardAt 按当前渲染窗口算，滑出窗口的那场也会在可见的第一条处出卡），卡下「在群里展开」= 本次打开 App 期间展开成原来的气泡（长按菜单、撤回、重生成都在那里）；被收起的消息时间分隔线也不画。窗口开着时群聊那层弹幕不画。
+- 测试 src/phoneTheaterV454.test.ts（排版分段、合并、标签读/剥/更新、流式藏、提示词不拆行、接线、CSS），v453 测试里两句措辞断言改成新写法。静态 DOM 截图 /workspace/work/ww454/stage.png、card.png（chromium，假数据，非真组件）。**没真机、没跑 WebKit。**
+- 没做：窗口里不能长按消息（编辑 / 重生成 / 撤回要「在群里展开」）；心声在窗口里不显示（展开后头像卡里还有）；窗口里没有表情 / 图片按钮。
 
 ### 2026-12-26 v453（Hark）小手机群聊「小剧场」（群里临时演一段番外）
 - 她要：群里开个小剧场，挑几个人临时演一段，番外背景当场写；其他人看戏不说话，只有上场的能说；可以从成员的愿望单直接开；台下的人在演的时候偶尔飘弹幕（她选的）。

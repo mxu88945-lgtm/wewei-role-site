@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_TITLE_MAX, type PhoneTheater } from './phoneTheater'
+import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_TITLE_MAX, guessTheaterScene, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
+import { THEATER_SCENE_FIELD_MAX } from './theaterScene'
 
 type Member = { id: string; name: string; avatar?: string }
 
@@ -23,16 +24,19 @@ function useOneTap() {
 /** v453「小剧场」开演面板：挑 1–3 个人、写番外背景（必填）、标题可不填。 */
 export function PhoneTheaterSheet({ members, initial, fromWish, onStart, onClose }: {
   members: Member[]
-  initial?: { castIds?: string[]; background?: string; title?: string }
+  initial?: { castIds?: string[]; background?: string; title?: string; time?: string; place?: string }
   /** 从愿望板「演这个」来的：提示一句会连着那条愿望。 */
   fromWish?: boolean
-  onStart: (draft: { castIds: string[]; background: string; title: string }) => string | void
+  onStart: (draft: { castIds: string[]; background: string; title: string; time: string; place: string }) => string | void
   onClose: () => void
 }) {
   const tap = useOneTap()
   const [cast, setCast] = useState<string[]>(() => (initial?.castIds || []).filter((id) => members.some((item) => item.id === id)).slice(0, THEATER_MAX_CAST))
   const [background, setBackground] = useState(initial?.background || '')
   const [title, setTitle] = useState(initial?.title || '')
+  // v454 时间 / 地点：从愿望 / 预填背景里一眼能看出的先填上；看不出就空着（演员自己定）。
+  const [time, setTime] = useState(() => initial?.time ?? guessTheaterScene(initial?.background || '').time)
+  const [place, setPlace] = useState(() => initial?.place ?? guessTheaterScene(initial?.background || '').place)
   const [error, setError] = useState('')
   useEffect(() => { (window as Window & { __weijingApplyAppHeight?: () => void }).__weijingApplyAppHeight?.() }, [])
   const toggle = (id: string) => {
@@ -41,7 +45,7 @@ export function PhoneTheaterSheet({ members, initial, fromWish, onStart, onClose
   }
   const reveal = (event: React.FocusEvent<HTMLElement>) => { const target = event.currentTarget; window.setTimeout(() => target.scrollIntoView({ block: 'center' }), 320) }
   const start = () => {
-    const message = onStart({ castIds: cast, background, title })
+    const message = onStart({ castIds: cast, background, title, time, place })
     if (message) setError(message)
   }
   const ready = cast.length > 0 && background.trim().length > 0
@@ -59,43 +63,33 @@ export function PhoneTheaterSheet({ members, initial, fromWish, onStart, onClose
         </div>
         <div className="pwx-theater-label">番外背景 <small>必填 · {Array.from(background).length}/{THEATER_BACKGROUND_MAX}</small></div>
         <textarea rows={4} value={background} maxLength={THEATER_BACKGROUND_MAX} placeholder="比如：雪夜，客栈只剩一间房……" onFocus={reveal} onChange={(event) => { setError(''); setBackground(event.target.value) }} />
+        <div className="pwx-theater-label">时间 · 地点 <small>可不填 · 空着就让他们按背景定</small></div>
+        <div className="pwx-theater-scene">
+          <input type="text" aria-label="时间" value={time} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="🕰 比如：周末午后" onFocus={reveal} onChange={(event) => setTime(event.target.value)} />
+          <input type="text" aria-label="地点" value={place} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="📍 比如：雪山木屋" onFocus={reveal} onChange={(event) => setPlace(event.target.value)} />
+        </div>
         <div className="pwx-theater-label">标题 <small>可不填</small></div>
         <input type="text" value={title} maxLength={THEATER_TITLE_MAX} placeholder="比如：雪夜客栈" onFocus={reveal} onChange={(event) => setTitle(event.target.value)} />
         {error && <p className="pwx-theater-error" role="alert">{error}</p>}
-        <p className="pwx-theater-foot">{fromWish ? '这场连着愿望板上那条愿望，落幕时会标成「完成」。' : ''}开演后只有上场的人说话，你发的就是你在戏里的台词；台下的人偶尔飘弹幕。点顶上的小剧场条可以看背景、落幕。</p>
+        <p className="pwx-theater-foot">{fromWish ? '这场连着愿望板上那条愿望，落幕时会标成「完成」。' : ''}开演后会打开小剧场窗口，像小说一样一段段演；只有上场的人说话，你写的就是你在戏里的台词和动作；台下的人偶尔飘弹幕。点 ✕ 回群里，点顶上的小剧场条再回来。</p>
       </div>
     </div>
   </div>
 }
 
-/** 聊天顶栏下面那条细横幅；点开看全文、开关弹幕、落幕。 */
-export function PhoneTheaterBanner({ theater, castNames, danmakuOn, onToggleDanmaku, onEnd }: {
+/** 聊天顶栏下面那条细横幅（v454：点了 = 回到小剧场窗口；背景、弹幕开关、落幕都在窗口里）。 */
+export function PhoneTheaterBanner({ theater, castNames, onOpen }: {
   theater: PhoneTheater
   castNames: string[]
-  danmakuOn: boolean
-  onToggleDanmaku: () => void
-  onEnd: () => void
+  onOpen: () => void
 }) {
   const tap = useOneTap()
-  const [open, setOpen] = useState(false)
-  const shownAt = useRef(0)
   const cast = castNames.join('、')
-  return <>
-    <button type="button" className="pwx-theater-banner" aria-label={`小剧场进行中：${cast}。点开看番外背景或落幕`} {...tap(() => { shownAt.current = Date.now(); setOpen(true) })}>
-      <span className="pwx-theater-badge">🎭 小剧场</span>
-      <span className="pwx-theater-line">{theater.title ? `${theater.title} · ` : ''}{cast} · 番外：{theater.background.replace(/\s+/g, ' ')}</span>
-      <b aria-hidden="true">›</b>
-    </button>
-    {open && <div className="pwx-voice-layer pwx-mute-layer pwx-theater-info" role="dialog" aria-modal="true" aria-label="小剧场" onClick={() => { if (Date.now() - shownAt.current > 300) setOpen(false) }}>
-      <div className="pwx-voice-card pwx-mute-card" onClick={(event) => event.stopPropagation()}>
-        <strong className="pwx-mute-title">🎭 {theater.title || '小剧场'}</strong>
-        <small className="pwx-mute-hint">上场：{cast}</small>
-        <p className="pwx-theater-full">{theater.background}</p>
-        <button type="button" className={`pwx-theater-switch${danmakuOn ? ' on' : ''}`} aria-pressed={danmakuOn} {...tap(onToggleDanmaku)}><span>台下弹幕</span><i aria-hidden="true" /></button>
-        <div className="pwx-mute-actions"><button type="button" className="danger" {...tap(() => { setOpen(false); onEnd() })}>落幕</button><button type="button" {...tap(() => setOpen(false))}>继续演</button></div>
-      </div>
-    </div>}
-  </>
+  return <button type="button" className="pwx-theater-banner" aria-label={`小剧场进行中：${cast}。点开回到小剧场`} {...tap(onOpen)}>
+    <span className="pwx-theater-badge">🎭 小剧场</span>
+    <span className="pwx-theater-line">{theater.title ? `${theater.title} · ` : ''}{cast} · 番外：{theater.background.replace(/\s+/g, ' ')}</span>
+    <b aria-hidden="true">›</b>
+  </button>
 }
 
 export type DanmakuItem = { id: string; name: string; text: string; lane: number; delay: number }
@@ -105,5 +99,95 @@ export function PhoneDanmakuLayer({ items, onDone }: { items: DanmakuItem[]; onD
   if (!items.length) return null
   return <div className="pwx-danmaku-layer" aria-hidden="true">
     {items.map((item) => <div key={item.id} className="pwx-danmaku" style={{ top: `${14 + item.lane * 34}px`, animationDelay: `${item.delay}ms` }} onAnimationEnd={() => onDone(item.id)}><b>{item.name}</b>{item.text}</div>)}
+  </div>
+}
+
+/**
+ * v454 小剧场窗口（照顾祁砚「一起看」）：全屏深色；顶栏 ✕ / 标题 / 弹幕 开关 / 落幕；下面一行场景栏；
+ * 中间把戏排成小说（旁白段 + 对白段，同一个人连着的几条并成一段）；弹幕飘在正文上；底下一个小输入框 +「说」。
+ * 落幕后的重看：没有输入框、没有落幕 / 弹幕按钮。
+ */
+export function PhoneTheaterStage({ theater, ended, passages, castNames, userName, multiCast, danmakuOn, danmaku, onDanmakuDone, onToggleDanmaku, onEnd, onClose, onSend }: {
+  theater: PhoneTheater
+  ended: boolean
+  passages: StagePassage[]
+  castNames: string[]
+  userName: string
+  multiCast: boolean
+  danmakuOn: boolean
+  danmaku: DanmakuItem[]
+  onDanmakuDone: (id: string) => void
+  onToggleDanmaku: () => void
+  onEnd: () => void
+  onClose: () => void
+  onSend: (text: string) => void
+}) {
+  const tap = useOneTap()
+  const [line, setLine] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const pinned = useRef(true)
+  useEffect(() => { (window as Window & { __weijingApplyAppHeight?: () => void }).__weijingApplyAppHeight?.() }, [])
+  const last = passages[passages.length - 1]
+  const tail = last ? `${last.key}:${last.paragraphs.length}:${last.paragraphs[last.paragraphs.length - 1]?.text.length || 0}:${last.typing}` : ''
+  useEffect(() => {
+    const box = scrollRef.current
+    if (box && pinned.current) box.scrollTop = box.scrollHeight
+  }, [tail, passages.length])
+  useEffect(() => { const box = scrollRef.current; if (box) box.scrollTop = box.scrollHeight }, [])
+  const onScroll = () => { const box = scrollRef.current; if (box) pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80 }
+  const send = () => {
+    const text = line.trim()
+    if (!text) return
+    setLine('')
+    pinned.current = true
+    onSend(text)
+    if (window.matchMedia?.('(pointer: coarse)').matches) inputRef.current?.blur()
+  }
+  const status = theaterStatusParts(theater)
+  let prevName = ''
+  return <div className="pwx-stage-layer" role="dialog" aria-modal="true" aria-label={`小剧场：${theater.title || '番外'}`}>
+    <div className="pwx-stage">
+      <div className="pwx-stage-top">
+        <button type="button" className="pwx-stage-close" aria-label="收起小剧场，回到群聊" {...tap(onClose)}>✕</button>
+        <strong className="pwx-stage-title">{theater.title || '小剧场'}</strong>
+        {!ended && <button type="button" className={`pwx-stage-pill${danmakuOn ? ' on' : ''}`} aria-pressed={danmakuOn} {...tap(onToggleDanmaku)}>弹幕 {danmakuOn ? '开' : '关'}</button>}
+        {ended ? <span className="pwx-stage-ended">已落幕</span> : <button type="button" className="pwx-stage-end" {...tap(() => setConfirming(true))}>落幕</button>}
+      </div>
+      <div className="pwx-stage-status">{[...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ')}</div>
+      <div className="pwx-stage-body">
+        <div className="pwx-stage-scroll" ref={scrollRef} onScroll={onScroll}>
+          <div className="pwx-stage-page">
+            <p className="pwx-stage-prologue"><span>番外</span>{theater.background}</p>
+            {passages.map((passage) => {
+              if (passage.kind === 'note') return <p key={passage.key} className="pwx-stage-note">{passage.paragraphs[0]?.text}</p>
+              const me = passage.kind === 'me'
+              const label = me || multiCast ? passage.name : ''
+              const showLabel = Boolean(label) && label !== prevName
+              prevName = label
+              return <section key={passage.key} className={`pwx-stage-passage${me ? ' me' : ''}`}>
+                {showLabel && <span className="pwx-stage-speaker">{label}</span>}
+                {passage.paragraphs.map((para, index) => <p key={index} className={para.kind === 'say' ? 'say' : 'narr'}>{para.text}</p>)}
+                {passage.typing && <p className="pwx-stage-typing" aria-label={`${passage.name}正在写`}>……</p>}
+              </section>
+            })}
+            {ended && <p className="pwx-stage-curtain">— 落幕 —</p>}
+          </div>
+        </div>
+        {!ended && danmakuOn && <PhoneDanmakuLayer items={danmaku} onDone={onDanmakuDone} />}
+      </div>
+      {!ended && <div className="pwx-stage-input">
+        <textarea ref={inputRef} rows={1} value={line} placeholder="你的台词或动作…" onChange={(event) => setLine(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !window.matchMedia?.('(pointer: coarse)').matches) { event.preventDefault(); send() } }} />
+        <button type="button" className="pwx-stage-say" disabled={!line.trim()} {...tap(send)}>说</button>
+      </div>}
+      {confirming && <div className="pwx-stage-confirm" role="alertdialog" aria-label="确认落幕">
+        <div className="pwx-stage-confirm-card">
+          <strong>落幕？</strong>
+          <p>落幕后回到戏外日常{theater.wishId ? '，连着的愿望会标成「完成」' : ''}。这场戏还能在群里点开重看。</p>
+          <div><button type="button" {...tap(() => setConfirming(false))}>再演会儿</button><button type="button" className="danger" {...tap(() => { setConfirming(false); onEnd() })}>落幕</button></div>
+        </div>
+      </div>}
+    </div>
   </div>
 }

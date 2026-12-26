@@ -15,8 +15,12 @@
 import { matchPhoneMember } from './phoneAdmin'
 import type { PhoneMuteLine } from './phoneMute'
 import { readPhoneWishes, setPhoneWishStatus, type PhoneWish } from './phoneWish'
+import { THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
 
-export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number }
+export { parseTheaterScene, stripTheaterSceneTag, type TheaterScene } from './theaterScene'
+
+/** v454：time / place = 顶上状态栏（开演面板可填，演员可用【场景：时间｜地点】改）。 */
+export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number; time?: string; place?: string }
 export type PhoneTheaterRecord = PhoneTheater & { endedAt: number; endMsgId: number }
 export type PhoneDanmaku = { name: string; text: string }
 
@@ -48,7 +52,7 @@ export function readPhoneTheaterLog(raw: unknown): PhoneTheaterRecord[] {
 }
 
 /** 开演：演员要是群里现在的人（去重，1–3 个），背景必填。读不出 → 返回一句给她看的话。 */
-export function createPhoneTheater(input: { castIds: string[]; background: string; title?: string; wishId?: string; memberIds: string[]; startMsgId: number; now?: number; makeId?: () => string }): PhoneTheater | { error: string } {
+export function createPhoneTheater(input: { castIds: string[]; background: string; title?: string; time?: string; place?: string; wishId?: string; memberIds: string[]; startMsgId: number; now?: number; makeId?: () => string }): PhoneTheater | { error: string } {
   const members = new Set(input.memberIds)
   const castIds = [...new Set(input.castIds)].filter((id) => members.has(id))
   if (!castIds.length) return { error: '先挑至少一个上场的人' }
@@ -57,7 +61,29 @@ export function createPhoneTheater(input: { castIds: string[]; background: strin
   if (!background) return { error: '写一句番外背景' }
   const title = chars(input.title || '', THEATER_TITLE_MAX)
   const now = input.now ?? Date.now()
-  return { id: input.makeId ? input.makeId() : `theater-${now}-${Math.random().toString(36).slice(2, 7)}`, castIds, background, ...(title ? { title } : {}), ...(input.wishId ? { wishId: input.wishId } : {}), startedAt: now, startMsgId: input.startMsgId }
+  const time = chars(input.time || '', THEATER_SCENE_FIELD_MAX)
+  const place = chars(input.place || '', THEATER_SCENE_FIELD_MAX)
+  return { id: input.makeId ? input.makeId() : `theater-${now}-${Math.random().toString(36).slice(2, 7)}`, castIds, background, ...(title ? { title } : {}), ...(input.wishId ? { wishId: input.wishId } : {}), startedAt: now, startMsgId: input.startMsgId, ...(time ? { time } : {}), ...(place ? { place } : {}) }
+}
+
+/** v454 演员写了【场景：…】：只改写到的那一项；没变 → 原样返回（同一个对象）。 */
+export function applyTheaterScene<T extends PhoneTheater>(theater: T, scene: TheaterScene | null): T {
+  if (!scene) return theater
+  const time = scene.time || theater.time
+  const place = scene.place || theater.place
+  if (time === theater.time && place === theater.place) return theater
+  return { ...theater, ...(time ? { time } : {}), ...(place ? { place } : {}) }
+}
+
+const TIME_WORDS = /(除夕夜?|元旦|春节|中秋夜?|七夕|圣诞夜?|平安夜|跨年夜?|情人节|生日那天|周末|周[一二三四五六日天](?:晚上|早上)?|清晨|黎明|早上|上午|正午|中午|午后|下午|傍晚|黄昏|入夜|夜里|深夜|半夜|凌晨|今晚|昨晚|晚上|雪夜|雨夜|夏夜|冬夜|春日|夏日|秋日|冬日|放学后|下班后)/
+const PLACE_AFTER = /(?:去了|到了|来到|走进|住进|回到|在)([\u4e00-\u9fa5A-Za-z]{2,10}?)(?=[，。,、；;！!？?\s]|$|然后|准备|一起|过夜|度假|看|玩|吃|里|的|上)/g
+
+/** v454 开演面板预填：背景里一眼能看出的时间词 / 「去了X」「在X」的地点（最后一个）。看不出就空着，让演员自己定。 */
+export function guessTheaterScene(background: string): { time: string; place: string } {
+  const text = String(background || '')
+  const time = text.match(TIME_WORDS)?.[1] || ''
+  const places = [...text.matchAll(PLACE_AFTER)].map((match) => match[1]).filter((item) => !/^(一起|这里|那里|家里|一间|一个|身边|旁边|他们|我们|你们)/.test(item))
+  return { time, place: places[places.length - 1] || '' }
 }
 
 /** 戏里能不能开口：没有小剧场 = 谁都能；有 = 只有演员。 */
@@ -105,12 +131,15 @@ export function phoneTheaterMessage(id: number, kind: 'start' | 'end', input: { 
 /** 演员这次请求的【小剧场】说明（接在群里那些说明后面，只给演员）。 */
 export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerName: string; castNames: string[]; audienceNames: string[]; userName: string }) {
   const others = input.castNames.filter((name) => name !== input.speakerName)
+  const { time, place } = input.theater
   return [
     `【小剧场｜正在演】${input.theater.title ? `「${input.theater.title}」` : ''}`,
-    `${input.userName}在群里临时开了一场小剧场：一段当场写的番外，在群里演。`,
+    `${input.userName}在群里临时开了一场小剧场：一段当场写的番外。它会在一个单独的小剧场窗口里像小说一样排版，不是聊天气泡。`,
     `番外背景：${input.theater.background}`,
+    `此刻场景：时间 ${time || '（还没定，你按背景定）'}｜地点 ${place || '（还没定，你按背景定）'}`,
     `上场的：${input.userName}${others.length ? `、${others.join('、')}` : ''}和你（「${input.speakerName}」）。${input.audienceNames.length ? `${input.audienceNames.join('、')}在台下看，不上场，你不用理他们。` : ''}`,
-    `这一段按番外背景入戏演：可以写（动作、神态）加对白，比平时的聊天长一点没关系，但每次一小段、别太长，留给${input.userName}接戏；不替${input.userName}说话或做决定。${input.userName}发的消息就是她在戏里的台词和动作。`,
+    `这场戏里不适用「一句一行、只写说出口的话、不写动作」那条群聊规则：按小说番外来写——用第三人称写「${input.speakerName}」的动作、神态、环境（旁白段落，不用括号），对白用引号“”单独成段；一次可以写两到五段、两三百字左右，留个口子给${input.userName}接戏。一条回复就是一整段戏，不要拆成一句一行的聊天消息。不替${input.userName}说话、做决定或写她的心理。${input.userName}发的消息就是她在戏里的台词和动作。`,
+    `时间或地点变了（转场、过了一夜、换了地方）${time && place ? '' : '，或者现在还没定'}，就在正文最后单独一行写【场景：时间｜地点】（例如【场景：深夜｜木屋壁炉边】），它不会显示出来，只更新顶上的场景栏；没变就不写。`,
     `一直待在戏里，不跳出来聊群聊、积分、愿望板，不写【踢出】【禁言】【记下】【退群】之类的群操作。最后仍另起一行写 [心声:…]（戏里此刻没说出口的一句）。`,
   ].join('\n')
 }
@@ -118,8 +147,8 @@ export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerNa
 /** 演员这次的「输出前最后检查」（代替平时「只写说出口的话」那份）。 */
 export function phoneTheaterFinalGuard(speakerName: string, userName: string) {
   return `【小剧场｜输出前最后检查】
-现在在演群里的小剧场番外，不是平时的戏外聊天：按番外背景入戏，以「${speakerName}」的身份演一小段，（动作、神态）+ 对白都可以，一次一小段、别写太长；不替${userName}说话或做决定。
-不跳出戏、不写群操作标签、不写状态栏、场景栏或任何 <标签>，不加自己的名字前缀。最后一行写 [心声:…]。
+现在在演群里的小剧场番外，不是平时的戏外聊天：按番外背景入戏，用小说番外的写法演「${speakerName}」这一段——第三人称旁白写动作、神态（不用括号），对白用引号单独成段，两到五段、别写太长；一条回复是一整段戏，不拆成一句一行的聊天；不替${userName}说话或做决定。
+不跳出戏、不写群操作标签、不写状态栏或任何 <标签>，不加自己的名字前缀。场景时间或地点变了才在正文末尾单独一行写【场景：时间｜地点】。最后一行写 [心声:…]。
 严禁输出思考过程或分析；第一行就直接是戏。`
 }
 
@@ -206,8 +235,84 @@ export function danmakuEnabled(phone: { theaterDanmakuOff?: boolean } | undefine
 
 /** 戏里每次请求挂的那句（代替平时「接着群里聊」的那些）。 */
 export function phoneTheaterNudge(input: { userName: string; open?: boolean; allowSkip?: boolean }) {
-  if (input.open) return `小剧场刚开演，${input.userName}还没开口：你先开场，按番外背景起一小段戏（动作 + 对白），留个口子给${input.userName}接。不要提及本条指令。`
-  const lines = [`小剧场还在演：接着戏往下演一小段，接上一位的戏或${input.userName}刚才的台词。不要提及本条指令。`]
+  if (input.open) return `小剧场刚开演，${input.userName}还没开口：你先开场，按番外背景用小说番外的写法起一段戏（旁白写环境和动作 + 引号对白），留个口子给${input.userName}接。不要提及本条指令。`
+  const lines = [`小剧场还在演：接着戏往下写一段（小说番外写法），接上一位的戏或${input.userName}刚才的台词和动作。不要提及本条指令。`]
   if (input.allowSkip) lines.push('这一下你不用接戏，就只回一行 [不接话]。')
   return lines.join('\n')
+}
+
+/* ---------- v454 小剧场窗口：把戏里的消息排成小说 ---------- */
+
+export type StageParagraph = { kind: 'narr' | 'say'; text: string }
+export type StageItem = { id: number; kind: 'cast' | 'me' | 'note'; speakerId?: string; name: string; text: string; typing?: boolean }
+export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean }
+
+const OPEN_QUOTE = /^[“「『"‘]/
+const ACT_ONLY = /^(?:（([^（）]+)）|\(([^()]+)\)|\*([^*]+)\*)$/
+const INLINE_ACT = /（[^（）\n]{1,200}）|\([^()\n]{1,200}\)|\*[^*\n]{1,200}\*/g
+
+/**
+ * 一条戏拆成段落：旁白（narr）/ 对白（say）。
+ * - 小说写法：带引号开头的行 = 对白；「……嗓音低沉：“……”」在冒号后断开，引号那半单独成对白段；其余 = 旁白。
+ * - 旧写法（v453，括号动作 + 不带引号的台词）：括号 → 旁白，其余 → 对白。她自己写的不带引号的话也算对白（bareIsSay）。
+ */
+export function stageParagraphs(text: string, options: { bareIsSay?: boolean } = {}): StageParagraph[] {
+  const body = String(text || '').replace(/\r/g, '')
+  const hasQuote = /[“「『"]/.test(body)
+  const oldStyle = !hasQuote && INLINE_ACT.test(body)
+  INLINE_ACT.lastIndex = 0
+  const bare: StageParagraph['kind'] = options.bareIsSay || oldStyle ? 'say' : 'narr'
+  const out: StageParagraph[] = []
+  const push = (kind: StageParagraph['kind'], piece: string) => { const value = piece.trim(); if (value) out.push({ kind, text: value }) }
+  for (const raw of body.split(/\n+/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const act = line.match(ACT_ONLY)
+    if (act) { push('narr', act[1] || act[2] || act[3] || ''); continue }
+    if (OPEN_QUOTE.test(line)) { push('say', line); continue }
+    const lead = line.match(/^([^“「『"]*?[：:])\s*([“「『"][\s\S]*)$/)
+    if (lead) { push('narr', lead[1]); push('say', lead[2]); continue }
+    if (!hasQuote && INLINE_ACT.test(line)) {
+      INLINE_ACT.lastIndex = 0
+      let cursor = 0
+      for (const match of line.matchAll(INLINE_ACT)) {
+        push(bare, line.slice(cursor, match.index))
+        push('narr', match[0].slice(1, -1))
+        cursor = (match.index || 0) + match[0].length
+      }
+      push(bare, line.slice(cursor))
+      continue
+    }
+    INLINE_ACT.lastIndex = 0
+    push(bare, line)
+  }
+  return out
+}
+
+/** 连着的同一个人（演员按 speakerId，她算一个人）并成一段 passage；灰字（note）各自一段。正在写的那条挂 typing。 */
+export function buildStagePassages(items: StageItem[]): StagePassage[] {
+  const out: StagePassage[] = []
+  for (const item of items) {
+    const paragraphs = item.kind === 'note' ? [{ kind: 'narr' as const, text: item.text.trim() }].filter((p) => p.text) : stageParagraphs(item.text, { bareIsSay: item.kind === 'me' })
+    if (!paragraphs.length && !item.typing) continue
+    const last = out[out.length - 1]
+    if (last && item.kind !== 'note' && last.kind === item.kind && last.speakerId === item.speakerId && !last.typing) {
+      last.ids.push(item.id)
+      last.paragraphs.push(...paragraphs)
+      last.typing = Boolean(item.typing)
+      continue
+    }
+    out.push({ key: `p${item.id}`, kind: item.kind, ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs, typing: Boolean(item.typing) })
+  }
+  return out
+}
+
+/** 群聊里那张收起来的卡：「🎭 小剧场《标题》· N 段 · 点开看」。段 = 合并后的 passage 数（不算灰字）。 */
+export function theaterCardLabel(theater: { title?: string }, passages: number, ended: boolean) {
+  return `🎭 小剧场${theater.title ? `《${theater.title}》` : ''} · ${passages} 段 · ${ended ? '已落幕 · 点开重看' : '点开看'}`
+}
+
+/** 顶上场景栏：🕰 时间 · 📍 地点（没有的项不写）。 */
+export function theaterStatusParts(theater: { time?: string; place?: string }) {
+  return [theater.time ? `🕰 ${theater.time}` : '', theater.place ? `📍 ${theater.place}` : ''].filter(Boolean)
 }

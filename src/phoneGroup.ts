@@ -32,6 +32,7 @@ import { formatHostedCameos, formatVisitCameos, type PhoneCameoArchive } from '.
 import { stripReactionForStreaming, stripReactionTag } from './messageReactions'
 import { stripPhoneAdminForStreaming, stripPhoneAdminTags } from './phoneAdmin'
 import { stripPhoneWishForStreaming, stripPhoneWishTags } from './phoneWish'
+import { stripTheaterSceneTag } from './theaterScene'
 
 /**
  * 小手机：戏外日常群。角色卡们知道自己是惟境里的角色，用户是现实中陪他们
@@ -270,7 +271,8 @@ export function cleanPhoneOutput(text: string) {
   // v447：【表情：😂】是贴给她消息的表情回应，不进正文。
   // v448：【踢出：…】【禁言：…】是管理员动作，不进正文（谁写的都去掉）。
   // v450：【记下：名字｜愿望】是管理员记到愿望板的，不进正文（谁写的都去掉）。
-  let out = stripPhoneWishTags(stripPhoneAdminTags(stripReactionTag(stripInnerVoice(text)))).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
+  // v454：【场景：时间｜地点】是小剧场演员更新顶上状态栏的，不进正文。
+  let out = stripTheaterSceneTag(stripPhoneWishTags(stripPhoneAdminTags(stripReactionTag(stripInnerVoice(text))))).replace(PHONE_LOCK_TAG_GLOBAL, '').replace(PHONE_TIME_PREFIX, '')
   for (let i = 0; i < 3; i += 1) out = out.replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
   out = out
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*(?:status|state|scene|plot)[\w-]*|status|state|scene|plot|statusbar)\b[^>]*>[\s\S]*$/gi, '')
@@ -288,7 +290,7 @@ export function phoneStreamPreview(text: string) {
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
-  const opening = candidate.search(/<|```|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
+  const opening = candidate.search(/<|```|【场景|\[场景|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
   if (opening >= 0) candidate = candidate.slice(0, opening)
   const boundary = Array.from(candidate.matchAll(/[。！？!?\n]/g)).pop()
   if (!boundary || boundary.index === undefined) return ''
