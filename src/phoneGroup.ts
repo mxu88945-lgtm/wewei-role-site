@@ -32,7 +32,7 @@ import { formatHostedCameos, formatVisitCameos, type PhoneCameoArchive } from '.
 import { stripReactionForStreaming, stripReactionTag } from './messageReactions'
 import { stripPhoneAdminForStreaming, stripPhoneAdminTags } from './phoneAdmin'
 import { stripPhoneWishForStreaming, stripPhoneWishTags } from './phoneWish'
-import { stripTheaterSceneTag } from './theaterScene'
+import { hideStreamingSceneHeader, stripTheaterSceneTag } from './theaterScene'
 
 /**
  * 小手机：戏外日常群。角色卡们知道自己是惟境里的角色，用户是现实中陪他们
@@ -286,11 +286,11 @@ export function cleanPhoneOutput(text: string) {
 
 /** Reveal completed chat sentences without flashing partial analysis headings or panels. */
 export function phoneStreamPreview(text: string) {
-  let candidate = stripPhoneWishForStreaming(stripPhoneAdminForStreaming(stripReactionForStreaming(stripInnerVoice(text, true))))
+  let candidate = hideStreamingSceneHeader(stripPhoneWishForStreaming(stripPhoneAdminForStreaming(stripReactionForStreaming(stripInnerVoice(text, true)))))
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
-  const opening = candidate.search(/<|```|【\s*场\s*景|\[场景|〔场景|【时间[：:]|【地点[：:]|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
+  const opening = candidate.search(/<|```|【\s*场\s*景|\[场景|〔场景|【时间[：:]|【地点[：:]|【环境[：:]|【锁屏|\[锁屏|【转发论坛|\[转发论坛|\[不接话|【不接话|［不接话/)
   if (opening >= 0) candidate = candidate.slice(0, opening)
   const boundary = Array.from(candidate.matchAll(/[。！？!?\n]/g)).pop()
   if (!boundary || boundary.index === undefined) return ''

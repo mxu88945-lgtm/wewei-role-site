@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v455**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1653 过（4 个 shard 共 219 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v455 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v456**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1667 过（4 个 shard 共 220 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v456 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v456. 小剧场场景卡：新开一场时，演员第一条开头有没有写三行场景栏（时间：/地点：/环境：），窗口里是不是排成一张跟正文剧情开头一样的卡（左边竖线、THEATER · SCENE 小字、三行）；转场（换地方 / 过一夜）有没有再出一张；正在演的老场次一打开最上面有没有一张（按当前时间地点，没环境就两行）；顶上 🕰 · 📍 点开能不能写环境；群里「在群里展开」后那条消息开头有没有残留场景栏行（带环境的应该剥掉）。
   v455. 小剧场窗口：米白底看着舒不舒服、对白褐红字够不够清楚；顶上 iPhone 时间/电量是不是白字看不见（black-translucent 状态栏字色由 iOS 定，没法从网页改，真机看）；每段名字（他左上、她整块靠右 + 右边蓝灰线）；场景栏一开窗口有没有自动补上（老的那场应该是「🕰 周末 · 📍 雪山」之类）、演员下一条会不会写【场景】把它改成具体的；点场景栏 → 小框改时间地点；失败那段「X这段没写出来 · 重新生成」、最后一段末尾「↻ 重新生成」点一下就重写（换模型后）。
   v454. 小剧场窗口：开演后是不是直接进全屏深色窗口；戏是不是像小说一段段（旁白 / 引号对白分段、同一个人连着的几条并成一段、她的话左边一道蓝线 + 名字）；顶上 ✕ 回群里后横幅 / 群里那张「🎭 小剧场 · N 段 · 点开看」卡能不能点回来；「弹幕 开/关」；「落幕」确认框；场景栏 🕰 时间 · 📍 地点 演员转场后会不会自己变；窗口底下输入框键盘弹起时会不会被挡（iPhone）、发出去是不是马上有人接；演员是不是真的写成一整段（不再一句一行）。落幕后卡片「点开重看」。
   v453. 小手机群聊「小剧场」：群「＋」→ 小剧场（或 愿望板点一条 →「🎭 演这个」）→ 挑 1–3 人、写番外背景 → 开演：顶栏下面那条横幅对不对、开演后演员是不是先开场、只有演员说话（@ 台下的人没反应、也没有禁言灰字）、戏里的（动作）是不是以小灰字出现在气泡之间；台下弹幕多久飘一次、会不会太吵 / 挡字，横幅点开里「台下弹幕」开关；落幕后灰字、愿望是不是变「完成」、其他人能不能自然聊起刚才的戏。开演面板的输入框键盘弹起时会不会被挡（iPhone）。
@@ -31,6 +32,14 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v456（Hark）小剧场场景卡（照正文剧情开头那张）
+- 她反馈（截图 IMG_3365，谢聿衡正文剧情）：她说的「场景状态栏」是正文里那张开头场景卡——左边竖线的框、上面一行间距很开的小字（她那张卡的正则写的 LINJIANG · SCENE）、下面 时间：/地点：/环境：三行。v455 的只是顶上一行 🕰 · 📍。
+- 正文那张卡怎么来的：不是代码里画的，是角色卡自己的 <scene> 显示正则（工坊默认 weijing-workshop-scene-glass，characterWorkshop.ts）+ 美化协议要模型开头写 <scene>时间/地点/环境</scene>；模型漏写标签时 nakedScene.ts 认开头裸写的「时间：/地点：/环境：」行。小剧场复用的是这套**写法和行格式**（nakedScene 的 SCENE_LINE 现在 export，theaterScene 用它判行），卡片 UI 是小剧场自己的组件（正则是每张卡的，小手机里也会剥 <scene>），样式照工坊默认场景栏的结构换米白色。没有拼音工具，小字统一 THEATER · SCENE。
+- theaterScene.ts：TheaterScene 加 env；parseTheaterScene 认开头连着的 时间/地点/环境 行（≥2 行、要有时间或地点、可带 emoji 前缀、外面可包 <scene>），也认 <scene> 块；【场景：时间｜地点｜环境】第三项、分开写的【环境：…】也认；后写的标签盖过开头那几行。stripTheaterSceneTag：默认只剥带「环境：」或 <scene> 包着的开头场景栏（平时群聊约「时间：周六\n地点：老地方」不能吞），窗口里传 { anyHeader: true } 两行也剥。hideStreamingSceneHeader：phoneStreamPreview 流式时藏开头场景栏行；【环境 也截断。sameTheaterScene 只比时间地点。
+- phoneTheater.ts：PhoneTheater 加 env、sceneWritten；applyTheaterScene 记 env（换地方没给环境 → 去掉旧的）+ sceneWritten；setTheaterSceneManual 可传 env；theaterSceneHeaderDue = theaterSceneNeeded || 没写过（开场那条必写）。提示词：buildPhoneTheaterBlock 教三行场景栏（THEATER_SCENE_HEADER_FORMAT / EXAMPLE），开场 / 缺项 / 猜的 →「这次回复必须以场景栏开头」，否则只有转场才写；phoneTheaterFinalGuard 末尾【必须】改成三行场景栏；open nudge 先写场景栏。StageItem.scene、StagePassage kind 'scene'；buildStagePassages(items, { opening })：最上面一张（第一条戏自己的场景栏，没有就 opening），之后时间/地点变了再一张；stageOpeningScene（后面没换过场 → 当前场景含猜的和环境；换过 → 按背景猜）。
+- App：演员回复先 parseTheaterScene(output)（原始输出，<scene> 还在），存到消息 stageScene（Message 类型加字段）；theaterStageItems 取 parseTheaterScene(text) || stageScene，正文 stripTheaterSceneTag(..., { anyHeader: true })；窗口 passages 带 opening。PhoneTheater.tsx 新 TheaterSceneCard；场景小编辑框加一格「环境」。CSS .pwx-stage-scene-card（3px 左线、4/15 圆角、淡底、无 backdrop-filter）、.pwx-stage-scene-label（11px、.24em 字距）。顶上 🕰 · 📍 那行不变（可点改）。
+- 测试 src/phoneTheaterV456.test.ts（14 条）；v454/v455 测试里 5 处断言改成新写法（三行场景栏、sceneWritten）。静态截图 /workspace/work/ww456/stage.png（真组件 SSR + 构建 CSS，chromium，假数据）。**没真机、没跑 WebKit、没用真模型试过演员会不会照写。**
 
 ### 2026-12-26 v455（Hark）小剧场窗口：重新生成、场景栏必写 + 兜底、名字、米白
 - 她要：窗口里模型失败时能直接重试（之前只能「在群里展开」→ 长按）；换模型后能重写最后一段。截图（IMG_3364）：场景栏一直只有「傅承砚 · 周惟惟」，没时间地点；一对一时演员段没名字、她的段在左边；深色看久了眼睛累。

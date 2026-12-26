@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
-import { THEATER_SCENE_FIELD_MAX } from './theaterScene'
+import { THEATER_BACKGROUND_MAX, THEATER_MAX_CAST, THEATER_SCENE_LABEL, THEATER_TITLE_MAX, guessTheaterScene, stageFailLabel, stageRegenTarget, theaterStatusParts, type PhoneTheater, type StagePassage } from './phoneTheater'
+import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
 
 type Member = { id: string; name: string; avatar?: string }
 
@@ -92,6 +92,19 @@ export function PhoneTheaterBanner({ theater, castNames, onOpen }: {
   </button>
 }
 
+/**
+ * v456 场景卡：跟正文剧情里那张开头场景卡同一个样子（左边一道竖线、上面一行间距很开的小字、下面「时间：/地点：/环境：」），
+ * 换成米白页面的颜色。没有拼音工具，小字统一 THEATER · SCENE。
+ */
+export function TheaterSceneCard({ scene }: { scene: TheaterScene }) {
+  return <section className="pwx-stage-scene-card" aria-label="场景">
+    <div className="pwx-stage-scene-label">{THEATER_SCENE_LABEL}</div>
+    {scene.time && <p><span>时间：</span>{scene.time}</p>}
+    {scene.place && <p><span>地点：</span>{scene.place}</p>}
+    {scene.env && <p><span>环境：</span>{scene.env}</p>}
+  </section>
+}
+
 export type DanmakuItem = { id: string; name: string; text: string; lane: number; delay: number }
 
 /** 飘在聊天区上面的弹幕（不拦点按）。一条飘完自己拿掉。 */
@@ -128,14 +141,14 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
   /** v455 重新生成某条（失败行 / 最后一段戏），走群里长按「重新生成」同一条路。 */
   onRegenerate?: (messageId: number) => void
   onDismissError?: () => void
-  /** v455 点场景栏手动设时间 / 地点（落幕的不给）。 */
-  onSetScene?: (scene: { time: string; place: string }) => void
+  /** v455 点场景栏手动设时间 / 地点（落幕的不给）。v456 加环境。 */
+  onSetScene?: (scene: { time: string; place: string; env: string }) => void
 }) {
   const tap = useOneTap()
   const regenId = onRegenerate && !busy ? stageRegenTarget(passages, ended) : null
   const [line, setLine] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const [sceneDraft, setSceneDraft] = useState<{ time: string; place: string } | null>(null)
+  const [sceneDraft, setSceneDraft] = useState<{ time: string; place: string; env: string } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pinned = useRef(true)
@@ -167,11 +180,12 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
         {ended ? <span className="pwx-stage-ended">已落幕</span> : <button type="button" className="pwx-stage-end" {...tap(() => setConfirming(true))}>落幕</button>}
       </div>
       {onSetScene && !ended
-        ? <button type="button" className={`pwx-stage-status pwx-stage-status-edit${status.length ? '' : ' empty'}`} aria-label="设定时间地点" {...tap(() => setSceneDraft({ time: theater.time || '', place: theater.place || '' }))}>{status.length ? [...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ') : <>点此设定时间地点<span> · {castNames.length ? `${castNames.join('、')} · ${userName}` : userName}</span></>}</button>
+        ? <button type="button" className={`pwx-stage-status pwx-stage-status-edit${status.length ? '' : ' empty'}`} aria-label="设定时间地点" {...tap(() => setSceneDraft({ time: theater.time || '', place: theater.place || '', env: theater.env || '' }))}>{status.length ? [...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ') : <>点此设定时间地点<span> · {castNames.length ? `${castNames.join('、')} · ${userName}` : userName}</span></>}</button>
         : <div className="pwx-stage-status">{[...status, castNames.length ? `${castNames.join('、')} · ${userName}` : userName].join(' · ')}</div>}
       {sceneDraft && <div className="pwx-stage-scene-edit" role="group" aria-label="设定时间地点">
         <input type="text" aria-label="时间" value={sceneDraft.time} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="🕰 时间，比如：周末午后" onChange={(event) => setSceneDraft({ ...sceneDraft, time: event.target.value })} />
         <input type="text" aria-label="地点" value={sceneDraft.place} maxLength={THEATER_SCENE_FIELD_MAX} placeholder="📍 地点，比如：雪山木屋" onChange={(event) => setSceneDraft({ ...sceneDraft, place: event.target.value })} />
+        <input type="text" className="env" aria-label="环境" value={sceneDraft.env} maxLength={THEATER_SCENE_ENV_MAX} placeholder="环境（可不填），比如：壁炉噼啪作响，窗外在落雪" onChange={(event) => setSceneDraft({ ...sceneDraft, env: event.target.value })} />
         <div><button type="button" {...tap(() => setSceneDraft(null))}>取消</button><button type="button" className="save" {...tap(() => { onSetScene?.(sceneDraft); setSceneDraft(null) })}>好</button></div>
       </div>}
       <div className="pwx-stage-body">
@@ -179,6 +193,7 @@ export function PhoneTheaterStage({ theater, ended, passages, castNames, userNam
           <div className="pwx-stage-page">
             <p className="pwx-stage-prologue"><span>番外</span>{theater.background}</p>
             {passages.map((passage) => {
+              if (passage.kind === 'scene') { prevName = ''; return passage.scene ? <TheaterSceneCard key={passage.key} scene={passage.scene} /> : null }
               if (passage.kind === 'note') return <p key={passage.key} className="pwx-stage-note">{passage.paragraphs[0]?.text}</p>
               if (passage.kind === 'fail') {
                 const failId = passage.ids[0]

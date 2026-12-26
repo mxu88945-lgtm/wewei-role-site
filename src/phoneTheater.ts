@@ -15,12 +15,12 @@
 import { matchPhoneMember } from './phoneAdmin'
 import type { PhoneMuteLine } from './phoneMute'
 import { readPhoneWishes, setPhoneWishStatus, type PhoneWish } from './phoneWish'
-import { THEATER_SCENE_FIELD_MAX, type TheaterScene } from './theaterScene'
+import { THEATER_SCENE_ENV_MAX, THEATER_SCENE_FIELD_MAX, sameTheaterScene, type TheaterScene } from './theaterScene'
 
-export { parseTheaterScene, stripTheaterSceneTag, type TheaterScene } from './theaterScene'
+export { parseTheaterScene, sameTheaterScene, stripTheaterSceneTag, type TheaterScene } from './theaterScene'
 
 /** v454：time / place = 顶上状态栏（开演面板可填，演员可用【场景：时间｜地点】改）。 */
-export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number; time?: string; place?: string; /** v455 time/place 里有按背景猜的（不是演员写的、也不是她定的）：提示词仍要演员写【场景】。 */ sceneGuess?: boolean }
+export type PhoneTheater = { id: string; castIds: string[]; background: string; title?: string; wishId?: string; startedAt: number; startMsgId: number; time?: string; place?: string; /** v456 环境：一句氛围（演员场景栏里写的，或她手动写的）。 */ env?: string; /** v456 演员写过一次场景栏（开场那条）。没写过 = 下一条要以场景栏开头。 */ sceneWritten?: boolean; /** v455 time/place 里有按背景猜的（不是演员写的、也不是她定的）：提示词仍要演员写【场景】。 */ sceneGuess?: boolean }
 export type PhoneTheaterRecord = PhoneTheater & { endedAt: number; endMsgId: number }
 export type PhoneDanmaku = { name: string; text: string }
 
@@ -71,12 +71,15 @@ export function applyTheaterScene<T extends PhoneTheater>(theater: T, scene: The
   if (!scene) return theater
   const time = scene.time || theater.time
   const place = scene.place || theater.place
+  // v456 环境：写了就换；没写但时间 / 地点变了 → 旧的环境不再对，去掉。
+  const moved = (time || '') !== (theater.time || '') || (place || '') !== (theater.place || '')
+  const env = scene.env || (moved ? '' : theater.env || '')
   // v455 演员写过（写完两项都齐了）→ 不再算「猜的」。
   const guess = theater.sceneGuess && !(time && place) ? true : undefined
-  if (time === theater.time && place === theater.place && Boolean(guess) === Boolean(theater.sceneGuess)) return theater
-  const { sceneGuess: _old, ...rest } = theater
-  void _old
-  return { ...rest, ...(time ? { time } : {}), ...(place ? { place } : {}), ...(guess ? { sceneGuess: true } : {}) } as T
+  if (!moved && env === (theater.env || '') && theater.sceneWritten && Boolean(guess) === Boolean(theater.sceneGuess)) return theater
+  const { sceneGuess: _old, env: _env, ...rest } = theater
+  void _old; void _env
+  return { ...rest, ...(time ? { time } : {}), ...(place ? { place } : {}), ...(env ? { env } : {}), sceneWritten: true, ...(guess ? { sceneGuess: true } : {}) } as T
 }
 
 /** v455 场景栏还缺项：按背景猜（guessTheaterScene），只补缺的，标 sceneGuess。没得补 → 原样。 */
@@ -90,19 +93,31 @@ export function fillTheaterSceneGuess<T extends PhoneTheater>(theater: T): T {
 }
 
 /** v455 她在窗口里手动改场景栏：两项照她写的（空 = 清掉），不再算猜的。没变 → 原样。 */
-export function setTheaterSceneManual<T extends PhoneTheater>(theater: T, input: { time: string; place: string }): T {
+export function setTheaterSceneManual<T extends PhoneTheater>(theater: T, input: { time: string; place: string; env?: string }): T {
   const time = chars(input.time, THEATER_SCENE_FIELD_MAX)
   const place = chars(input.place, THEATER_SCENE_FIELD_MAX)
-  if (time === (theater.time || '') && place === (theater.place || '') && !theater.sceneGuess) return theater
-  const { time: _t, place: _p, sceneGuess: _g, ...rest } = theater
-  void _t; void _p; void _g
-  return { ...rest, ...(time ? { time } : {}), ...(place ? { place } : {}) } as T
+  // v456 环境：传了就照她写的（空 = 清掉）；没传时时间 / 地点变了就去掉旧的。
+  const moved = time !== (theater.time || '') || place !== (theater.place || '')
+  const env = input.env !== undefined ? chars(input.env, THEATER_SCENE_ENV_MAX) : moved ? '' : theater.env || ''
+  if (!moved && env === (theater.env || '') && !theater.sceneGuess) return theater
+  const { time: _t, place: _p, sceneGuess: _g, env: _e, ...rest } = theater
+  void _t; void _p; void _g; void _e
+  return { ...rest, ...(time ? { time } : {}), ...(place ? { place } : {}), ...(env ? { env } : {}) } as T
 }
 
 /** v455 这次请求要不要逼演员写【场景】：时间或地点还空着，或者是按背景猜的。 */
 export function theaterSceneNeeded(theater: { time?: string; place?: string; sceneGuess?: boolean }) {
   return !theater.time || !theater.place || Boolean(theater.sceneGuess)
 }
+
+/** v456 这次回复要不要以场景栏开头：缺项 / 猜的（同上），或者演员还一次都没写过（开场那条）。 */
+export function theaterSceneHeaderDue(theater: { time?: string; place?: string; sceneGuess?: boolean; sceneWritten?: boolean }) {
+  return theaterSceneNeeded(theater) || !theater.sceneWritten
+}
+
+/** v456 场景栏的写法：跟正文剧情模式的场景栏一样，三行开头，空一行再写正文。 */
+export const THEATER_SCENE_HEADER_FORMAT = '时间：……\n地点：……\n环境：……（一句氛围，光线、声音、气味、温度）'
+export const THEATER_SCENE_HEADER_EXAMPLE = '时间：周末午后\n地点：瑞士雪山滑雪场·半山木屋\n环境：窗外的雪还在落，壁炉里的松木噼啪作响，空气里有热可可的甜味。'
 
 const TIME_WORDS = /(除夕夜?|元旦|春节|中秋夜?|七夕|圣诞夜?|平安夜|跨年夜?|情人节|生日那天|周末|周[一二三四五六日天](?:晚上|早上)?|清晨|黎明|早上|上午|正午|中午|午后|下午|傍晚|黄昏|入夜|夜里|深夜|半夜|凌晨|今晚|昨晚|晚上|雪夜|雨夜|夏夜|冬夜|春日|夏日|秋日|冬日|放学后|下班后)/
 const PLACE_AFTER = /(?:去了|到了|来到|走进|住进|回到|在)([\u4e00-\u9fa5A-Za-z]{2,10}?)(?=[，。,、；;！!？?\s]|$|然后|准备|一起|过夜|度假|看|玩|吃|里|的|上)/g
@@ -171,30 +186,33 @@ export function buildPhoneTheaterBlock(input: { theater: PhoneTheater; speakerNa
     `【小剧场｜正在演】${input.theater.title ? `「${input.theater.title}」` : ''}`,
     `${input.userName}在群里临时开了一场小剧场：一段当场写的番外。它会在一个单独的小剧场窗口里像小说一样排版，不是聊天气泡。`,
     `番外背景：${input.theater.background}`,
-    `此刻场景：时间 ${time || '（还没定，你按背景定）'}｜地点 ${place || '（还没定，你按背景定）'}`,
+    `此刻场景：时间 ${time || '（还没定，你按背景定）'}｜地点 ${place || '（还没定，你按背景定）'}${input.theater.env ? `｜环境 ${input.theater.env}` : ''}`,
     `上场的：${input.userName}${others.length ? `、${others.join('、')}` : ''}和你（「${input.speakerName}」）。${input.audienceNames.length ? `${input.audienceNames.join('、')}在台下看，不上场，你不用理他们。` : ''}`,
     `这场戏里不适用「一句一行、只写说出口的话、不写动作」那条群聊规则：按小说番外来写——用第三人称写「${input.speakerName}」的动作、神态、环境（旁白段落，不用括号），对白用引号“”单独成段；一次可以写两到五段、两三百字左右，留个口子给${input.userName}接戏。一条回复就是一整段戏，不要拆成一句一行的聊天消息。不替${input.userName}说话、做决定或写她的心理。${input.userName}发的消息就是她在戏里的台词和动作。`,
-    theaterSceneNeeded(input.theater)
-      ? `现在场景栏的时间 / 地点${!time || !place ? '还没定' : '只是按背景猜的'}：这次回复正文最后必须单独一行写【场景：时间｜地点】（例如【场景：周末午后｜瑞士雪山滑雪场】），两项都写具体的，它不会显示出来，只更新顶上的场景栏。`
-      : `时间或地点变了（转场、过了一夜、换了地方），就在正文最后单独一行写【场景：时间｜地点】（例如【场景：深夜｜木屋壁炉边】），它不会显示出来，只更新顶上的场景栏；没变就不写。`,
+    `场景栏（跟正文剧情模式的场景栏同一个写法）：回复最开头连着写三行，空一行再写正文——\n${THEATER_SCENE_HEADER_FORMAT}\n它会在小剧场窗口里排成一张场景卡（时间、地点写具体，环境写一句氛围）。`,
+    theaterSceneHeaderDue(input.theater)
+      ? `${!time || !place ? '现在时间 / 地点还没定' : input.theater.sceneGuess ? '现在时间 / 地点只是按背景猜的' : '这是你们这场戏的开场'}：这次回复必须以场景栏开头。例如：\n${THEATER_SCENE_HEADER_EXAMPLE}`
+      : `之后只有转场（过了一夜、换了地方、时间跳了）才在那条回复开头再写一次场景栏；没变就不写，直接写戏。`,
     `一直待在戏里，不跳出来聊群聊、积分、愿望板，不写【踢出】【禁言】【记下】【退群】之类的群操作。最后仍另起一行写 [心声:…]（戏里此刻没说出口的一句）。`,
   ].join('\n')
 }
 
 /** 演员这次的「输出前最后检查」（代替平时「只写说出口的话」那份）。 */
-export function phoneTheaterFinalGuard(speakerName: string, userName: string, scene?: { time?: string; place?: string; sceneGuess?: boolean }) {
-  const needed = scene ? theaterSceneNeeded(scene) : false
+export function phoneTheaterFinalGuard(speakerName: string, userName: string, scene?: { time?: string; place?: string; sceneGuess?: boolean; sceneWritten?: boolean }) {
+  const needed = scene ? theaterSceneHeaderDue(scene) : false
   const base = `【小剧场｜输出前最后检查】
 现在在演群里的小剧场番外，不是平时的戏外聊天：按番外背景入戏，用小说番外的写法演「${speakerName}」这一段——第三人称旁白写动作、神态（不用括号），对白用引号单独成段，两到五段、别写太长；一条回复是一整段戏，不拆成一句一行的聊天；不替${userName}说话或做决定。
-不跳出戏、不写群操作标签、不写状态栏或任何 <标签>，不加自己的名字前缀。${needed ? '' : '场景时间或地点变了才在正文末尾单独一行写【场景：时间｜地点】。'}最后一行写 [心声:…]。
+不跳出戏、不写群操作标签、不写状态栏或任何 <标签>，不加自己的名字前缀。${needed ? '' : '转场（时间或地点变了）才在回复开头写三行场景栏（时间：/地点：/环境：），没变不写。'}最后一行写 [心声:…]。
 严禁输出思考过程或分析；第一行就直接是戏。`
   if (!needed) return base
   // v455 场景栏还空着 / 是猜的：放在最后检查的最末尾，写死格式和例子（模型只在「变了才写」时几乎从不写）。
+  // v456 改成正文剧情模式的场景栏写法（开头三行），开场那条也必须写；窗口里排成场景卡。
   return `${base}
-【必须】这场戏的时间、地点还没定下来：这次回复在正文写完后、[心声:…] 之前，必须单独一行写场景标签，格式一字不差：
-【场景：时间｜地点】
-例如：【场景：周末午后｜瑞士雪山滑雪场】
-时间写具体时段（如「周末午后」「第二天清晨」），地点写具体地方；按番外背景和刚才的戏来定。这一行不会显示给任何人，只用来更新场景栏。不写这一行 = 这次回复不合格。`
+【必须】这次回复第一行就是场景栏，连着三行，格式跟正文剧情模式的场景栏一样，然后空一行再写戏：
+${THEATER_SCENE_HEADER_FORMAT}
+例如：
+${THEATER_SCENE_HEADER_EXAMPLE}
+时间写具体时段（如「周末午后」「第二天清晨」），地点写具体地方（可以「城市·具体地方」），环境写一句氛围；按番外背景和刚才的戏来定。场景栏会排成窗口里的场景卡。不写场景栏 = 这次回复不合格。`
 }
 
 /** 落幕后 3 小时内给群里每个人一句（聊天记录里那行可能已经滑出窗口）。 */
@@ -280,7 +298,7 @@ export function danmakuEnabled(phone: { theaterDanmakuOff?: boolean } | undefine
 
 /** 戏里每次请求挂的那句（代替平时「接着群里聊」的那些）。 */
 export function phoneTheaterNudge(input: { userName: string; open?: boolean; allowSkip?: boolean }) {
-  if (input.open) return `小剧场刚开演，${input.userName}还没开口：你先开场，按番外背景用小说番外的写法起一段戏（旁白写环境和动作 + 引号对白），留个口子给${input.userName}接。不要提及本条指令。`
+  if (input.open) return `小剧场刚开演，${input.userName}还没开口：你先开场——先写三行场景栏（时间：/地点：/环境：），空一行，再按番外背景用小说番外的写法起一段戏（旁白写环境和动作 + 引号对白），留个口子给${input.userName}接。不要提及本条指令。`
   const lines = [`小剧场还在演：接着戏往下写一段（小说番外写法），接上一位的戏或${input.userName}刚才的台词和动作。不要提及本条指令。`]
   if (input.allowSkip) lines.push('这一下你不用接戏，就只回一行 [不接话]。')
   return lines.join('\n')
@@ -290,8 +308,10 @@ export function phoneTheaterNudge(input: { userName: string; open?: boolean; all
 
 export type StageParagraph = { kind: 'narr' | 'say'; text: string }
 /** v455 'fail' = 演员这条没写出来（没连上 / 空回复 / 被过滤），窗口里画成一行可点的「X这段没写出来 · 重新生成」。 */
-export type StageItem = { id: number; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; text: string; typing?: boolean }
-export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean }
+/** v456 scene = 这条戏开头写的场景栏（窗口里排成场景卡）。 */
+export type StageItem = { id: number; kind: 'cast' | 'me' | 'note' | 'fail'; speakerId?: string; name: string; text: string; typing?: boolean; scene?: TheaterScene | null }
+/** v456 'scene' = 场景卡（时间 / 地点 / 环境），scene 里是内容。 */
+export type StagePassage = { key: string; kind: 'cast' | 'me' | 'note' | 'fail' | 'scene'; speakerId?: string; name: string; ids: number[]; paragraphs: StageParagraph[]; typing: boolean; scene?: TheaterScene }
 
 const OPEN_QUOTE = /^[“「『"‘]/
 const ACT_ONLY = /^(?:（([^（）]+)）|\(([^()]+)\)|\*([^*]+)\*)$/
@@ -336,9 +356,23 @@ export function stageParagraphs(text: string, options: { bareIsSay?: boolean } =
 }
 
 /** 连着的同一个人（演员按 speakerId，她算一个人）并成一段 passage；灰字（note）各自一段。正在写的那条挂 typing。 */
-export function buildStagePassages(items: StageItem[]): StagePassage[] {
+export function buildStagePassages(items: StageItem[], options: { opening?: TheaterScene | null } = {}): StagePassage[] {
   const out: StagePassage[] = []
+  // v456 场景卡：最上面一张（第一条戏自己写的场景栏，没有就用 opening：当前场景 / 按背景猜的），之后时间或地点变了再来一张。
+  const firstCast = items.find((item) => item.kind === 'cast')
+  const open = (firstCast?.scene && (firstCast.scene.time || firstCast.scene.place) ? firstCast.scene : null) || (options.opening && (options.opening.time || options.opening.place) ? options.opening : null)
+  let lastScene: TheaterScene | null = null
+  if (open) {
+    out.push({ key: 'scene-open', kind: 'scene', name: '', ids: [], paragraphs: [], typing: false, scene: open })
+    lastScene = open
+  }
   for (const item of items) {
+    if (item.kind === 'cast' && item.scene && (item.scene.time || item.scene.place) && !sameTheaterScene(lastScene, item.scene)) {
+      // 只写了一项（比如只换了地点）：另一项接着上一张的。
+      const scene = { time: item.scene.time || lastScene?.time, place: item.scene.place || lastScene?.place, env: item.scene.env }
+      out.push({ key: `s${item.id}`, kind: 'scene', name: '', ids: [], paragraphs: [], typing: false, scene: Object.fromEntries(Object.entries(scene).filter(([, v]) => v)) as TheaterScene })
+      lastScene = scene
+    }
     if (item.kind === 'fail') {
       out.push({ key: `f${item.id}`, kind: 'fail', ...(item.speakerId ? { speakerId: item.speakerId } : {}), name: item.name, ids: [item.id], paragraphs: [], typing: false })
       continue
@@ -361,6 +395,24 @@ export function buildStagePassages(items: StageItem[]): StagePassage[] {
 export function theaterCardLabel(theater: { title?: string }, passages: number, ended: boolean) {
   return `🎭 小剧场${theater.title ? `《${theater.title}》` : ''} · ${passages} 段 · ${ended ? '已落幕 · 点开重看' : '点开看'}`
 }
+
+/**
+ * v456 最上面那张场景卡用什么（第一条戏没写场景栏时）：
+ * 后面的戏里没有换过场 → 当前场景（时间 / 地点 / 环境，猜的也算）；换过场 → 当前场景已经是后来的了，改按番外背景猜（没环境）。
+ */
+export function stageOpeningScene(theater: { background: string; time?: string; place?: string; env?: string; sceneGuess?: boolean }, items: StageItem[]): TheaterScene | null {
+  const firstCast = items.findIndex((item) => item.kind === 'cast')
+  const laterScene = items.some((item, index) => index > firstCast && item.kind === 'cast' && item.scene && (item.scene.time || item.scene.place))
+  if (laterScene) {
+    const guess = guessTheaterScene(theater.background)
+    return guess.time || guess.place ? { ...(guess.time ? { time: guess.time } : {}), ...(guess.place ? { place: guess.place } : {}) } : null
+  }
+  if (!theater.time && !theater.place) return null
+  return { ...(theater.time ? { time: theater.time } : {}), ...(theater.place ? { place: theater.place } : {}), ...(theater.env ? { env: theater.env } : {}) }
+}
+
+/** v456 场景卡上那行小字（没有拼音工具，统一写这个）。 */
+export const THEATER_SCENE_LABEL = 'THEATER · SCENE'
 
 /** 顶上场景栏：🕰 时间 · 📍 地点（没有的项不写）。 */
 export function theaterStatusParts(theater: { time?: string; place?: string }) {

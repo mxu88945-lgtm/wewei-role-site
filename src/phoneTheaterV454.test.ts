@@ -64,7 +64,7 @@ describe('v454 时间地点', () => {
     expect(parseTheaterScene('[场景:同上|山顶]')).toEqual({ place: '山顶' })
     expect(parseTheaterScene('【场景：-｜-】')).toBeNull()
     expect(parseTheaterScene('没有标签')).toBeNull()
-    const t = theater({ time: '周末', place: '雪山' })
+    const t = theater({ time: '周末', place: '雪山', sceneWritten: true })   // v456 写过场景栏的才算「没变返回原对象」
     expect(applyTheaterScene(t, { place: '山顶' })).toMatchObject({ time: '周末', place: '山顶' })
     expect(applyTheaterScene(t, { time: '周末' })).toBe(t)
     expect(applyTheaterScene(t, null)).toBe(t)
@@ -77,11 +77,11 @@ describe('v454 时间地点', () => {
   it('提示词：给当前时间地点、教写标签；没定时让演员定', () => {
     const block = buildPhoneTheaterBlock({ theater: theater({ time: '周末', place: '雪山' }), speakerName: '傅承砚', castNames: ['傅承砚'], audienceNames: ['秦放'], userName: '周惟惟' })
     expect(block).toContain('此刻场景：时间 周末｜地点 雪山')
-    expect(block).toContain('【场景：时间｜地点】')
+    expect(block).toContain('时间：……\n地点：……')   // v456 改成正文剧情的场景栏写法
     expect(buildPhoneTheaterBlock({ theater: theater(), speakerName: '傅承砚', castNames: ['傅承砚'], audienceNames: [], userName: '周惟惟' })).toContain('还没定，你按背景定')
   })
   it('接线：演员的回复里有标签就更新进行中的 theater', () => {
-    expect(app).toContain('stage.castIds.includes(speaker.id) ? parseTheaterScene(cleanOutput || output) || parseTheaterScene(output) : null')
+    expect(app).toContain('stage.castIds.includes(speaker.id) ? parseTheaterScene(output) || parseTheaterScene(cleanOutput || output) : null')
     expect(app).toContain('fillTheaterSceneGuess(applyTheaterScene(now, scene))')
   })
 })
@@ -95,7 +95,7 @@ describe('v454 一条回复 = 一整段（不拆成一句一行）', () => {
   })
   it('窗口里不走 splitPhoneBubbles：戏里的消息排成 passage；群聊里收成一张卡', () => {
     expect(stageTsx).not.toContain('splitPhoneBubbles')
-    expect(app).toContain('passages={buildStagePassages(theaterStageItems(activeConversation, stage, isGenerating))}')
+    expect(app).toContain('const items = theaterStageItems(activeConversation, stage, isGenerating); return buildStagePassages(items, { opening: stageOpeningScene(stage, items) })')
     expect(app).toContain('if (theaterCardAt.get(message.id) !== stage.id) return null')
     expect(app).toContain('theaterCardLabel(stage, count, ended)')
   })

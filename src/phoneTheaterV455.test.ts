@@ -91,9 +91,9 @@ describe('v455 场景标签更宽 + 必写 + 兜底', () => {
   it('没定 / 猜的：最后检查末尾必须写标签，带例子；定了就不逼', () => {
     const guard = phoneTheaterFinalGuard('傅承砚', '周惟惟', base)
     expect(guard).toContain('【必须】')
-    expect(guard.trim().split('\n').slice(-5).join('\n')).toContain('【场景：周末午后｜瑞士雪山滑雪场】')
-    expect(phoneTheaterFinalGuard('傅承砚', '周惟惟', { time: '午后', place: '雪道' })).not.toContain('【必须】')
-    expect(buildPhoneTheaterBlock({ theater: base, speakerName: '傅承砚', castNames: ['傅承砚'], audienceNames: [], userName: '周惟惟' })).toContain('必须单独一行写【场景：时间｜地点】')
+    expect(guard.trim().split('\n').slice(-5).join('\n')).toContain('环境：窗外的雪还在落')   // v456 例子换成三行场景栏
+    expect(phoneTheaterFinalGuard('傅承砚', '周惟惟', { time: '午后', place: '雪道', sceneWritten: true })).not.toContain('【必须】')
+    expect(buildPhoneTheaterBlock({ theater: base, speakerName: '傅承砚', castNames: ['傅承砚'], audienceNames: [], userName: '周惟惟' })).toContain('这次回复必须以场景栏开头')
     expect(app).toContain('phoneTheaterFinalGuard(speaker.name, identity.name, castNow)')
   })
   it('窗口：打开时补猜的（老场次也有）；场景栏可点 → 小编辑框', () => {

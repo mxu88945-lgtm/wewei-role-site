@@ -61,7 +61,7 @@ import { PhoneMessageMenu, PhoneVoiceCard, PhoneMuteSheet, PhoneKickSheet, Phone
 import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelNote, stripReactionForStreaming, stripReactionTag, takeReactionTag, toggleReaction } from './messageReactions'
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { buildPhoneWishBoardNote, buildPhoneWishNote, buildPhoneWishRecheckMessages, hasNewPhoneWishes, mergePhoneWishRecheck, parsePhoneWishRecheck, phoneWishRecheckToast, readPhoneWishes, removePhoneWish, resolvePhoneWishes, selectPhoneWishRecheckLines, setPhoneWishStatus, stripPhoneWishTags, takePhoneWishTags, type PhoneWish, type PhoneWishStatus } from './phoneWish'
-import { DANMAKU_MAX_ITEMS, applyTheaterScene, buildStagePassages, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku } from './phoneTheater'
+import { DANMAKU_MAX_ITEMS, applyTheaterScene, buildStagePassages, stageOpeningScene, stripTheaterSceneTag, type TheaterScene, fillTheaterSceneGuess, isStageFailedReply, setTheaterSceneManual, parseTheaterScene, readPhoneTheaterLog, theaterCardLabel, type StageItem, type PhoneTheater, type PhoneTheaterRecord, buildDanmakuMessages, buildPhoneTheaterAfterNote, buildPhoneTheaterBlock, createPhoneTheater, danmakuEnabled, endPhoneTheater, phoneTheaterNudge, theaterAllows, parseDanmaku, phoneTheaterFinalGuard, phoneTheaterMessage, readPhoneTheater, shouldRequestDanmaku, theaterAudience, theaterDraftFromWish, theaterOfMessage, type PhoneDanmaku } from './phoneTheater'
 import { PhoneDanmakuLayer, PhoneTheaterBanner, PhoneTheaterSheet, PhoneTheaterStage, type DanmakuItem } from './PhoneTheater'
 import { oneTap } from './oneTap'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
@@ -3955,9 +3955,12 @@ function App() {
       // v447 表情回应：【表情：😂】先取出来（小手机清理会把它剥掉），最后贴到她最近一条消息上。
       const modelReaction = isDirector ? null : takeReactionTag(cleanOutput || output).emoji
       // v454 小剧场：演员写的【场景：时间｜地点】更新窗口顶上的场景栏（标签本身被 cleanPhoneOutput 剥掉）。
+      // v456 也认正文剧情那种开头场景栏（时间：/地点：/环境：），存到这条消息上（stageScene），窗口里排成场景卡。
+      let stageSceneForMessage: TheaterScene | null = null
       if (conversation.phone && !conversation.phone.dm && !isDirector) {
         const stage = liveTheater(conversationId)
-        const scene = stage && stage.castIds.includes(speaker.id) ? parseTheaterScene(cleanOutput || output) || parseTheaterScene(output) : null
+        const scene = stage && stage.castIds.includes(speaker.id) ? parseTheaterScene(output) || parseTheaterScene(cleanOutput || output) : null
+        stageSceneForMessage = scene
         // v455 演员这次还是没写（或只写了一项）：缺的按番外背景猜（瑞士雪山 → 雪山、周末 → 周末），标「猜的」，下次照样逼他写。
         if (stage && stage.castIds.includes(speaker.id)) patchPhoneConversation(conversationId, (item) => {
           const now = readPhoneTheater(item.phone?.theater)
@@ -4107,7 +4110,7 @@ function App() {
       // v284 幕后配图：正文里 [配图:名字] 用到的图存到这条消息上；重生成时保留旧版本用过的图。
       const usedImages = usedPlotImages(finalOutput, capturedTemporaryPlot?.images)
       const keptPlotImages = mergePlotImages(requestOptions.replacement?.plotImages, usedImages)
-      const generatedMessage: Message = { ...assistantMessage, text: finalOutput, finishReason: completion.finishReason, ...(keptPlotImages ? { plotImages: keptPlotImages } : {}) }
+      const generatedMessage: Message = { ...assistantMessage, text: finalOutput, finishReason: completion.finishReason, ...(keptPlotImages ? { plotImages: keptPlotImages } : {}), ...(stageSceneForMessage ? { stageScene: stageSceneForMessage } : {}) }
       // v202：新剧情卡里点的歌在歌单里就自动切过去（每条只触发一次，历史消息不触发）。
       if (filmCardEnabled && !conversation.phone && !isDirector) autoPlayFilmSong(assistantMessage.id, finalOutput)
       if (phoneLockCommand && !phoneLockDenied) setPhoneLock({ until: Date.now() + phoneLockCommand.minutes * 60000, startedAt: Date.now(), byId: speaker.id, byName: speaker.name, reason: phoneLockCommand.reason })
@@ -6037,11 +6040,13 @@ function App() {
       const name = characterForMessage(message, conversation)?.name || '某人'
       const streaming = generating && message.id === lastId
       const pending = isPendingAssistantText(message.text || '') || phaseStartedAtRef.current.has(`${conversation.id}|${message.id}`)
-      const text = pending ? '' : stripLeadingSpeakerLabels(cleanPhoneOutput(message.text || ''), [name])
+      // v456 这条开头的场景栏 → 场景卡（正文里剥掉；两行时间 / 地点也剥）。先看正文里还在的，没有再看存下来的 stageScene。
+      const scene = pending ? null : parseTheaterScene(message.text || '') || message.stageScene || null
+      const text = pending ? '' : stripTheaterSceneTag(stripLeadingSpeakerLabels(cleanPhoneOutput(message.text || ''), [name]), { anyHeader: true })
       // v455 没写出来的（没连上 / 空回复 / 被过滤 / 卡在「正在回应…」）：一行可点的「X这段没写出来 · 重新生成」。
       if (!streaming && !(generating && pending) && isStageFailedReply(message, text)) return [{ id: message.id, kind: 'fail', speakerId: message.characterId, name, text: '' }]
       if (!text && !streaming) return []
-      return [{ id: message.id, kind: 'cast', speakerId: message.characterId, name, text, typing: streaming }]
+      return [{ id: message.id, kind: 'cast', speakerId: message.characterId, name, text, typing: streaming, ...(scene ? { scene } : {}) }]
     })
   }
   /** v455 小剧场窗口里的「重新生成」：跟群里长按「重新生成」同一条路（regenerateMessage），用的是她现在给这个人设的模型 / 渠道；戏的提示词块照常带上，外加演员那句 nudge。 */
@@ -6054,7 +6059,7 @@ function App() {
     void regenerateMessage(message, inCast ? { phoneNudge: phoneTheaterNudge({ userName: identityFor(activeConversation).name, open: false, allowSkip: false }) } : {})
   }
   /** v455 她在窗口里点场景栏手动改时间 / 地点（只改进行中的那场）。 */
-  const setStageScene = (conversationId: string, theaterId: string, scene: { time: string; place: string }) => {
+  const setStageScene = (conversationId: string, theaterId: string, scene: { time: string; place: string; env?: string }) => {
     patchPhoneConversation(conversationId, (item) => {
       const now = readPhoneTheater(item.phone?.theater)
       if (!now || now.id !== theaterId) return item
@@ -6614,7 +6619,7 @@ function App() {
       const ended = live?.id !== stage.id
       const conversationId = activeConversation.id
       const castNames = stage.castIds.map((id) => characters.find((item) => item.id === id)?.name || '某人')
-      return <PhoneTheaterStage key={stage.id} theater={stage} ended={ended} passages={buildStagePassages(theaterStageItems(activeConversation, stage, isGenerating))} castNames={castNames} userName={identityFor(activeConversation).name} multiCast={stage.castIds.length > 1}
+      return <PhoneTheaterStage key={stage.id} theater={stage} ended={ended} passages={(() => { const items = theaterStageItems(activeConversation, stage, isGenerating); return buildStagePassages(items, { opening: stageOpeningScene(stage, items) }) })()} castNames={castNames} userName={identityFor(activeConversation).name} multiCast={stage.castIds.length > 1}
         danmakuOn={danmakuEnabled(phone)} danmaku={danmaku.conversationId === conversationId ? danmaku.items : []} onDanmakuDone={(id) => setDanmaku((current) => ({ ...current, items: current.items.filter((item) => item.id !== id) }))}
         onToggleDanmaku={() => togglePhoneDanmaku(conversationId)} onEnd={() => endPhoneTheaterNow(conversationId)}
         busy={isGenerating || phoneTurnRunningRef.current.has(conversationId)} error={stageRegenPending ? chatError : ''} onRegenerate={(id) => regenerateStageMessage(conversationId, id)} onSetScene={ended ? undefined : (scene) => setStageScene(conversationId, stage.id, scene)} onDismissError={() => { setStageRegenPending(false); setChatError('') }}
@@ -6857,7 +6862,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v455 · 2026.12.26 小剧场窗口换成米白纸色，看久了不累眼；每段戏都写名字（他的在左上，你的整块靠右）。没写出来的那段会显示「X这段没写出来 · 重新生成」，最后一段末尾有个小小的「↻ 重新生成」，换了模型能直接在窗口里重写。顶上那行时间 · 地点现在会自己补上，点它也能自己改。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v456 · 2026.12.26 小剧场的开场和每次转场，戏里会出现一张场景卡，跟正文剧情开头那张一样：时间、地点、环境三行，左边一道竖线。正在演的那场一打开，最上面就有一张（按现在的时间地点）。顶上那行 🕰 · 📍 还在，点它能改时间、地点，也能写一句环境。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

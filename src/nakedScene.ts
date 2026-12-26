@@ -11,7 +11,8 @@
  */
 import type { RegexScript } from './characterCard'
 
-const SCENE_LINE = /^[ \t]*(?:[^\s\p{L}\p{N}：:]{1,4}[ \t]*)?(时间|地点|环境)[ \t]*[：:][ \t]*\S/u
+/** v456 小剧场场景卡也用这一套行格式（theaterScene.ts）。 */
+export const SCENE_LINE = /^[ \t]*(?:[^\s\p{L}\p{N}：:]{1,4}[ \t]*)?(时间|地点|环境)[ \t]*[：:][ \t]*\S/u
 
 export function hasSceneDisplayRegex(scripts: readonly RegexScript[] | undefined) {
   return (scripts || []).some((script) => !script.disabled && Boolean(script.replaceString)
