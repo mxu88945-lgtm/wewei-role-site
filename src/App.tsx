@@ -62,6 +62,7 @@ import { applyModelReaction, carryReactions, latestUserMessageId, reactionModelN
 import { PHONE_KICK_WAKE_MS, buildKickWakeMessages, createPhoneHeld, dueKickWakes, heldIds, isPhoneHeld, kickCardState, parseKickWakeReply, phoneKickApplyMessage, phoneKickMessage, removeMember, restoreMember, unpostedApplies, type PhoneHoldMap } from './phoneKick'
 import { buildPhoneWishBoardNote, buildPhoneWishNote, buildPhoneWishRecheckMessages, hasNewPhoneWishes, mergePhoneWishRecheck, parsePhoneWishRecheck, phoneWishRecheckToast, readPhoneWishes, removePhoneWish, resolvePhoneWishes, selectPhoneWishRecheckLines, setPhoneWishStatus, stripPhoneWishTags, takePhoneWishTags, type PhoneWishStatus } from './phoneWish'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
+import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, PHONE_RECALL_NOTICE } from './phoneRecall'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
 import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO } from './phoneStickers'
@@ -652,6 +653,7 @@ function App() {
   const pendingWelcomeRef = useRef<{ conversationId: string; ids: string[]; returning?: Record<string, string> } | null>(null)
   const phoneQuitRef = useRef(new Set<string>())
   /** v414 连发：她这一串还在等（计时器、哪个聊天、第一条的时间、这一串里 @ / 引用到的人）。 */
+  const phoneRecallDraftRef = useRef(new Map<string, string>())   // v452 撤回的文字，只在本次打开 App 期间留着给「重新编辑」，不存盘
   const phoneBurstRef = useRef<{ timer: number | null; convId: string; firstAt: number; mentioned: string[]; quoted: string[]; everyone?: boolean; summon?: boolean }>({ timer: null, convId: '', firstAt: 0, mentioned: [], quoted: [] })
   const firePhoneBurstRef = useRef<() => Promise<void>>(async () => undefined)
   /** v414：刚才那个人回了 [不接话]（记对话 id）。 */
@@ -3647,6 +3649,8 @@ function App() {
     }
     const conversationId = conversation.id
     if (generationControllers.current.has(conversationId)) return nextMessages
+    // v452 这一轮里她刚撤回的那条：请求和写回都用已撤回的版本。
+    if (conversation.phone) nextMessages = carryPhoneRecalls(nextMessages, conversationsRef.current.find((item) => item.id === conversationId)?.messages)
     requestChatLatestScroll(conversationId)
 
     const speakingCameo = Boolean(anyCameoOf(conversation, speaker.id))
@@ -3659,7 +3663,7 @@ function App() {
     setConversations((current) => {
       const exists = current.some((item) => item.id === conversationId)
       if (!exists) return [...current, { ...capturedContext.conversation, messages: pendingMessages, updatedAt: Date.now() }]
-      return current.map((item) => item.id === conversationId ? { ...item, contextSnapshots: { ...item.contextSnapshots, ...capturedContext.conversation.contextSnapshots }, messages: carryReactions(pendingMessages, item.messages), updatedAt: Date.now() } : item)
+      return current.map((item) => item.id === conversationId ? { ...item, contextSnapshots: { ...item.contextSnapshots, ...capturedContext.conversation.contextSnapshots }, messages: carryPhoneRecalls(carryReactions(pendingMessages, item.messages), item.messages), updatedAt: Date.now() } : item)
     })
     setChatError('')
 
@@ -4520,6 +4524,7 @@ function App() {
       phoneAdminRef.current = null
       phoneMuteDroppedRef.current = null
       // v418 这一轮中间她禁言 / 解除 / 到期的那行灰字：接进这一轮手里的记录，下一位开口时才不会被盖掉。
+      groupMessages = carryPhoneRecalls(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)   // v452 她刚撤回的那条
       groupMessages = mergeMuteLines(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)
       const next = await generateAssistant(conversation, groupMessages, speaker, conversationApiFor(conversation, speakerId, api), {
         ...(options.continueWithoutUser || summoned ? { continueWithoutUser: true } : {}),
@@ -4558,6 +4563,7 @@ function App() {
     }
     if (phoneStoryNoteRef.current?.conversationId === conversation.id) phoneStoryNoteRef.current = null
     if (!dm) groupMessages = mergeMuteLines(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)
+    groupMessages = carryPhoneRecalls(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)   // v452 别把撤回的原文写进记忆总结
     if (!options.continueWithoutUser) {
       const memoryCharacter = characters.find((item) => item.id === participantIds[0]) || activeCharacter
       const groupMemoryConfig = memoryConfigFor(memoryCharacter.id)
@@ -5316,6 +5322,37 @@ function App() {
     setMessageMenuId(null)
   }
 
+  /** v452 小手机撤回（像微信）：她自己的消息原地变灰字，原文 / 图片从存储里清掉；成员只看到【她撤回了一条消息】。不限时。 */
+  const recallPhoneMessage = (message: Message) => {
+    const conv = activeConversation
+    if (!conv?.phone || !canRecallPhoneMessage(message)) return
+    const live = conversationsRef.current.find((item) => item.id === conv.id) || conv
+    const wasPending = phoneUnanswered(live.messages).some((item) => item.id === message.id)
+    const nextMessages = applyPhoneRecall(live.messages, message.id, identityFor(conv).name)
+    const text = (message.text || '').trim()
+    if (text && !message.images?.length && !message.sticker) phoneRecallDraftRef.current.set(`${conv.id}:${message.id}`, message.text)
+    if (quoteDraft?.conversationId === conv.id && quoteDraft.messageId === String(message.id)) setQuoteDraft(null)
+    patchPhoneConversation(conv.id, (item) => ({ ...item, messages: applyPhoneRecall(item.messages, message.id, identityFor(item).name) }))
+    // 还在等「连发 3 秒」的那串只剩这一条：撤回了就不用叫人回了。
+    const burst = phoneBurstRef.current
+    if (wasPending && burst.timer && burst.convId === conv.id && !phoneUnanswered(nextMessages).length) {
+      window.clearTimeout(burst.timer)
+      phoneBurstRef.current = { timer: null, convId: '', firstAt: 0, mentioned: [], quoted: [] }
+    }
+    setMessageMenuId(null)
+    setPhoneMenu(null)
+  }
+  const reeditRecalledMessage = (message: Message) => {
+    const conv = activeConversation
+    if (!conv) return
+    const key = `${conv.id}:${message.id}`
+    const text = phoneRecallDraftRef.current.get(key)
+    if (!text) return
+    phoneRecallDraftRef.current.delete(key)
+    setDraft(draft.trim() ? `${draft}${text}` : text)
+    window.requestAnimationFrame(() => composerRef.current?.focus())
+  }
+
   // 小手机里的系统提示（没连上、剧情更新等）不进模型，删了不动剧情摘要，直接从记录里拿掉（v275）。
   const deletePhoneNotice = (message: Message) => {
     if (!activeConversation || !message.phoneNotice) return
@@ -5839,6 +5876,10 @@ function App() {
       const conv = activeConversation
       return <div key={message.id} data-message-id={message.id}><PhoneKickApplyRow name={card.targetName} text={card.text} state={kickCardState(message.id, card, conv.phone?.holding, conv.phone?.kickOutcomes)} onApprove={() => rejoinPhoneMember(conv.id, card.targetId)} onReject={() => rejectPhoneApply(conv.id, card.targetId)} /></div>
     }
+    if (message.phoneRecall) {
+      const reeditable = phoneRecallDraftRef.current.has(`${activeConversation?.id}:${message.id}`)
+      return <div key={message.id} data-message-id={message.id} className="phone-system-notice phone-recall-notice" role="note"><span>{PHONE_RECALL_NOTICE}</span>{reeditable && <button type="button" className="phone-recall-reedit" onClick={() => reeditRecalledMessage(message)}>重新编辑</button>}</div>
+    }
     if (message.phoneNotice) return <div key={message.id} data-message-id={message.id} className="phone-system-notice deletable" role="note"><span>{message.text}</span><button type="button" className="phone-notice-delete" aria-label="删除这条提示" title="删除这条提示" onClick={() => deletePhoneNotice(message)}>×</button></div>
     if (activeConversation?.phone && message.role === 'user' && PAT_LINE.test(message.text.trim())) return <div key={message.id} data-message-id={message.id} className="phone-system-notice phone-pat-notice" role="note">{message.text.trim().replace(/[@＠]/g, '')}</div>
     const messageCharacter = resolveMessageCharacter(message)
@@ -5874,7 +5915,7 @@ function App() {
     // v204：剧情卡点歌——流式结束那一刻再补一次自动切歌；只有最新一条助手消息的卡会提示「点播放」。
     const filmAutoplay = !isUser && filmCardEnabled && !activeConversation?.phone && !(activeConversation?.directorCharacterId && messageCharacter.id === activeConversation.directorCharacterId)
     const filmLatest = filmAutoplay && message.id === latestAssistantId
-    const imageGrid = message.images?.length ? <div className={`message-images count-${Math.min(message.images.length, 4)}`}>{message.images.map((image) => <button type="button" key={image.id} aria-label="查看图片" onClick={() => setViewerImage(image)}><img src={image.dataUrl} alt="" loading="lazy" decoding="async" style={message.images!.length === 1 ? { aspectRatio: `${image.width} / ${image.height}` } : undefined} /></button>)}</div> : null
+    const imageGrid = message.images?.length ? <div className={`message-images count-${Math.min(message.images.length, 4)}`} data-pwx-mid={activeConversation?.phone ? message.id : undefined}>{message.images.map((image) => <button type="button" key={image.id} aria-label="查看图片" onClick={() => { if (activeConversation?.phone && phoneLongPress.justFired()) return; setViewerImage(image) }}><img src={image.dataUrl} alt="" loading="lazy" decoding="async" style={message.images!.length === 1 ? { aspectRatio: `${image.width} / ${image.height}` } : undefined} /></button>)}</div> : null
     // Opening message of a solo chat: card home pages (Tavo / SillyTavern style) can
     // jump to another opening, which replaces this message's text in place.
     const openingConversationId = activeConversation?.id
@@ -6473,6 +6514,7 @@ function App() {
         { key: 'copy', label: '复制', onSelect: () => void copyMessage({ ...target, text: cleaned }) },
         { key: 'quote', label: '引用', onSelect: () => startQuoteReply(target) },
         { key: 'fav', label: marked ? '取消收藏' : '收藏', onSelect: () => updateBookmark(target.id, marked ? null : '') },
+        ...(canRecallPhoneMessage(target) ? [{ key: 'recall', label: '撤回', onSelect: () => recallPhoneMessage(target) }] : []),
         ...(!isGenerating ? [{ key: 'delete', label: '删除', onSelect: () => deleteMessage(target) }] : []),
         ...(target.role === 'assistant' && !isGenerating ? [{ key: 'regen', label: '重新生成', onSelect: () => void regenerateMessage(target) }] : []),
         ...(target.role === 'assistant' && isLast && activeConversation.kind !== 'group' && !isGenerating ? [{ key: 'continue', label: '接着说', onSelect: () => void continueSingleTurn() }] : []),
@@ -6506,7 +6548,7 @@ function App() {
     {phoneKickFor && activeConversation?.id === phoneKickFor.conversationId && <PhoneKickSheet key={`${phoneKickFor.conversationId}:${phoneKickFor.id}`} name={phoneKickFor.name}
       onClose={() => setPhoneKickFor(null)}
       onKick={(reason) => { const target = phoneKickFor; setPhoneKickFor(null); kickPhoneMember(target.conversationId, target.id, reason) }} />}
-    {menuMessage && <div className="message-menu-layer"><button className="drawer-backdrop" aria-label="关闭消息菜单" onClick={() => setMessageMenuId(null)} /><section className="message-action-sheet"><header><div><small>{menuMessage.role === 'assistant' ? '模型消息' : '用户消息'}</small><strong>消息操作</strong></div><button onClick={() => setMessageMenuId(null)}>×</button></header>{!menuMessage.phoneNotice && <ReactionPicker className="in-sheet" selected={menuMessage.reactions?.find((item) => item.by === 'user')?.emoji} onPick={(emoji) => { reactToMessage(menuMessage.id, emoji); setMessageMenuId(null) }} />}{activeConversation?.phone && <button onClick={() => startQuoteReply(menuMessage)}>引用回复</button>}{activeConversation?.phone && <button onClick={() => { updateBookmark(menuMessage.id, activeConversation.bookmarks?.[String(menuMessage.id)] ? null : ''); setMessageMenuId(null) }}>{activeConversation.bookmarks?.[String(menuMessage.id)] ? '取消收藏' : '收藏'}</button>}<button onClick={() => createStoryBranch(menuMessage)} disabled={isGenerating}>从这里另开剧情分线</button>{!activeConversation?.phone && <button onClick={() => postMessageToMoments(menuMessage)}>发到戏外论坛</button>}{activeConversation?.phone?.dm && <button onClick={() => forwardDmToGroup(menuMessage)}>转到群里</button>}{menuMessage.role === 'assistant' ? <><button onClick={() => regenerateMessage(menuMessage)} disabled={isGenerating}>重新生成（保留旧版）</button><button onClick={() => editAssistantMessage(menuMessage)} disabled={isGenerating}>编辑改写</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => withdrawMessage(menuMessage)} disabled={isGenerating}>撤回到这里</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></> : <><button onClick={() => editAndResendUserMessage(menuMessage)} disabled={isGenerating}>编辑并重新发送</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></>}</section></div>}
+    {menuMessage && <div className="message-menu-layer"><button className="drawer-backdrop" aria-label="关闭消息菜单" onClick={() => setMessageMenuId(null)} /><section className="message-action-sheet"><header><div><small>{menuMessage.role === 'assistant' ? '模型消息' : '用户消息'}</small><strong>消息操作</strong></div><button onClick={() => setMessageMenuId(null)}>×</button></header>{!menuMessage.phoneNotice && <ReactionPicker className="in-sheet" selected={menuMessage.reactions?.find((item) => item.by === 'user')?.emoji} onPick={(emoji) => { reactToMessage(menuMessage.id, emoji); setMessageMenuId(null) }} />}{activeConversation?.phone && <button onClick={() => startQuoteReply(menuMessage)}>引用回复</button>}{activeConversation?.phone && <button onClick={() => { updateBookmark(menuMessage.id, activeConversation.bookmarks?.[String(menuMessage.id)] ? null : ''); setMessageMenuId(null) }}>{activeConversation.bookmarks?.[String(menuMessage.id)] ? '取消收藏' : '收藏'}</button>}<button onClick={() => createStoryBranch(menuMessage)} disabled={isGenerating}>从这里另开剧情分线</button>{!activeConversation?.phone && <button onClick={() => postMessageToMoments(menuMessage)}>发到戏外论坛</button>}{activeConversation?.phone?.dm && <button onClick={() => forwardDmToGroup(menuMessage)}>转到群里</button>}{menuMessage.role === 'assistant' ? <><button onClick={() => regenerateMessage(menuMessage)} disabled={isGenerating}>重新生成（保留旧版）</button><button onClick={() => editAssistantMessage(menuMessage)} disabled={isGenerating}>编辑改写</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => withdrawMessage(menuMessage)} disabled={isGenerating}>撤回到这里</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></> : <>{activeConversation?.phone && canRecallPhoneMessage(menuMessage) && <button onClick={() => recallPhoneMessage(menuMessage)}>撤回</button>}<button onClick={() => editAndResendUserMessage(menuMessage)} disabled={isGenerating}>编辑并重新发送</button><button onClick={() => copyMessage(menuMessage)}>复制文本</button><button className="danger" onClick={() => deleteMessage(menuMessage)} disabled={isGenerating}>仅删除此句</button></>}</section></div>}
     {exportRange && (() => {
       const total = messages.length
       const clamp = (value: string) => Math.min(total, Math.max(1, Math.floor(Number(value)) || 1))
@@ -6558,7 +6600,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v451 · 2026.12.26 愿望板排版修好：头像在左、名字和愿望靠左排成一行一条。v450：小手机群聊有「愿望板」（聊天信息里），管理员替你记群友的愿望，有新的亮红点。v448：小手机群聊可以设 AI 管理员：群设置里成员下面点「设为管理员」，他就能在群里踢人、禁言（不能动你和其他管理员）。v447：小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v452 · 2026.12.26 小手机聊天里长按自己发的消息（文字、图片、表情都行）可以「撤回」了：原地变成灰字「你撤回了一条消息」，原图和原文都删掉，群友只知道你撤回了一条，看不到内容；文字撤回后点「重新编辑」能放回输入框。v451：愿望板排版修好：头像在左、名字和愿望靠左排成一行一条。v450：小手机群聊有「愿望板」（聊天信息里），管理员替你记群友的愿望，有新的亮红点。v448：小手机群聊可以设 AI 管理员：群设置里成员下面点「设为管理员」，他就能在群里踢人、禁言（不能动你和其他管理员）。v447：小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

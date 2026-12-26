@@ -62,7 +62,9 @@ export const PHONE_HISTORY_LIMIT = 24
 
 /** Bound request history only; saved chats and shared story archives stay intact. */
 export function phonePromptHistory(messages: Message[], requestedLength: number, now = Date.now()) {
-  const kept = messages.filter((message) => !message.phoneNotice || message.phoneMute).flatMap((message) => {
+  const kept = messages.filter((message) => !message.phoneNotice || message.phoneMute || message.phoneRecall).flatMap((message) => {
+    // v452 她撤回的消息：只留一行【她撤回了一条消息】，内容早就清掉了。
+    if (message.phoneRecall) return [{ id: message.id, role: 'user' as const, text: message.phoneRecall.history }]
     // v418 禁言灰字：以一行中性的群消息进聊天记录（不加规则），大家自己看着反应。
     if (message.phoneMute) return [{ ...message, role: 'user' as const, phoneNotice: undefined, text: phoneMuteHistoryText(message.phoneMute) }]
     if (message.role === 'user') return [message]

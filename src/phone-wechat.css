@@ -368,3 +368,10 @@ html .phone-canvas .pwx-mute-actions button.danger { color: #e64340; margin-righ
 html .phone-canvas .pwx-wish-layer .wx-info-header button.pwx-wish-recheck { justify-self: end; height: auto; min-height: 0; padding: 5px 8px; border: 0; background: transparent; box-shadow: none; color: #576b95; font-size: 13px !important; font-weight: 400 !important; white-space: nowrap; }
 .pwx-wish-layer .wx-info-header button.pwx-wish-recheck:disabled { color: #a0a0a0; }
 .pwx-wish-toast { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 40px); transform: translateX(-50%); max-width: 80%; padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 13px; text-align: center; pointer-events: none; z-index: 2; }
+
+/* v452 撤回灰字：「你撤回了一条消息 重新编辑」 */
+.phone-system-notice.phone-recall-notice { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.phone-recall-reedit { flex: none; border: 0; background: none; padding: 0 2px; margin: 0; color: #576b95; font: inherit; line-height: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.phone-canvas.has-wallpaper .phone-recall-reedit { color: #9fb6ec; }
+/* v452 长按聊天图片弹消息菜单（撤回 / 删除…），不弹 iOS 自己的存图菜单 */
+.chat-page.phone-chat .message-images, .chat-page.phone-chat .message-images img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

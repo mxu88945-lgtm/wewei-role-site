@@ -23,9 +23,12 @@ export function usePhoneLongPress(enabled: boolean, onOpen: (anchor: PhoneMenuAn
     fired.current = true
     openRef.current({ messageId: id, top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width })
   }
-  if (!enabled) return { cancel, handlers: {} }
+  /** v452 刚才那一下是长按（弹了菜单）：图片之类的按钮别再当成点按打开。下一次按下时清掉。 */
+  const justFired = () => fired.current
+  if (!enabled) return { cancel, justFired, handlers: {} }
   return {
     cancel,
+    justFired,
     handlers: {
       onPointerDown: (event: ReactPointerEvent) => {
         const target = targetOf(event.target)

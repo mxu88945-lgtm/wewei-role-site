@@ -3,11 +3,12 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-25 CST，Hark 写）
-- 线上版本：**v436**，全量测试 1532 过（4 个 shard 共 208 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-26 CST，Hark 写）
+- 线上版本：**v452**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1608 过（4 个 shard 共 216 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v452. 小手机撤回：长按自己的消息（文字 / 图片 / 表情）→「撤回」→ 原地灰字「你撤回了一条消息」，文字还有「重新编辑」；长按图片现在也能弹菜单（以前图片没 data-pwx-mid，长按没反应）；群友之后只说/只看到【周惟惟撤回了一条消息】。
   v436. 小手机客串近况：她在戏外群里问「虞山行去谢聿衡那客串」时，谢聿衡/虞山行是不是都知道（谢聿衡知道有人来他戏里、虞山行知道自己在别人戏里客串、不跟他自己的戏混）；私聊同样。
   v435. 小手机聊天信息里直接改模型：群聊「群聊模型」（跟各成员 / 全员统一）+ 每人一行「模型 · 渠道 [单独/主聊天/群统一/兜底]」，点开先选渠道、再「获取模型」挑；私聊一行「模型」。她要确认：多渠道下拉、获取模型在 iPhone 上顺不顺；改完那个人回话是不是真换了模型。
   v434. 换模型后剧情美化卡：新模型漏写 <film>、尾部直接写「歌：/幕：/题：/人：/心声：」裸行时卡片能不能出来；开头直接写「时间：/地点：/环境：」的场景栏有没有套上卡的场景样式（她那张「LINJIANG · SCENE」卡要真机确认）。
@@ -27,6 +28,19 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v452（Hark）小手机「撤回」（像微信）
+- 起因：她在群里误发了一张截图收不回来。用户消息的长按菜单只有 复制/引用/收藏/删除，而且**图片根本长按不出菜单**（imageGrid 没有 data-pwx-mid）。
+- 新文件 src/phoneRecall.ts：`canRecallPhoneMessage`（她自己的、非灰字、非游戏签、没撤回过）、`applyPhoneRecall(messages, id, userName)`（原地换成 `{ id, role:'user', text:'你撤回了一条消息', phoneNotice:true, phoneRecall:{ at, history:'【周惟惟撤回了一条消息】' } }`，images(data URL 就存在消息里)/memo/sticker/quote/reactions 全丢；别的消息里引用这条的快照改成「（该消息已撤回）」）、`carryPhoneRecalls(local, live)`。
+- 不限时（群里只有她一个真人）。别人已经回的话不动。
+- 模型：phonePromptHistory 把 phoneRecall 换成一行 user 消息 `【周惟惟撤回了一条消息】`；其他读 phoneNotice 的地方（档案、未读、phoneUnanswered、语义索引）本来就跳过灰字。
+- 一轮还在回时撤回：generateAssistant 开头和起始写回（carryReactions 那里）都套 carryPhoneRecalls；runPhoneTurn 每位开口前、结束（记忆总结前）也套一次，所以下一位看不到原文，也不会被这一轮写回盖掉。**正在生成的那一条已经发出去的请求里有原文，没拦。**
+- 撤回的是最新一条、还在「连发 3 秒」等着叫人：清掉 phoneBurstRef 的计时器（不叫人回了）。已经开始回的不取消。
+- 「重新编辑」：只给纯文字；原文只留在内存 phoneRecallDraftRef（本次打开 App 期间），不存盘，重开 App 后就没这个链接了。点了把字放回输入框。
+- 长按图片：图片 grid 在小手机里加 data-pwx-mid；usePhoneLongPress 多了 justFired()，长按后那次 click 不再打开大图；`.phone-chat .message-images` 加 -webkit-touch-callout:none（不再弹 iOS 存图菜单，存图走大图查看器）。
+- 「更多」大菜单里她的消息也有「撤回」。灰字样式沿用 phone-system-notice（+ .phone-recall-notice / .phone-recall-reedit 微信蓝）。
+- 没处理：撤回前已经被自动记忆总结进长期记忆的内容不会改（消息条数不变，memorySummarizedCount 不动）。
+- 测试 src/phoneRecallV452.test.ts。没真机、没跑 Playwright。
 
 ### 2026-12-25 v436（Hark）小手机「客串近况」：戏外群聊 / 私聊知道长剧情里的客串
 - 起因：她在小手机群里问虞山行去谢聿衡世界观客串，谢聿衡回「他要是真敢来临江客串…」——成员剧情档案（buildPhoneArchive）只读绑定对话的摘要 + 记忆 + 最后十来句，客串不在最后几句就看不到；客串者自己的档案是他自己的戏，不知道自己在别人戏里客串。
