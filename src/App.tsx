@@ -5705,7 +5705,9 @@ function App() {
     const fromName = identityFor(conversation).name
     writePoints(addPoints(readPoints(), target.id, amount, `${fromName}转账${note ? `：${note}` : ''}`, Date.now()))
     // 群里 @ 一下让他先接话（@ 会在显示时去掉，转给谁写在转账那行里）。
-    void sendMessage(`${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}`)
+    // v446：转账也先放进聊天，等她下一句话发出去再一起回。
+    const transferMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: `${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}` }
+    setConversations((list) => list.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, transferMessage], updatedAt: Date.now() } : item))
   }
   void pointsTick // 积分变了就重算今日榜
   const latestAssistantId = (() => { for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'assistant') return messages[i].id; return undefined })()
@@ -6434,7 +6436,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v445 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v446 · 2026.12.25 小手机聊天里送出的礼物变成带图案的礼物卡，不再是一段字。v438：小手机聊天「＋」里多了「礼物」：在群里或私聊直接挑礼物送，送进当前这个聊天；红包和转账输入框也能填到 5 位数了。v437：群红包和转账上限从 500 提到 50000 积分，520、1314 都能发了。v436：小手机群聊和私聊知道长剧情里的客串了：谁来谁的戏里客串过、正在客串、在那场戏里干了什么，群里大家都看得到；客串的人自己也记得「我在别人戏里客串过」，不会跟自己的戏混在一起。v435：小手机「聊天信息」里直接看和改模型：群聊多了「群聊模型」（跟各成员 / 全员统一）和每个人一行「模型 · 渠道」，点开先选渠道、再获取模型挑；私聊多一行「模型」。v434：换了模型剧情美化卡也不丢：模型漏写 film 标签、在回复末尾直接写「歌：/幕：/人：/心声：」时也能认出来，照样变成唱片机卡；开头直接写「时间：/地点：」的场景栏也能套上卡的场景样式。v433：群剧情也能「拉客串」了：群聊设置里「成员」下面 → 拉客串，拉来的人进群当临时成员，开口跟群里其他人一样（@ 他、轮到他都行），他带自己以往的记忆来，群里每个人只记得和他在别处的交集。v432：长剧情「拉客串」：把别的世界观的角色拉进这本戏当男二（聊天里 ⋯ → 拉客串），给他写跨世界观的背景和关系；他带着自己以往剧本、群聊、独立窗口的记忆来，主角也记得和他在别处的交集，聊到才想起。AI 工坊参考卡也能读他们的以往记忆。v431：新主题「山河」。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
