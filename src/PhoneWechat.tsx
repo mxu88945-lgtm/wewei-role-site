@@ -85,10 +85,13 @@ export function PhoneVoiceCard({ name, voice, acts, onClose, onPat, mute, onMute
 }
 
 /** v418 禁言选择：时长 + 一行理由（可不填）。已经禁言着 → 显示还剩多久 + 解除禁言。 */
-export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClose, onKick }: {
+export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClose, onKick, admin, onToggleAdmin }: {
   name: string
   /** v419 聊天信息里点成员也能从这里移出群聊 */
   onKick?: () => void
+  /** v449 聊天信息里直接设/取消管理员 */
+  admin?: boolean
+  onToggleAdmin?: () => void
   durations: Array<{ key: string; label: string }>
   muted?: { remaining: string; reason?: string } | null
   onMute: (durationKey: string, reason: string) => void
@@ -111,6 +114,7 @@ export function PhoneMuteSheet({ name, durations, muted, onMute, onUnmute, onClo
         <small className="pwx-mute-hint">群里会看到一条「你已将{name}禁言…」</small>
         <div className="pwx-mute-actions"><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" onClick={() => onMute(duration, reason)}>禁言</button></div>
       </>}
+      {onToggleAdmin && <button type="button" className="pwx-kick-link pwx-admin-link" onClick={onToggleAdmin}>{admin ? '取消管理员' : '设为管理员'}</button>}
       {onKick && <button type="button" className="pwx-kick-link" onClick={onKick}>移出群聊</button>}
     </div>
   </div>

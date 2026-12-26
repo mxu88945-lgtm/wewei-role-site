@@ -345,3 +345,4 @@ html .phone-canvas .msg-reaction-picker button.is-selected, .msg-reaction-picker
 .message-row.has-reactions > .msg-reactions-him { right: 6px; }
 .message-row.has-reactions > .msg-reactions-me { left: 6px; }
 .message-row.has-reactions .message-line-bubble > .msg-reactions { top: -12px; }
+html .phone-canvas .pwx-mute-card .pwx-admin-link { color: #1a9b4a; }

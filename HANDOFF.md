@@ -443,3 +443,6 @@
 - 解析：generateAssistant 里 takePhoneAdminTag(cleanOutput || output) 先取第一个标签 → resolvePhoneAdminAction（只认管理员；名字去空格宽松匹配：全名→三字名的名→唯一包含；她的各身份名/群主/我、自己、管理员、非成员 → 忽略；时长 normalizeMuteDuration 取最接近，读不出=10分钟）。cleanPhoneOutput / phoneStreamPreview（stripPhoneAdminForStreaming 截半截）谁写的都去掉标签。
 - 执行：存进 phoneAdminRef，这条发出去后在 runPhoneTurnInner 里 runPhoneAdminAction 再核一次，复用 kickPhoneMember / setPhoneMemberMute（新可选 byAdmin=管理员名），灰字 phoneAdminMessage：「XX 被管理员 YY 移出群聊」「XX 被管理员 YY 禁言 10 分钟」（她和角色记录同一写法）；留置区理由记「被管理员YY移出」。之后申请回群/到期解除照旧。一条最多一个动作。
 - 测试 src/phoneAdminV448.test.ts。
+
+## v449 (2026-12-26)
+- 聊天信息点成员的禁言弹窗里加「设为管理员/取消管理员」（直接写 phone.admins）。
