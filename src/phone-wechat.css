@@ -375,3 +375,64 @@ html .phone-canvas .pwx-wish-layer .wx-info-header button.pwx-wish-recheck { jus
 .phone-canvas.has-wallpaper .phone-recall-reedit { color: #9fb6ec; }
 /* v452 长按聊天图片弹消息菜单（撤回 / 删除…），不弹 iOS 自己的存图菜单 */
 .chat-page.phone-chat .message-images, .chat-page.phone-chat .message-images img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* v453 小剧场：顶栏下面一条细横幅、开演面板、戏里的动作小灰字、台下弹幕。不用毛玻璃。 */
+.pwx-theater-banner {
+  position: absolute; z-index: 35; top: calc(50px + env(safe-area-inset-top)); left: 0; right: 0;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; height: 32px; margin: 0; padding: 0 12px;
+  border: 0; border-bottom: .5px solid rgba(0, 0, 0, .06); border-radius: 0; background: rgba(250, 245, 235, .97); color: #5a4a2e;
+  box-shadow: none; font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer;
+}
+html .phone-canvas .chat-page.phone-chat .pwx-theater-banner { min-height: 0; box-shadow: none; }
+.pwx-theater-banner .pwx-theater-badge { flex: none; font-weight: 600; color: #8a5a12; }
+.pwx-theater-banner .pwx-theater-line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pwx-theater-banner b { flex: none; color: #b39c74; font-weight: 400; font-size: 15px; }
+html .phone-canvas .chat-page.phone-chat.pwx-theater-on > .message-list { padding-top: calc(94px + env(safe-area-inset-top)); }
+.pwx-theater-full { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #333; }
+html .phone-canvas .pwx-theater-switch { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 0; padding: 4px 0; border: 0; background: transparent; box-shadow: none; color: #191919; font-size: 14px !important; font-weight: 400 !important; }
+.pwx-theater-switch i { position: relative; width: 40px; height: 24px; border-radius: 12px; background: #d9d9d9; transition: background .2s; }
+.pwx-theater-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .2s; }
+.pwx-theater-switch.on i { background: #07c160; }
+.pwx-theater-switch.on i::after { transform: translateX(16px); }
+
+/* 戏里的（动作）：气泡之间一行小灰字 */
+.pwx-theater-act { max-width: 100%; padding: 1px 2px; color: #8a8a8a; font-size: 13px; line-height: 1.55; font-style: italic; white-space: pre-wrap; }
+.phone-canvas.has-wallpaper .pwx-theater-act { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+.phone-canvas.has-wallpaper.wallpaper-light .pwx-theater-act { color: #4a4a4a; text-shadow: 0 0 3px rgba(255, 255, 255, .95); }
+
+/* 开演面板：底部弹出；键盘弹起时贴着键盘（index.html 内联高度 + data-kb） */
+.pwx-theater-layer { position: fixed; inset: 0; z-index: 140; display: flex; flex-direction: column; justify-content: flex-end; }
+html[data-standalone] .pwx-theater-layer { bottom: auto; }
+.pwx-theater-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: rgba(0, 0, 0, .3); box-shadow: none; }
+.pwx-theater-sheet { position: relative; display: flex; flex-direction: column; max-height: 88%; min-height: 0; border-radius: 12px 12px 0 0; background: #f7f7f7; padding-bottom: env(safe-area-inset-bottom); }
+html[data-kb] .pwx-theater-sheet { max-height: 100%; padding-bottom: 0; }
+.pwx-theater-head { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; height: 50px; padding: 0 8px; border-bottom: .5px solid rgba(0, 0, 0, .08); }
+.pwx-theater-head strong { text-align: center; font-size: 16px; font-weight: 600; color: #191919; }
+html .phone-canvas .pwx-theater-head button { min-height: 0; padding: 6px 8px; border: 0; background: transparent; box-shadow: none; color: #191919; font-size: 15px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-theater-head .pwx-theater-go { justify-self: end; padding: 6px 12px; border-radius: 6px; background: #07c160; color: #fff; }
+html .phone-canvas .pwx-theater-head .pwx-theater-go:disabled { background: #d5d5d5; color: #fff; }
+.pwx-theater-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 16px; display: grid; gap: 8px; align-content: start; }
+.pwx-theater-label { margin-top: 6px; font-size: 13px; color: #555; }
+.pwx-theater-label small { margin-left: 6px; color: #a0a0a0; font-size: 12px; }
+.pwx-theater-cast { display: flex; flex-wrap: wrap; gap: 8px; }
+html .phone-canvas .pwx-theater-cast button { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 10px 4px 4px; border: 1px solid #e3e3e3; border-radius: 18px; background: #fff; box-shadow: none; color: #191919; font-size: 13.5px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-theater-cast button.active { border-color: #07c160; background: #e9f9ef; color: #06833f; }
+html .phone-canvas .pwx-theater-cast button:disabled { opacity: .45; }
+.pwx-theater-cast img, .pwx-theater-cast i { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex: none; }
+.pwx-theater-cast i { display: grid; place-items: center; background: #d6d6d6; color: #fff; font-style: normal; font-size: 12px; }
+html .phone-canvas .pwx-theater-body textarea, html .phone-canvas .pwx-theater-body input[type="text"] { width: 100%; box-sizing: border-box; min-height: 0; padding: 9px 11px; border: 1px solid #e0e0e0; border-radius: 8px; background: #fff; color: #191919; font-size: 16px; line-height: 1.5; box-shadow: none; resize: none; }
+html[data-kb] .pwx-theater-body textarea { flex-shrink: 1; }
+.pwx-theater-error { margin: 0; color: #c0392b; font-size: 13px; }
+.pwx-theater-foot { margin: 4px 0 0; color: #a0a0a0; font-size: 12px; line-height: 1.6; }
+html .phone-canvas .pwx-wish-act { width: 100%; min-height: 0; padding: 9px 0; border: 1px solid #f0d9a8; border-radius: 8px; background: #fbf5e8; box-shadow: none; color: #8a5a12; font-size: 14px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-wish-act:disabled { opacity: .5; }
+
+/* 台下弹幕：从右往左飘，不拦点按；每条一个半透明小胶囊，最多 4 条同时在 */
+.pwx-danmaku-layer { position: absolute; z-index: 34; top: calc(88px + env(safe-area-inset-top)); left: 0; right: 0; height: 150px; overflow: hidden; pointer-events: none; }
+.pwx-danmaku { position: absolute; left: 100%; white-space: nowrap; padding: 3px 10px; border-radius: 13px; background: rgba(0, 0, 0, .42); color: #fff; font-size: 13px; line-height: 20px; will-change: transform; animation: pwx-danmaku-fly 8s linear both; }
+.pwx-danmaku b { margin-right: 5px; font-weight: 500; color: #ffe08a; }
+@keyframes pwx-danmaku-fly { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(-100vw - 100%), 0, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .pwx-danmaku { left: auto; right: 12px; animation: pwx-danmaku-still 4s ease both; }
+  @keyframes pwx-danmaku-still { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}

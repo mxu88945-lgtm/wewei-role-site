@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v452**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1608 过（4 个 shard 共 216 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436 只在 Playwright 390px 里看过、没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v453**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1627 过（4 个 shard 共 217 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452、v453 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v453. 小手机群聊「小剧场」：群「＋」→ 小剧场（或 愿望板点一条 →「🎭 演这个」）→ 挑 1–3 人、写番外背景 → 开演：顶栏下面那条横幅对不对、开演后演员是不是先开场、只有演员说话（@ 台下的人没反应、也没有禁言灰字）、戏里的（动作）是不是以小灰字出现在气泡之间；台下弹幕多久飘一次、会不会太吵 / 挡字，横幅点开里「台下弹幕」开关；落幕后灰字、愿望是不是变「完成」、其他人能不能自然聊起刚才的戏。开演面板的输入框键盘弹起时会不会被挡（iPhone）。
   v452. 小手机撤回：长按自己的消息（文字 / 图片 / 表情）→「撤回」→ 原地灰字「你撤回了一条消息」，文字还有「重新编辑」；长按图片现在也能弹菜单（以前图片没 data-pwx-mid，长按没反应）；群友之后只说/只看到【周惟惟撤回了一条消息】。
   v436. 小手机客串近况：她在戏外群里问「虞山行去谢聿衡那客串」时，谢聿衡/虞山行是不是都知道（谢聿衡知道有人来他戏里、虞山行知道自己在别人戏里客串、不跟他自己的戏混）；私聊同样。
   v435. 小手机聊天信息里直接改模型：群聊「群聊模型」（跟各成员 / 全员统一）+ 每人一行「模型 · 渠道 [单独/主聊天/群统一/兜底]」，点开先选渠道、再「获取模型」挑；私聊一行「模型」。她要确认：多渠道下拉、获取模型在 iPhone 上顺不顺；改完那个人回话是不是真换了模型。
@@ -28,6 +29,19 @@
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
 
 ## 改动记录（新的写最上面）
+
+### 2026-12-26 v453（Hark）小手机群聊「小剧场」（群里临时演一段番外）
+- 她要：群里开个小剧场，挑几个人临时演一段，番外背景当场写；其他人看戏不说话，只有上场的能说；可以从成员的愿望单直接开；台下的人在演的时候偶尔飘弹幕（她选的）。
+- 新 src/phoneTheater.ts（纯函数）+ src/PhoneTheater.tsx（PhoneTheaterSheet 开演面板 / PhoneTheaterBanner 横幅 + 详情卡 / PhoneDanmakuLayer）。数据：conversation.phone.theater = {id, castIds(1–3), background(≤300), title?(≤20), wishId?, startedAt, startMsgId}；落幕收进 phone.theaters（最近 8 场，带 endedAt/endMsgId）；弹幕开关 phone.theaterDanmakuOff（每群一份，跟着对话存/备份）。旧数据没有 = 没在演。
+- 入口：群「＋」→「小剧场」（在演时显示「演出中」，点了提示去横幅落幕）；愿望板点一条 → 卡上「🎭 演这个」（演员 = 许愿的人，背景 = 愿望文字，可改；连 wishId；许愿人不在群里时按钮灰）。面板是底部弹层 .pwx-theater-layer（加进 index.html 内联高度列表 + pwaViewportCss.test，standalone bottom:auto，data-kb 时贴键盘，输入框 focus 后 scrollIntoView）。
+- 开演：一行灰字（沿用 v418 phoneMute 行，kind 'theater-start'）「小剧场开演「标题」：秦放、顾荒 · 番外：…」，history =「群主X在群里开了一场小剧场…其他人在台下看」进所有人记录；群里没人在回时演员马上 continueWithoutUser 先开场（第一位挂 phoneTheaterNudge open）。自动活跃在演时不叫人聊。
+- 谁开口（runPhoneTurnInner）：offStage = 有小剧场且不在 castIds（每次都读 conversationsRef 最新的，落幕立刻恢复），并进 mutedNow（候选、引用、插队券、游戏顺序、角色 @ 叫人都过它）；她 @ 台下的人在 atIds 里先去掉 → 等于没 @，不出「禁言中」提示、不出灰字。演员的每次请求：nudge 换成 phoneTheaterNudge（接着戏演一小段 / 可 [不接话]），continueWithoutUser 时不再拼「接着群里聊日常」那句。
+- 提示词（只给演员）：noticeNote 里加 buildPhoneTheaterBlock（背景、谁上场、谁在台下、可以（动作、神态）+ 对白、一次一小段、待在戏里、不写群操作标签、仍写 [心声]）；最后检查换成 phoneTheaterFinalGuard（代替「只写说出口的话」那份）。在演时不给任何人管理员/愿望板说明。落幕后 3 小时内所有人的 noticeNote 有一句【刚才的小剧场】（聊天记录那行可能已滑出 24 条窗口）。
+- 戏里不执行群操作：generateAssistant 里管理员【踢出】【禁言】【记下】整块跳过（标签照样被 cleanPhoneOutput 剥掉）、【踢人】标签剥掉不发起、【退群】剥掉不执行；runPhoneTurnInner 里 phoneKickRef 清掉。愿望板「重新整理」读群聊时跳过 theaterOfMessage 范围内的消息。
+- 显示：theaterOfMessage(phone, id)（进行中 id > startMsgId；落幕的 startMsgId < id ≤ endMsgId）判断哪几条是戏里的；这些角色消息的（动作）不收进心声卡，在气泡之间画成 .pwx-theater-act 小灰斜体。横幅 .pwx-theater-banner 在顶栏下（absolute top 50px+safe，32px 高），在演时 .pwx-theater-on 把消息区 padding-top 加到 94px；点横幅 → 卡片：标题、上场、背景全文、「台下弹幕」开关、落幕 / 继续演。
+- 落幕：灰字「小剧场落幕」（history「小剧场落幕：刚才X、Y在群里演了一段番外（背景：…），现在回到戏外日常。」）；endPhoneTheater 收进 theaters、连着的愿望标完成（doneAt）。正在回的那位不打断（abortConversation 的回滚会把整段对话连落幕一起撤掉）。
+- 弹幕：一轮结束（runPhoneTurnInner 末尾）把演员回了几条记进 danmakuPaceRef；开着 + 没在请 + 攒够 2 条 + 离上次（或开演）≥30 秒 + 台下有人（去掉禁言/留置）→ 不等结果地请一次：路由 = 随机一个台下成员的渠道（conversationApiFor，没填全就下一个，最后试管理员），buildDanmakuMessages（一条 system + 一条 user：背景、台下观众 + 一句人设、最近 8 条戏）→ JSON；parseDanmaku 去 think、名字必须对上台下观众、每条 ≤15 字、最多 4 条、去重；空 / 读不出再试一次（maxTokens 1200→2400）；失败静默。只放在 React 状态里，不进消息、不进模型历史、不存盘。显示：.pwx-danmaku-layer（absolute，横幅下 150px 高，pointer-events:none，z 34）里最多 4 条，各占一条道，间隔 1.4s 出发，8s 从右飘到左（translate3d），飘完 onAnimationEnd 拿掉（16s 兜底）；半透明黑胶囊、名字黄色前缀、无毛玻璃；prefers-reduced-motion 时停在右侧淡入淡出 4s。换群/落幕/关开关清空。
+- 测试 src/phoneTheaterV453.test.ts（开演校验、愿望预填、谁能开口 + 接线、提示词块/最后检查/nudge、落幕后提示、灰字进记录且不打断她那串、范围判断、落幕标愿望完成、群操作跳过接线、弹幕解析/节奏/请求/不进记录/CSS）。**没真机、没跑 Playwright**（沙盒重置后没装）。
 
 ### 2026-12-26 v452（Hark）小手机「撤回」（像微信）
 - 起因：她在群里误发了一张截图收不回来。用户消息的长按菜单只有 复制/引用/收藏/删除，而且**图片根本长按不出菜单**（imageGrid 没有 data-pwx-mid）。

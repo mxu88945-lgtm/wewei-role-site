@@ -23,7 +23,7 @@ function useOneTap() {
 }
 
 /** v450 愿望板：管理员替她记下的群友愿望。她自己选状态：待办 / 延后 / 完成，也能划掉。 */
-export function PhoneWishBoard({ wishes, seenAt, members, onClose, onStatus, onRemove, onRecheck }: {
+export function PhoneWishBoard({ wishes, seenAt, members, onClose, onStatus, onRemove, onRecheck, onAct }: {
   wishes: PhoneWish[]
   /** 打开前的「看过」时间：这次打开时比它新的待办标小红点。 */
   seenAt?: number
@@ -33,6 +33,8 @@ export function PhoneWishBoard({ wishes, seenAt, members, onClose, onStatus, onR
   onRemove: (id: string) => void
   /** 「重新整理」：一次请求重读最近群聊，补漏记的；返回要提示的一句话。 */
   onRecheck?: () => Promise<string>
+  /** v453「演这个」：拿这条愿望开一场小剧场（演员 = 许愿的人）。 */
+  onAct?: (wish: PhoneWish) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
@@ -90,6 +92,7 @@ export function PhoneWishBoard({ wishes, seenAt, members, onClose, onStatus, onR
         <div className="wx-info-chips pwx-mute-chips">
           {(['todo', 'later', 'done'] as PhoneWishStatus[]).map((status) => <button key={status} type="button" className={current.status === status ? 'active' : ''} {...tap(() => { onStatus(current.id, status); setPicked(null) })}>{STATUS_LABEL[status]}</button>)}
         </div>
+        {onAct && current.status !== 'done' && <button type="button" className="pwx-wish-act" disabled={!members.some((item) => item.id === current.memberId)} {...tap(() => { const wish = current; setPicked(null); onAct(wish) })}>🎭 演这个{members.some((item) => item.id === current.memberId) ? '' : '（TA 不在群里）'}</button>}
         <div className="pwx-mute-actions"><button type="button" className="danger" {...tap(() => { onRemove(current.id); setPicked(null) })}>划掉</button><button type="button" {...tap(() => setPicked(null))}>取消</button></div>
       </div>
     </div>}

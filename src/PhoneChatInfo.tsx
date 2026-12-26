@@ -11,7 +11,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct }: {
   title: string
   dm: boolean
   members: Member[]
@@ -41,6 +41,8 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   wishesSeenAt?: number
   onWishesSeen?: () => void
   onWishStatus?: (id: string, status: PhoneWishStatus) => void
+  /** v453 愿望板「演这个」。 */
+  onWishAct?: (wish: PhoneWish) => void
   onWishRemove?: (id: string) => void
   onWishRecheck?: () => Promise<string>
 }) {
@@ -105,7 +107,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
         <button onClick={onChatSettings}><span>聊天设置（模型、记忆）</span><b>›</b></button>
       </section>
     </div>
-    {wishBoard && onWishStatus && <PhoneWishBoard wishes={wishList} seenAt={wishBoard.seenAt} members={members} onClose={() => { setWishBoard(null); onWishesSeen?.() }} onStatus={onWishStatus} onRemove={(id) => onWishRemove?.(id)} onRecheck={onWishRecheck} />}
+    {wishBoard && onWishStatus && <PhoneWishBoard wishes={wishList} seenAt={wishBoard.seenAt} members={members} onClose={() => { setWishBoard(null); onWishesSeen?.() }} onStatus={onWishStatus} onRemove={(id) => onWishRemove?.(id)} onRecheck={onWishRecheck} onAct={onWishAct ? (wish) => { setWishBoard(null); onWishesSeen?.(); onWishAct(wish) } : undefined} />}
     {models && modelEdit && (() => {
       const row = modelEdit.kind === 'member' ? models.rows.find((item) => item.id === modelEdit.id) : undefined
       if (modelEdit.kind === 'member' && !row) return null

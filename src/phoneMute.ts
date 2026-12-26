@@ -11,7 +11,8 @@ export type PhoneMute = { until: number | null; at: number; label: string; reaso
 export type PhoneMuteMap = Record<string, PhoneMute>
 export type PhoneMuteKind = 'mute' | 'unmute' | 'expire'
 /** v419 移出群聊 / 重新加入 / 拒绝申请 也走这一行（kick | rejoin | reject）。 */
-export type PhoneMuteLine = { kind: PhoneMuteKind | 'kick' | 'rejoin' | 'reject'; targetId: string; targetName: string; history: string }
+/** v453 小剧场开演 / 落幕也走这一行（theater-start | theater-end，targetId 空）。 */
+export type PhoneMuteLine = { kind: PhoneMuteKind | 'kick' | 'rejoin' | 'reject' | 'theater-start' | 'theater-end'; targetId: string; targetName: string; history: string }
 
 export const PHONE_MUTE_DURATIONS: Array<{ key: string; label: string; ms: number | null }> = [
   { key: '10m', label: '10分钟', ms: 10 * 60_000 },
