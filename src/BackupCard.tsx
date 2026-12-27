@@ -10,7 +10,12 @@ export default function BackupCard({ liveData = {}, disabled = false }: { liveDa
     setBusy(true)
     try {
       const backup: BackupFile = { format: 'weijing-backup', version: 1, createdAt: new Date().toISOString(), data: includeKeys ? await collectBackupData(liveData) : redactBackupData(await collectBackupData(liveData)) }
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+      // v464：不再 JSON.stringify(整份, null, 2)（缩进 + 再转义一遍会把内存翻几倍，iPhone 直接被杀、跳屏）；按键拼成多段交给 Blob。
+      const parts: string[] = [`{"format":"weijing-backup","version":1,"createdAt":${JSON.stringify(backup.createdAt)},"data":{`]
+      Object.keys(backup.data).forEach((key, index) => { parts.push(`${index ? ',' : ''}${JSON.stringify(key)}:${JSON.stringify(backup.data[key])}`) })
+      parts.push('}}')
+      const blob = new Blob(parts, { type: 'application/json' })
+      parts.length = 0
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
