@@ -6980,7 +6980,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v461 · 2026.12.26 小剧场演到一半也能加人啦：输入框上面点「＋ 加人」，从台下挑人拉上场（台上最多 5 个），也能请谁先下台；上场的人会先自己入场再接戏。台上不止一个人时，输入框上面有一排「@名字」，点一下（或在框里打 @）就点名让 TA 先接你这段。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v462 · 2026.12.27 独立人格窗口顶栏换成 TA 的圆头像 + 名字（点一下打开设置）；精力和困意两条小进度挪进「TA 的小天地」的身体状态下面；浅灰信笺、磨砂信笺、雾蓝长笺、雾白来信、白笺通讯、奶油墨绿、山河这几个主题在人格窗口里不再每条消息重复头像。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

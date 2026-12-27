@@ -3,11 +3,12 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**v461**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-27 CST，Hark 写）
+- 线上版本：**v462**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v462. 独立人格窗口顶栏：中间换成 TA 的 46px 圆头像 + 压在下沿的名字胶囊（照她给的裴屿截图），点一下打开设置首页，暂停时名字前 🌙；原来顶栏的精力/困意状态胶囊拿掉，两条小进度 + 他那句话挪到「TA 的小天地」→ 身体状态开关下面。人格窗口里 白笺通讯/雾白来信/雾蓝长笺/浅灰信笺/磨砂信笺/奶油墨绿/山河 的每条消息档案头不再显示头像（只留名字，CSS 在 persona-window.css 末尾），主聊天不变。看：头像会不会挡第一条消息、刘海下位置对不对、哪些主题她还想去头像。
   v461. 小剧场中途加人 / @ 人：窗口输入框上面一排——台上不止一人时是「@名字」小胶囊（点一下把「@名字 」插到她这段最前面；框里打 @ 也会弹选人），最右「＋ 加人」→ 面板：台上（可「请下台」，至少留一个）/ 台下（点一下拉上场，台上最多 5 个）。拉上来的人有没有先「入场」再接戏、灰字「X 上场了」对不对；@ 谁是不是那个人先接（之后别人可能接着演）。
   v458. 小剧场输入框：写长一点 / ✦ 帮答填一大段时框会不会跟着长（最多键盘上方约四成，再多框里滚）、多行变圆角矩形、✦ 和「说」贴在框底；超过三行右上角 ⤢ → 铺满窗口的大编辑框（「完成」回来、「说」直接发），键盘开着时大编辑框底边是不是贴键盘；框长高时故事最后一段有没有被挡。
   v457. 小剧场窗口：每段名字旁有没有 30px 圆头像（演员左、她右、她那张是小手机身份的头像）；点演员头像能不能弹出这段的心声卡（有心声的头像右上角一粒暖棕小点，没心声点了不弹）；演员是不是真的还在写 [心声]、写得俏皮一点；输入框左边 ✦ 点一下 → 闪烁 → 草稿填进输入框（不自动发）、写得像她这一段戏（第三人称动作 + 引号对白），失败时输入框上面一行小字。

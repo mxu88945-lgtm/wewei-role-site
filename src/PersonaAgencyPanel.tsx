@@ -92,6 +92,13 @@ export default function PersonaAgencyPanel({ name, flags, pause, room, album = [
       <input ref={fileRef} type="file" multiple hidden onChange={(event) => { const files = event.currentTarget.files; if (files?.length && onAddPhotos) onAddPhotos(files); event.currentTarget.value = '' }} />
     </div>
     <Toggle title="身体状态" note={`${name}会累、会困：久聊精力会降，深夜容易困，歇一阵就恢复。只悄悄影响语气，每轮多带一行。`} on={flags.body} onToggle={() => onToggle('body')} tap={tap} />
-    {state && <p className="persona-agency-status">精力 {state.energy} · 困意 {state.sleepy}{state.note ? ` · ${state.note}` : ''}</p>}
+    {/* v462：原来顶栏的精力/困意两条小进度挪到这里，开关正下方 */}
+    {state && <div className="persona-agency-body-now" aria-label={`精力 ${state.energy}，困意 ${state.sleepy}`}>
+      <div className="persona-agency-meters">
+        <span className="persona-status-meter" title="精力"><i aria-hidden="true">⚡</i><b><em style={{ width: `${state.energy}%` }} /></b><small>{state.energy}</small></span>
+        <span className="persona-status-meter sleepy" title="困意"><i aria-hidden="true">💤</i><b><em style={{ width: `${state.sleepy}%` }} /></b><small>{state.sleepy}</small></span>
+      </div>
+      {state.note && <p>{state.note}</p>}
+    </div>}
   </section>
 }
