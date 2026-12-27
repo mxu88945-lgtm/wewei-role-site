@@ -6981,7 +6981,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v464 · 2026.12.27 新增 ☁️ 云备份（应用设置 → 完整备份下面）：用 QQ 邮箱收验证码登录，数据分批传到你自己的云端，云端留最近 5 份，换手机也能恢复；本机「导出完整备份」也改成分段生成，不容易再跳屏。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v465 · 2026.12.27 云备份和本机导出改成「边整理边上传 / 边生成」，不再先把整份数据拼在内存里，修「正在整理数据…」时跳屏。☁️ 云备份在应用设置 → 完整备份下面，用 QQ 邮箱验证码登录，云端留最近 5 份。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

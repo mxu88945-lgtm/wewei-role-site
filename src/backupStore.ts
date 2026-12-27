@@ -34,7 +34,7 @@ export async function collectBackupData(live: Record<string, unknown> = {}, stor
 
 const SECRET_FIELD = 'apiKey'
 
-function stripSecrets(value: unknown): unknown {
+export function stripSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripSecrets)
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([field, child]) => [field, field === SECRET_FIELD && typeof child === 'string' ? '' : stripSecrets(child)]))

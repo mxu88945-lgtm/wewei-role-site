@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { collectBackupData, redactBackupData, restoreBackupData } from './backupStore'
-import { cloudEmail, cloudLogout, cloudToken, deleteCloudBackup, downloadCloudBackup, listCloudBackups, requestCloudCode, uploadCloudBackup, verifyCloudCode, type CloudBackupEntry } from './cloudSync'
+import { restoreBackupData } from './backupStore'
+import { cloudEmail, cloudLogout, cloudToken, deleteCloudBackup, downloadCloudBackup, listCloudBackups, requestCloudCode, streamCloudBackup, verifyCloudCode, type CloudBackupEntry } from './cloudSync'
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }
 const mb = (chars: number) => chars > 1_000_000 ? `${(chars / 1_000_000).toFixed(1)} M 字` : `${Math.max(1, Math.round(chars / 1000))} K 字`
@@ -31,11 +31,10 @@ export default function CloudBackupCard({ liveData = {}, disabled = false }: { l
   const upload = async () => {
     setBusy('正在整理数据…'); setMessage('')
     try {
-      const all = await collectBackupData(liveData)
-      const data = includeKeys ? all : redactBackupData(all)
-      const result = await uploadCloudBackup(data, { withKeys: includeKeys, device: navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.platform || '' }, (done, total) => setBusy(`正在上传 ${done}/${total}…`))
+      // v464b：边整理边上传，不先把整份数据拼在内存里（iPhone 会被杀）
+      const result = await streamCloudBackup(liveData, { withKeys: includeKeys, device: navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.platform || '' }, (text) => setBusy(text))
       setBackups(result.backups)
-      setMessage(`传好了：${Object.keys(data).length} 项数据${includeKeys ? '，含 API Key' : '，不含 API Key'}。云端最多留最近 5 份。`)
+      setMessage(`传好了：${result.keyCount} 项数据${includeKeys ? '，含 API Key' : '，不含 API Key'}。云端最多留最近 5 份。`)
     } catch (error) { fail(error) } finally { setBusy('') }
   }
   const restore = async (entry: CloudBackupEntry) => {

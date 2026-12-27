@@ -3,7 +3,9 @@
  * 和本机「导出完整备份」不同：不拼整个大 JSON，一个键一个键切成 ≤3MB 的块传，传完就丢，iPhone 不会因为内存被杀。
  * 登录凭证存 localStorage 的 wjcloud.*（不以 weijing. 开头，所以不会进备份）。
  */
-import type { BackupFile } from './backupStore'
+import { DURABLE_KEYS, stripSecrets, type BackupFile } from './backupStore'
+import { durableGet, durableKeys } from './persistentStore'
+import { FILM_BACKUP_KEY, filmGalleryGet, filmGalleryKeys, sanitizeFilmGalleries } from './filmGallery'
 
 export const CLOUD_BASE = 'https://sync.zhouweiweihome.top'
 const TOKEN_KEY = 'wjcloud.token'
@@ -128,4 +130,143 @@ export async function downloadCloudBackup(id: string, onProgress?: (done: number
     onProgress?.(bodies.length, manifest.chunks.length)
   }
   return { format: 'weijing-backup', version: 1, createdAt: manifest.createdAt || '', data: assembleChunks(bodies) }
+}
+
+/**
+ * v464b 一边序列化一边切块：输出和 JSON.stringify 完全一样，但只往下拆到第 4 层，
+ * 不先生成整段大字符串（她 iPhone 上「正在整理数据…」时就被杀了）。redact = 把 apiKey 字符串写成 ""。
+ */
+export function* jsonPieces(value: unknown, redact: boolean, depth = 0): Generator<string> {
+  const plain = value !== null && typeof value === 'object' && typeof (value as { toJSON?: unknown }).toJSON !== 'function'
+  if (!plain || depth >= 4) {
+    const text = JSON.stringify(redact && plain ? stripSecrets(value) : value)
+    yield text === undefined ? 'null' : text
+    return
+  }
+  if (Array.isArray(value)) {
+    yield '['
+    for (let i = 0; i < value.length; i += 1) {
+      if (i) yield ','
+      const item = value[i]
+      if (item === undefined || typeof item === 'function' || typeof item === 'symbol') yield 'null'
+      else yield* jsonPieces(item, redact, depth + 1)
+    }
+    yield ']'
+    return
+  }
+  yield '{'
+  let first = true
+  for (const [field, child] of Object.entries(value as Record<string, unknown>)) {
+    if (child === undefined || typeof child === 'function' || typeof child === 'symbol') continue
+    yield `${first ? '' : ','}${JSON.stringify(field)}:`
+    first = false
+    if (redact && field === 'apiKey' && typeof child === 'string') yield '""'
+    else yield* jsonPieces(child, redact, depth + 1)
+  }
+  yield '}'
+}
+
+/** 攒满一块就 PUT 出去；同一块里同一个键连续的片段合成一段。 */
+export class ChunkWriter {
+  private text = ''
+  private segments: Segment[] = []
+  private parts: Record<string, number> = {}
+  index = 0
+  size = 0
+  constructor(private put: (index: number, body: string) => Promise<void>, private limit = CLOUD_CHUNK_CHARS) {}
+  async write(key: string, piece: string) {
+    let rest = piece
+    do {
+      if (this.text.length >= this.limit) await this.flush()
+      const take = rest.slice(0, this.limit - this.text.length)
+      rest = rest.slice(take.length)
+      const last = this.segments[this.segments.length - 1]
+      if (last && last[0] === key) last[2] += take.length
+      else { this.segments.push([key, this.parts[key] = (this.parts[key] ?? -1) + 1, take.length]) }
+      this.text += take
+    } while (rest.length)
+  }
+  /** 空值的键也要留一段，恢复时才知道它存在。 */
+  touch(key: string) { if (!(key in this.parts)) { this.segments.push([key, this.parts[key] = 0, 0]) } }
+  async flush() {
+    if (!this.segments.length) return
+    const body = JSON.stringify({ s: this.segments }) + '\n' + this.text
+    this.text = ''; this.segments = []
+    this.size += body.length
+    await this.put(this.index, body)
+    this.index += 1
+  }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+/**
+ * 逐键产出整份备份：[键, 片段]。片段按顺序拼起来 = 原来 collectBackupData 里那个键的字符串（再按需去掉 apiKey）。
+ * 来源：本机 localStorage → IndexedDB（逐键读，App 内存里有的用内存里的）→ 胶片图（逐角色）。
+ */
+export async function* backupPieces(live: Record<string, unknown>, redact: boolean, onKey?: (index: number, total: number) => void): AsyncGenerator<[string, string]> {
+  const localKeys: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) { const key = localStorage.key(i); if (key?.startsWith('weijing.')) localKeys.push(key) }
+  const dbKeys = (await durableKeys()).filter((key) => key !== 'weijing.memoryCleanupSnapshot')
+  const order = [...new Set([...localKeys, ...dbKeys, ...Object.keys(live).filter((key) => key.startsWith('weijing.'))])].sort()
+  for (let index = 0; index < order.length; index += 1) {
+    const key = order[index]
+    onKey?.(index + 1, order.length)
+    let value: unknown
+    if (key in live) value = live[key]
+    else if (dbKeys.includes(key) && (DURABLE_KEYS.has(key) || !localKeys.includes(key))) value = await durableGet(key)
+    else {
+      const text = localStorage.getItem(key)
+      if (text === null) continue
+      let out = text
+      if (redact && text.includes('apiKey')) { try { out = JSON.stringify(stripSecrets(JSON.parse(text))) } catch { /* 不是 JSON 就原样 */ } }
+      yield [key, out]
+      continue
+    }
+    let n = 0
+    for (const piece of jsonPieces(value, redact)) { yield [key, piece]; if (++n % 2000 === 0) await tick() }
+    value = undefined
+  }
+  const filmKeys = await filmGalleryKeys()
+  let wrote = 0
+  for (const characterId of filmKeys) {
+    const images = sanitizeFilmGalleries({ [characterId]: await filmGalleryGet(characterId).catch(() => []) })[characterId] || []
+    if (!images.length) continue
+    yield [FILM_BACKUP_KEY, `${wrote ? ',' : '{'}${JSON.stringify(characterId)}:`]
+    for (const piece of jsonPieces(images, false, 1)) yield [FILM_BACKUP_KEY, piece]
+    wrote += 1
+  }
+  if (wrote) yield [FILM_BACKUP_KEY, '}']
+}
+
+/** 云备份上传（流式）。 */
+export async function streamCloudBackup(live: Record<string, unknown>, meta: { withKeys: boolean; device?: string }, onProgress?: (text: string) => void, fetcher?: typeof fetch) {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  let keyNote = ''
+  const writer = new ChunkWriter(async (index, body) => {
+    await call(`/backup/${id}/chunk/${index}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body }, fetcher)
+    onProgress?.(`${keyNote} · 已上传 ${index + 1} 块`)
+  })
+  const keys = new Set<string>()
+  for await (const [key, piece] of backupPieces(live, !meta.withKeys, (i, total) => { keyNote = `整理 ${i}/${total}`; onProgress?.(`${keyNote}…`) })) {
+    if (!keys.has(key)) { keys.add(key); writer.touch(key) }
+    await writer.write(key, piece)
+  }
+  await writer.flush()
+  const chunks = Array.from({ length: writer.index }, (_, i) => i)
+  const result = await call<{ backups: CloudBackupEntry[] }>(`/backup/${id}/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chunks, keyCount: keys.size, size: writer.size, createdAt: new Date().toISOString(), device: meta.device || '', withKeys: meta.withKeys }) }, fetcher)
+  return { id, keyCount: keys.size, backups: result.backups }
+}
+
+/** 本机导出也走流式：文件格式不变（data 里每个值仍是一段 JSON 字符串），只是边生成边转义，不先拼整份。 */
+export async function backupFileParts(live: Record<string, unknown>, withKeys: boolean, onProgress?: (text: string) => void) {
+  const parts: string[] = [`{"format":"weijing-backup","version":1,"createdAt":${JSON.stringify(new Date().toISOString())},"data":{`]
+  let current = ''
+  let count = 0
+  for await (const [key, piece] of backupPieces(live, !withKeys, (i, total) => onProgress?.(`整理 ${i}/${total}…`))) {
+    if (key !== current) { parts.push(`${current ? '",' : ''}${JSON.stringify(key)}:"`); current = key; count += 1 }
+    parts.push(JSON.stringify(piece).slice(1, -1))
+  }
+  parts.push(current ? '"}}' : '}}')
+  return { parts, count }
 }

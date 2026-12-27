@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { collectBackupData, parseBackupText, redactBackupData, restoreBackupData, type BackupFile } from './backupStore'
+import { parseBackupText, restoreBackupData } from './backupStore'
+import { backupFileParts } from './cloudSync'
 
 export default function BackupCard({ liveData = {}, disabled = false }: { liveData?: Record<string, unknown>; disabled?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -9,11 +10,8 @@ export default function BackupCard({ liveData = {}, disabled = false }: { liveDa
   const exportBackup = async () => {
     setBusy(true)
     try {
-      const backup: BackupFile = { format: 'weijing-backup', version: 1, createdAt: new Date().toISOString(), data: includeKeys ? await collectBackupData(liveData) : redactBackupData(await collectBackupData(liveData)) }
-      // v464：不再 JSON.stringify(整份, null, 2)（缩进 + 再转义一遍会把内存翻几倍，iPhone 直接被杀、跳屏）；按键拼成多段交给 Blob。
-      const parts: string[] = [`{"format":"weijing-backup","version":1,"createdAt":${JSON.stringify(backup.createdAt)},"data":{`]
-      Object.keys(backup.data).forEach((key, index) => { parts.push(`${index ? ',' : ''}${JSON.stringify(key)}:${JSON.stringify(backup.data[key])}`) })
-      parts.push('}}')
+      // v464b：边整理边转义（backupFileParts），不再 collectBackupData 拼整份 + stringify(null, 2)，iPhone 不容易被杀。
+      const { parts, count } = await backupFileParts(liveData, includeKeys, (text) => setMessage(text))
       const blob = new Blob(parts, { type: 'application/json' })
       parts.length = 0
       const url = URL.createObjectURL(blob)
@@ -24,7 +22,7 @@ export default function BackupCard({ liveData = {}, disabled = false }: { liveDa
       anchor.click()
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setMessage(`完整备份已生成：${Object.keys(backup.data).length} 项数据，含角色、剧情与记忆${includeKeys ? '，含 API Key' : '，不含 API Key'}。`)
+      setMessage(`完整备份已生成：${count} 项数据，含角色、剧情与记忆${includeKeys ? '，含 API Key' : '，不含 API Key'}。`)
     } catch (error) { setMessage(error instanceof Error ? error.message : '备份失败，请重试') }
     finally { setBusy(false) }
   }

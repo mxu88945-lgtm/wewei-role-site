@@ -128,3 +128,14 @@ export function durableSet(key: string, value: unknown) {
     if (pendingWrites.get(key) === next) pendingWrites.delete(key)
   })
 }
+
+/** v464 云备份：只列键，值再一个个读（durableGet），不把整库一次读进内存。 */
+export async function durableKeys(): Promise<string[]> {
+  await Promise.all([...pendingWrites.values()])
+  const database = await openDatabase()
+  return new Promise<string[]>((resolve, reject) => {
+    const request = database.transaction(STORE_NAME).objectStore(STORE_NAME).getAllKeys()
+    request.onsuccess = () => resolve((request.result || []).map(String).filter((key) => key.startsWith('weijing.')))
+    request.onerror = () => reject(request.error)
+  }).finally(() => database.close())
+}

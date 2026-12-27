@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-27 CST，Hark 写）
-- 线上版本：**v464**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
+- 线上版本：**v465**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v465. 她 v464 点上传在「正在整理数据…」被 iOS 杀（collectBackupData 整库快照 + 双份 stringify）。改流式：cloudSync.backupPieces 逐键读（localStorage → durableKeys/durableGet → App 内存同名优先 → 胶片图逐角色），jsonPieces 只拆到第 4 层、输出与 JSON.stringify 一致，ChunkWriter 满 3M 字就 PUT；本机导出 backupFileParts 同一流式进 Blob。恢复仍是整份拼回再 restoreBackupData（大数据恢复可能也吃内存，未改）。
   v464. ☁️ 云备份（应用设置，完整备份卡下面，CloudBackupCard + cloudSync.ts）：QQ 邮箱验证码登录（Worker weijing-sync @ sync.zhouweiweihome.top，源码在沙盒 /workspace/work/weijing-sync，KV WEIJING_SYNC fe8e0bed…，Email Routing send_email 只能发到 69105354@qq.com），按键分块 ≤3M 字现切现传，云端留 5 份，可恢复/删除，凭证在 localStorage wjcloud.*（不进备份）。本机导出改成 Blob 分段（不再 stringify(null,2)），防 iOS 内存杀。看：登录、上传进度、恢复是否完整。
   v463. 头像挡第一条消息（她截图，山河）：头像缩 42px，人格窗口消息列表顶部 108px，山河顶栏虚线挪到 76px；名字胶囊磨砂半透明（白 .46 + blur 12）。
   v462. 独立人格窗口顶栏：中间换成 TA 的 46px 圆头像 + 压在下沿的名字胶囊（照她给的裴屿截图），点一下打开设置首页，暂停时名字前 🌙；原来顶栏的精力/困意状态胶囊拿掉，两条小进度 + 他那句话挪到「TA 的小天地」→ 身体状态开关下面。人格窗口里 白笺通讯/雾白来信/雾蓝长笺/浅灰信笺/磨砂信笺/奶油墨绿/山河 的每条消息档案头不再显示头像（只留名字，CSS 在 persona-window.css 末尾），主聊天不变。看：头像会不会挡第一条消息、刘海下位置对不对、哪些主题她还想去头像。

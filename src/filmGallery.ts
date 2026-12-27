@@ -237,3 +237,14 @@ export function watchFilmFrame(el: Element, tick: Tick): () => void {
     syncTimer()
   }
 }
+
+/** v464 云备份：一个角色一个角色地读胶片图，不一次全读进内存。 */
+export async function filmGalleryKeys(): Promise<string[]> {
+  let d: IDBDatabase
+  try { d = await db() } catch { return [] }
+  return new Promise((resolve) => {
+    const req = d.transaction(STORE, 'readonly').objectStore(STORE).getAllKeys()
+    req.onsuccess = () => resolve((req.result || []).map(String))
+    req.onerror = () => resolve([])
+  })
+}
