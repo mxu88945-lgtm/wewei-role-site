@@ -99,7 +99,7 @@ describe('出牌规则', () => {
     const game = applyPlay(state(['♠2', '♣4 ♦5', '♥4', '♠4']), 0, cs('♠2'), 99)
     expect(game.winner).toBe(0)
     expect(game.finishedAt).toBe(99)
-    expect(bigTwoTexts('end', game, '沫沫').text).toBe('🃏 锄大地：沫沫 先出完，赢了！剩牌：阿顾 2 张 · 小北 1 张 · 晨晨 1 张\n⚖️ 积分：沫沫 +4 · 阿顾 -2 · 小北 -1 · 晨晨 -1')
+    expect(bigTwoTexts('end', game, '沫沫').text).toBe('🃏 锄大地：沫沫 先出完，赢了！剩牌：阿顾 2 张 · 小北 1 张 · 晨晨 1 张')
   })
   it('提示只给能压的牌', () => {
     const game = state(['♦4 ♥9 ♠9 ♠2', '♠K', '♠5', '♠6'], { table: { seat: 1, cards: cs('♦8') } })

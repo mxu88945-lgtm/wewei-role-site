@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BIG_TWO_SUITS, BIG_TWO_TYPE_NAMES, DIAMOND_THREE, cardFace, classifyCards, isRedCard, playableCombos, sortHand, suitOf, type BigTwoState } from './bigTwo'
+import { BIG_TWO_SUITS, BIG_TWO_TYPE_NAMES, DIAMOND_THREE, bigTwoPay, bigTwoSettleScores, cardFace, classifyCards, isRedCard, playableCombos, randomBigTwoPenalty, sortHand, suitOf, type BigTwoChoice, type BigTwoState } from './bigTwo'
 import { swallowGhostClick } from './ghostClick'
 import './phone-bigtwo.css'
 
@@ -45,7 +45,7 @@ function Avatar({ name, avatar }: { name: string; avatar?: string }) {
 }
 
 /** v468 牌桌：盖在群聊上。上面三家、中间桌面、下面她的手牌。 */
-export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, onMinimize, onQuit, onAgain, onClose }: {
+export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, onMinimize, onQuit, onAgain, onClose, onPenalty, onChoose }: {
   state: BigTwoState
   userName: string
   userAvatar?: string
@@ -56,7 +56,12 @@ export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, 
   onQuit: () => void
   onAgain: () => void
   onClose: () => void
+  /** v471 她赢了出惩罚（'' = 不罚直接扣分） */
+  onPenalty?: (text: string) => void
+  /** v471 她输了二选一 */
+  onChoose?: (choice: BigTwoChoice) => void
 }) {
+  const [penaltyDraft, setPenaltyDraft] = useState('')
   const [selected, setSelected] = useState<number[]>([])
   const [mode, setMode] = useState<'rank' | 'suit'>('rank')
   const [hintAt, setHintAt] = useState(0)
@@ -86,6 +91,7 @@ export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, 
   const last = state.log[state.log.length - 1]
   const cols = Math.max(1, shown.length)
   const finished = state.winner !== undefined
+  const settleScores = bigTwoSettleScores(state)
   return <div className="bt-layer" role="dialog" aria-modal="true" aria-label="锄大地牌桌">
     <header className="bt-top">
       <button type="button" className="bt-top-btn" aria-label="收起牌桌，回群聊" {...closeTap(onMinimize)}>收起</button>
@@ -116,8 +122,20 @@ export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, 
     </section>
     {finished ? <section className="bt-result" aria-label="结算">
       <strong>{state.winner === 0 ? '🎉 你赢了！' : `${nameAt(state.winner!)} 先出完，赢了`}</strong>
-      <ul>{state.seats.map((_, seat) => <li key={seat} className={seat === state.winner ? 'win' : ''}><span>{nameAt(seat)}</span><b>{seat === state.winner ? '出完' : `剩 ${state.hands[seat].length} 张`}</b></li>)}</ul>
-      <div className="bt-actions"><button type="button" className="bt-btn ghost" {...closeTap(onClose)}>回群聊</button><button type="button" className="bt-btn primary" onClick={onAgain}>再来一局</button></div>
+      <ul>{state.seats.map((_, seat) => <li key={seat} className={seat === state.winner ? 'win' : ''}><span>{nameAt(seat)}</span><b>{seat === state.winner ? `出完${state.settled ? ` +${settleScores[seat]}` : ''}` : `剩 ${state.hands[seat].length} 张${state.settled ? (state.choices?.[seat] === 'dare' ? ' · 认罚' : ` · ${settleScores[seat]}`) : state.choices?.[seat] === 'dare' ? ' · 认罚' : state.choices?.[seat] === 'pay' ? ` · 扣 ${bigTwoPay(state, seat)}` : ''}`}</b></li>)}</ul>
+      {state.penalty === undefined && state.winner === 0 && <div className="bt-penalty">
+        <span>给输家出个惩罚，他们可以二选一：照做，或者按剩牌扣分</span>
+        <textarea rows={2} maxLength={120} value={penaltyDraft} placeholder="比如：发语音叫我一声姐姐" onChange={(event) => setPenaltyDraft(event.target.value)} />
+        <div className="bt-actions"><button type="button" className="bt-btn ghost" onClick={() => setPenaltyDraft(randomBigTwoPenalty())}>🎲 随机</button><button type="button" className="bt-btn ghost" onClick={() => onPenalty?.('')}>不罚，扣分</button><button type="button" className="bt-btn primary" disabled={!penaltyDraft.trim()} onClick={() => onPenalty?.(penaltyDraft)}>出惩罚</button></div>
+      </div>}
+      {state.penalty === undefined && state.winner !== 0 && <p className="bt-penalty-wait" role="status">{nameAt(state.winner!)} 正在想惩罚…</p>}
+      {Boolean(state.penalty) && <p className="bt-penalty-text">🎯 {nameAt(state.winner!)} 的惩罚：「{state.penalty}」</p>}
+      {state.penalty !== undefined && state.winner !== 0 && state.choices && !state.choices[0] && <div className="bt-penalty">
+        <span>二选一：</span>
+        <div className="bt-actions"><button type="button" className="bt-btn ghost" onClick={() => onChoose?.('pay')}>扣 {bigTwoPay(state, 0)} 分</button><button type="button" className="bt-btn primary" onClick={() => onChoose?.('dare')}>认罚照做</button></div>
+      </div>}
+      {state.settled && state.winner !== 0 && state.choices?.[0] === 'dare' && <p className="bt-penalty-wait">回群里兑现吧🌚</p>}
+      <div className="bt-actions">{state.settled ? <><button type="button" className="bt-btn ghost" {...closeTap(onClose)}>回群聊</button><button type="button" className="bt-btn primary" onClick={onAgain}>再来一局</button></> : <button type="button" className="bt-btn ghost" {...closeTap(onMinimize)}>先收起</button>}</div>
     </section> : <section className="bt-me" aria-label="你的手牌">
       <div className="bt-me-head"><Avatar name={userName} avatar={userAvatar} /><span>{myTurn ? (state.opened ? (state.table ? '轮到你了，压还是不要？' : '轮到你，自由出') : '你先出，要带方块 3') : `等 ${nameAt(state.turn)} 出牌…`}</span><b>{hand.length} 张</b></div>
       {tip && <p className="bt-tip" role="status">{tip}</p>}
@@ -140,7 +158,7 @@ export function PhoneBigTwoBanner({ state, userName, stacked, onOpen }: { state:
   const who = state.turn === 0 ? '轮到你了' : `轮到 ${state.seats[state.turn]?.name || '某人'}`
   return <button type="button" className={`pwx-bigtwo-banner${stacked ? ' stacked' : ''}${state.turn === 0 && !finished ? ' mine' : ''}`} aria-label="锄大地进行中，点开回到牌桌" {...closeTap(onOpen)}>
     <span className="pwx-bigtwo-badge">🃏 锄大地</span>
-    <span className="pwx-bigtwo-line">{finished ? `${state.winner === 0 ? userName : state.seats[state.winner!]?.name} 赢了 · 点开看结算` : `${who} · 你剩 ${state.hands[0].length} 张`}</span>
+    <span className="pwx-bigtwo-line">{finished ? (!state.settled && state.winner === 0 && state.penalty === undefined ? '你赢了 · 点开出惩罚' : !state.settled && state.penalty !== undefined && state.winner !== 0 && !state.choices?.[0] ? `${state.seats[state.winner!]?.name} 罚你 · 点开二选一` : `${state.winner === 0 ? userName : state.seats[state.winner!]?.name} 赢了 · 点开看结算`) : `${who} · 你剩 ${state.hands[0].length} 张`}</span>
     <b aria-hidden="true">›</b>
   </button>
 }

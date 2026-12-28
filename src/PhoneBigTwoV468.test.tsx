@@ -16,7 +16,7 @@ describe('v468 锄大地界面', () => {
   })
   it('打完显示结算和再来一局', () => {
     const game = { ...dealBigTwo(seats, { random: () => 0.3, now: 1 }), hands: [[51], [0, 1], [2], [3]], turn: 0, opened: true }
-    const done = applyPlay(game, 0, [51])
+    const done = { ...applyPlay(game, 0, [51]), penalty: '', choices: ['pay', 'pay', 'pay', 'pay'] as ('pay' | 'dare')[], settled: true }
     const html = renderToStaticMarkup(<PhoneBigTwoTable state={done} userName="沫沫" onPlay={noop} onPass={noop} onMinimize={() => {}} onQuit={() => {}} onAgain={() => {}} onClose={() => {}} />)
     expect(html).toContain('你赢了')
     expect(html).toContain('再来一局')

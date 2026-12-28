@@ -109,7 +109,15 @@ export type BigTwoState = {
   ones: number[]
   winner?: number
   finishedAt?: number
+  /** v471 赢家出的惩罚；'' = 赢家不罚，输家都直接扣分；undefined = 还没出 */
+  penalty?: string
+  /** v471 每个座位的选择（赢家那格 null）：pay 扣分 / dare 认罚照做；null = 还没选 */
+  choices?: (BigTwoChoice | null)[]
+  /** v471 积分已经记账 */
+  settled?: boolean
+  settledAt?: number
 }
+export type BigTwoChoice = 'pay' | 'dare'
 
 export function shuffledDeck(random: () => number = Math.random) {
   const deck = Array.from({ length: 52 }, (_, index) => index)
@@ -283,7 +291,7 @@ export function readBigTwo(raw: unknown): BigTwoState | undefined {
 
 // ───────── 群友说话 ─────────
 
-export type BigTwoMomentKind = 'start' | 'bomb' | 'big' | 'one' | 'chatter' | 'end'
+export type BigTwoMomentKind = 'start' | 'bomb' | 'big' | 'one' | 'chatter' | 'end' | 'settle'
 export type BigTwoMoment = { kind: BigTwoMomentKind; seat: number }
 /** 平时闲聊：要一轮清台（三家都不要）且离上次说话至少这么多个动作。 */
 export const BIG_TWO_CHATTER_GAP = 6
@@ -315,6 +323,14 @@ export function bigTwoSpeakers(state: BigTwoState, moment: BigTwoMoment, liveIds
   const add = (id?: string) => { if (id && !out.includes(id) && out.length < 2) out.push(id) }
   const otherSeated = seated.filter((id) => id !== actor)
   if (moment.kind === 'start') { add(pickOne(seated, random)); if (watchers.length && random() < 0.5) add(pickOne(watchers, random)) }
+  else if (moment.kind === 'settle') {
+    // 赢家先说（盯人兑现），再叫一个认罚的群友把惩罚做出来；没人认罚就叫个输家
+    const dare = state.seats.map((seat, index) => index > 0 && state.choices?.[index] === 'dare' ? seat.id : '').filter((id) => id && seated.includes(id))
+    const losers = otherSeated.filter((id) => id !== actor)
+    if (seated.includes(actor)) add(actor)
+    add(pickOne(dare.length ? dare : losers, random))
+    if (!dare.length && watchers.length && random() < 0.3) add(pickOne(watchers, random))
+  }
   else if (moment.kind === 'end') { if (seated.includes(actor)) add(actor); add(pickOne(watchers.length && random() < 0.5 ? watchers : otherSeated, random)); add(pickOne(otherSeated, random)) }
   else if (moment.kind === 'bomb' || moment.kind === 'big') { add(seated.includes(actor) && random() < 0.6 ? actor : pickOne(otherSeated, random)); if (watchers.length && random() < 0.35) add(pickOne(watchers, random)) }
   else if (moment.kind === 'one') add(seated.includes(actor) && random() < 0.5 ? actor : pickOne(otherSeated.length ? otherSeated : watchers, random))
@@ -339,6 +355,7 @@ function momentLine(state: BigTwoState, moment: BigTwoMoment, userName: string) 
     case 'big': return `${who} 刚出了带 2 的大牌（${last ? cardsLabel(last.cards) : ''}）。`
     case 'one': return `${who} 只剩 1 张了（报单）！`
     case 'end': return `${who} 先出完，赢了这局。`
+    case 'settle': return `${who} 赢了，惩罚出了、输家也都选好了，正在结算。`
     default: return '打到一半，三家都不要，刚清了一轮。'
   }
 }
@@ -354,6 +371,7 @@ export function buildBigTwoNote(state: BigTwoState, speakerId: string, userName:
   ]
   if (state.winner !== undefined) {
     lines.push(`结果：${nameAt(state.winner)} 先出完，赢了。${state.seats.map((_, seat) => seat).filter((seat) => seat !== state.winner).map((seat) => `${nameAt(seat)} 还剩 ${state.hands[seat].length} 张`).join('，')}。`)
+    lines.push(...penaltyLines(state, speakerId, userName))
   } else {
     const passedNames = state.log.slice(-state.passes || state.log.length).filter((action) => !action.cards.length).map((action) => nameAt(action.seat))
     lines.push(state.table ? `桌上最后一手：${nameAt(state.table.seat)} 出的${BIG_TWO_TYPE_NAMES[classifyCards(state.table.cards)?.type || 'single']} ${cardsLabel(state.table.cards)}${state.passes && passedNames.length ? `（${passedNames.join('、')} 不要）` : ''}。` : state.opened ? `桌面刚清空，轮到 ${nameAt(state.turn)} 自由出。` : `还没人出牌，${nameAt(state.turn)} 拿着方块 3 先出。`)
@@ -372,34 +390,107 @@ export function buildBigTwoNote(state: BigTwoState, speakerId: string, userName:
 /** 牌局要不要还写进模型说明：没打完，或者打完 10 分钟内。 */
 export function bigTwoNoteLive(state: BigTwoState | undefined, now = Date.now()) {
   if (!state) return false
-  return state.winner === undefined || now - (state.finishedAt || 0) <= 10 * 60 * 1000
+  return state.winner === undefined || now - Math.max(state.finishedAt || 0, state.settledAt || 0) <= 10 * 60 * 1000
 }
 
 /**
  * v470 结算积分（潮汕常见算法）：每个输家按剩牌数给赢家，剩 10–12 张翻倍，一张没出（13 张）翻三倍。
  * 返回每个座位的增减（赢家 = 三家之和）。
  */
+export const bigTwoPay = (state: BigTwoState, seat: number) => { const left = state.hands[seat]?.length || 0; return left * (left >= 13 ? 3 : left >= 10 ? 2 : 1) }
+
 export function bigTwoScores(state: BigTwoState) {
   const deltas = state.seats.map(() => 0)
   if (state.winner === undefined) return deltas
   state.seats.forEach((_, seat) => {
     if (seat === state.winner) return
-    const left = state.hands[seat].length
-    const pay = left * (left >= 13 ? 3 : left >= 10 ? 2 : 1)
+    const pay = bigTwoPay(state, seat)
     deltas[seat] -= pay
     deltas[state.winner!] += pay
   })
   return deltas
 }
 
-export function bigTwoTexts(kind: 'start' | 'end' | 'quit', state: BigTwoState, userName: string) {
+// ───────── v471 输家二选一：扣分 or 认罚 ─────────
+
+/** 赢家没空想的时候用的惩罚（群聊里能做到的）。 */
+export const BIG_TWO_PENALTY_POOL = [
+  '发一条语音，用最肉麻的语气喊赢家三声“老大”',
+  '说一句真心话：最近一次心动是因为谁',
+  '在群里夸赢家三句，不许重样',
+  '唱两句歌发群里（文字写出来也行）',
+  '用撒娇的语气求赢家下局放水',
+  '发一张现在的自拍（描述出来）',
+  '说出自己最近一件糗事',
+  '接下来五句话每句结尾都要加“喵”',
+]
+export const randomBigTwoPenalty = (random: () => number = Math.random) => pickOne(BIG_TWO_PENALTY_POOL, random)
+
+/** 群友输了怎么选：要扣的分越多越愿意认罚（35%–80%）。 */
+export function botBigTwoChoice(pay: number, random: () => number = Math.random): BigTwoChoice {
+  const dare = Math.min(0.8, 0.35 + pay / 40)
+  return random() < dare ? 'dare' : 'pay'
+}
+
+/** 赢家出惩罚：群友输家当场选好；她输了留空等她选。text 空 = 不罚，全部扣分。 */
+export function bigTwoSetPenalty(state: BigTwoState, text: string, random: () => number = Math.random): BigTwoState {
+  if (state.winner === undefined || state.penalty !== undefined) return state
+  const penalty = text.trim().slice(0, 120)
+  const choices = state.seats.map((_, seat): BigTwoChoice | null => seat === state.winner ? null : !penalty ? 'pay' : seat === 0 ? null : botBigTwoChoice(bigTwoPay(state, seat), random))
+  return { ...state, penalty, choices }
+}
+
+/** 她自己二选一。 */
+export function bigTwoChoose(state: BigTwoState, choice: BigTwoChoice): BigTwoState {
+  if (state.winner === undefined || state.winner === 0 || state.penalty === undefined || !state.choices || state.choices[0]) return state
+  return { ...state, choices: state.choices.map((item, seat) => seat === 0 ? choice : item) }
+}
+
+/** 惩罚出了、输家都选好了 = 可以记账。 */
+export const bigTwoReady = (state: BigTwoState) => state.winner !== undefined && state.penalty !== undefined && Boolean(state.choices) && state.seats.every((_, seat) => seat === state.winner || Boolean(state.choices![seat]))
+
+/** 按选择结算：认罚的不扣分（赢家也拿不到这份）。 */
+export function bigTwoSettleScores(state: BigTwoState) {
+  const deltas = state.seats.map(() => 0)
+  if (!bigTwoReady(state)) return deltas
+  state.seats.forEach((_, seat) => {
+    if (seat === state.winner || state.choices![seat] !== 'pay') return
+    const pay = bigTwoPay(state, seat)
+    deltas[seat] -= pay
+    deltas[state.winner!] += pay
+  })
+  return deltas
+}
+
+function penaltyLines(state: BigTwoState, speakerId: string, userName: string) {
+  const nameAt = (seat: number) => seat === 0 ? userName : state.seats[seat]?.name || '某人'
+  const winner = state.winner!
+  const mySeat = state.seats.findIndex((seat, index) => index > 0 && seat.id === speakerId)
+  if (state.penalty === undefined) return [`赢家 ${nameAt(winner)} 还在想给输家什么惩罚（输家可以二选一：按剩牌扣分，或者认罚照做）。`]
+  if (!state.penalty) return [`赢家 ${nameAt(winner)} 没出惩罚，输家都按剩牌扣分。`]
+  const picks = state.seats.map((_, seat) => seat).filter((seat) => seat !== winner).map((seat) => {
+    const choice = state.choices?.[seat]
+    return choice === 'dare' ? `${nameAt(seat)} 选了认罚照做` : choice === 'pay' ? `${nameAt(seat)} 选了扣 ${bigTwoPay(state, seat)} 分` : `${nameAt(seat)} 还在选`
+  })
+  const lines = [`赢家 ${nameAt(winner)} 出的惩罚：「${state.penalty}」。输家二选一（扣分或者照做）：${picks.join('，')}。`]
+  if (mySeat > 0 && mySeat !== winner && state.choices?.[mySeat] === 'dare') lines.push('你选了认罚：就在这条回复里把惩罚做出来（用群聊里能做到的方式，可以害羞、嘴硬，但要兑现）。')
+  if (mySeat > 0 && mySeat !== winner && state.choices?.[mySeat] === 'pay') lines.push(`你选了扣 ${bigTwoPay(state, mySeat)} 分，没认罚，可以嘴硬或者心疼分。`)
+  if (mySeat === winner && state.choices?.[0] === 'dare') lines.push(`${userName}选了认罚，等她自己照做；你可以盯着她兑现、起哄，别替她做。`)
+  else if (winner !== 0 && state.choices?.[0] === 'dare') lines.push(`${userName}选了认罚，等她自己照做，别替她做。`)
+  return lines
+}
+
+export function bigTwoTexts(kind: 'start' | 'end' | 'quit' | 'settle', state: BigTwoState, userName: string) {
   const nameAt = (seat: number) => seat === 0 ? userName : state.seats[seat]?.name || '某人'
   const players = state.seats.map((_, seat) => nameAt(seat)).join('、')
   if (kind === 'start') return { text: `🃏 锄大地开局：${players} 上桌`, history: `群主${userName}在群里开了一桌锄大地（大老二），上桌的是${players}，其他人围观。` }
   if (kind === 'quit') return { text: '🃏 锄大地散局了', history: `刚才那桌锄大地（${players}）没打完就散了。` }
   const winner = state.winner ?? 0
   const rest = state.seats.map((_, seat) => seat).filter((seat) => seat !== winner).map((seat) => `${nameAt(seat)} ${state.hands[seat].length} 张`).join(' · ')
-  const scores = bigTwoScores(state)
+  if (kind === 'end') return { text: `🃏 锄大地：${nameAt(winner)} 先出完，赢了！剩牌：${rest}`, history: `群里刚打完一局锄大地：${nameAt(winner)} 先出完赢了；其他人剩牌：${rest}。接下来赢家出惩罚，输家二选一：按剩牌扣分或者认罚照做。` }
+  const scores = bigTwoSettleScores(state)
   const money = state.seats.map((_, seat) => `${nameAt(seat)} ${scores[seat] > 0 ? '+' : ''}${scores[seat]}`).join(' · ')
-  return { text: `🃏 锄大地：${nameAt(winner)} 先出完，赢了！剩牌：${rest}\n⚖️ 积分：${money}`, history: `群里刚打完一局锄大地：${nameAt(winner)} 先出完赢了；其他人剩牌：${rest}。按剩牌算积分（真扣真加）：${money}。` }
+  const picks = state.seats.map((_, seat) => seat).filter((seat) => seat !== winner).map((seat) => `${nameAt(seat)}${state.choices?.[seat] === 'dare' ? '认罚' : ` 扣${bigTwoPay(state, seat)}`}`).join(' · ')
+  if (!state.penalty) return { text: `⚖️ 锄大地结算：${nameAt(winner)} 不罚，直接扣分\n${money}`, history: `锄大地结算：赢家${nameAt(winner)}没出惩罚，输家按剩牌扣分（真扣真加）：${money}。` }
+  return { text: `🎯 ${nameAt(winner)} 的惩罚：「${state.penalty}」\n${picks}\n⚖️ 积分：${money}`, history: `锄大地结算：赢家${nameAt(winner)}出的惩罚是「${state.penalty}」；输家二选一：${picks}。认罚的不扣分。积分（真扣真加）：${money}。` }
 }

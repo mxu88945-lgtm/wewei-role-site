@@ -43,7 +43,7 @@ import PhoneGifts, { PhoneGiftCard } from './PhoneGifts'
 import { addPhoneGift, parsePhoneGiftLine, buildPhoneGiftMemoryNote, phoneGiftMessage, phoneGiftReactionPrompt, readPhoneGifts, setPhoneGiftReaction, writePhoneGifts, type PhoneGiftItem } from './phoneGifts'
 import PhoneGames, { PhoneGameCard } from './PhoneGames'
 import { PhoneBigTwoBanner, PhoneBigTwoSetup, PhoneBigTwoTable } from './PhoneBigTwo'
-import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState, bigTwoScores } from './bigTwo'
+import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState, bigTwoSettleScores, bigTwoSetPenalty, bigTwoChoose, bigTwoReady, randomBigTwoPenalty, type BigTwoChoice } from './bigTwo'
 import { buildPhoneGameNote, isPhoneGameLive, nextPhoneGame, phoneGameSpeakers, phoneGameText, type GamePlayer, type PhoneGameKind, type PhoneGameRound, type TruthMode } from './phoneGames'
 import { collageAvatar, phoneAvatarSignature, squareAvatarFromFile } from './groupAvatar'
 import { PHONE_POINTS_EVENT, addPoints, applyMessagePoints, buildPointsNote, readPoints, writePoints } from './phonePoints'
@@ -6100,7 +6100,7 @@ function App() {
     if (tries > 0) window.setTimeout(() => whenPhoneIdle(conversationId, run, tries - 1), 800)
   }
   /** 开局 / 战报 / 散局的灰字（也进群友们的聊天记录）。 */
-  const postBigTwoLine = (conversationId: string, kind: 'start' | 'end' | 'quit', game: BigTwoState) => {
+  const postBigTwoLine = (conversationId: string, kind: 'start' | 'end' | 'quit' | 'settle', game: BigTwoState) => {
     const live = conversationsRef.current.find((item) => item.id === conversationId)
     if (!live?.phone) return
     const texts = bigTwoTexts(kind, game, identityFor(live).name)
@@ -6132,15 +6132,62 @@ function App() {
     patchPhoneConversation(conversationId, (item) => readBigTwo(item.phone?.bigTwo)?.id === before.id ? { ...item, phone: { ...item.phone!, bigTwo: after } } : item)
     const moment = bigTwoMoment(before, after)
     if (moment?.kind === 'end') {
-      // v470 真扣真加：她自己记在 'user' 名下
-      const scores = bigTwoScores(after)
-      let points = readPoints()
-      after.seats.forEach((seat, index) => { if (scores[index]) points = addPoints(points, index === 0 ? 'user' : seat.id, scores[index], `锄大地${scores[index] > 0 ? '赢' : '输'}`, Date.now()) })
-      writePoints(points)
-      whenPhoneIdle(conversationId, () => { postBigTwoLine(conversationId, 'end', after); bigTwoTalk(conversationId, moment) }); return
+      // v471 先贴战报；积分等赢家出惩罚、输家二选一后再记（settleBigTwo）
+      whenPhoneIdle(conversationId, () => postBigTwoLine(conversationId, 'end', after))
+      if (after.winner !== 0) void askBigTwoPenalty(conversationId)
+      return
     }
     if (moment) bigTwoTalk(conversationId, moment)
   }
+  /** v471 换掉存档里这一局（同一局才换）；惩罚、选择都齐了就记账、贴结算、叫人说话。 */
+  const settleBigTwo = (conversationId: string, gameId: string, step: (game: BigTwoState) => BigTwoState) => {
+    const before = bigTwoOf(conversationId)
+    if (!before || before.id !== gameId || before.settled) return
+    let next = step(before)
+    if (next === before) return
+    const ready = bigTwoReady(next)
+    if (ready) next = { ...next, settled: true, settledAt: Date.now() }
+    patchPhoneConversation(conversationId, (item) => readBigTwo(item.phone?.bigTwo)?.id === gameId ? { ...item, phone: { ...item.phone!, bigTwo: next } } : item)
+    if (!ready) return
+    const scores = bigTwoSettleScores(next)
+    let points = readPoints()
+    next.seats.forEach((seat, index) => { if (scores[index]) points = addPoints(points, index === 0 ? 'user' : seat.id, scores[index], `锄大地${scores[index] > 0 ? '赢' : '输'}`, Date.now()) })
+    writePoints(points)
+    const done = next
+    whenPhoneIdle(conversationId, () => { postBigTwoLine(conversationId, 'settle', done); bigTwoTalk(conversationId, { kind: 'settle', seat: done.winner! }) })
+  }
+  const bigTwoPenaltyAsking = useRef(new Set<string>())
+  /** v471 群友赢了：让赢家（用他自己的渠道）想一个惩罚；没配好 / 失败就从题库抽。 */
+  const askBigTwoPenalty = async (conversationId: string) => {
+    const game = bigTwoOf(conversationId)
+    const live = conversationsRef.current.find((item) => item.id === conversationId)
+    if (!game || !live?.phone || game.winner === undefined || game.winner === 0 || game.penalty !== undefined || bigTwoPenaltyAsking.current.has(game.id)) return
+    bigTwoPenaltyAsking.current.add(game.id)
+    const winnerSeat = game.seats[game.winner]
+    const who = characters.find((item) => item.id === winnerSeat.id)
+    const userName = identityFor(live).name
+    const losers = game.seats.map((seat, index) => index === game.winner ? '' : index === 0 ? userName : seat.name).filter(Boolean)
+    let penalty = ''
+    try {
+      const channel = conversationApiFor(live, winnerSeat.id, api)
+      if (who && isApiChannelComplete(channel)) {
+        const recent = live.messages.slice(-12).map((message) => `${message.role === 'user' ? userName : messageCharacterName(message, live)}：${(message.text || '').slice(0, 80)}`).join('\n')
+        const persona = [who.description, who.personality].filter(Boolean).join('\n').slice(0, 1500)
+        let output = ''
+        await completeChat({ api: channel, temperature: 0.9, topP, maxTokens: 600, streaming: false, timeoutMs: 45_000, signal: new AbortController().signal, onDelta: (delta) => { output += delta }, messages: [
+          { role: 'system', content: `你是${who.name}。${persona ? `\n人设：\n${persona}` : ''}\n你们在群里打锄大地，你赢了。输家是：${losers.join('、')}。按规矩你给输家出一个惩罚（输家可以选择照做，或者按剩牌扣分）。` },
+          { role: 'user', content: `最近群聊：\n${recent || '（无）'}\n\n用你的口吻出一个惩罚：要在群聊里就能做到（发语音、说真心话、叫称呼、夸人、发自拍描述等），有你的性格，别太过分。只输出惩罚内容本身，一句话，不超过 40 字，不要引号、不要解释。` },
+        ] })
+        penalty = output.replace(/<think>[\s\S]*?<\/think>/gi, '').trim().split('\n').map((line) => line.trim()).find(Boolean)?.replace(/^[「『“"']+|[」』”"']+$/g, '').replace(/^惩罚[:：]\s*/, '').slice(0, 80) || ''
+      }
+    } catch { penalty = '' }
+    bigTwoPenaltyAsking.current.delete(game.id)
+    settleBigTwo(conversationId, game.id, (state) => bigTwoSetPenalty(state, penalty || randomBigTwoPenalty()))
+  }
+  /** 她赢了出惩罚（空 = 不罚直接扣分）。 */
+  const setBigTwoPenalty = (conversationId: string, text: string) => { const game = bigTwoOf(conversationId); if (game && game.winner === 0) settleBigTwo(conversationId, game.id, (state) => bigTwoSetPenalty(state, text)) }
+  /** 她输了二选一。 */
+  const chooseBigTwo = (conversationId: string, choice: BigTwoChoice) => { const game = bigTwoOf(conversationId); if (game) settleBigTwo(conversationId, game.id, (state) => bigTwoChoose(state, choice)) }
   const playBigTwoCards = (conversationId: string, cards: number[]) => {
     const game = bigTwoOf(conversationId)
     if (!game) return '这桌已经散了'
@@ -6183,6 +6230,13 @@ function App() {
     startBigTwo(conversationId, game.seats.slice(1).map((seat) => seat.id))
   }
   const activeBigTwo = page === 'chat' && activeConversation?.phone && !activeConversation.phone.dm ? readBigTwo(activeConversation.phone.bigTwo) : undefined
+  const bigTwoPenaltyKey = activeBigTwo && activeConversation && activeBigTwo.winner !== undefined && activeBigTwo.winner !== 0 && activeBigTwo.penalty === undefined ? `${activeConversation.id}|${activeBigTwo.id}` : ''
+  useEffect(() => {
+    if (!bigTwoPenaltyKey) return
+    const timer = window.setTimeout(() => void askBigTwoPenalty(bigTwoPenaltyKey.split('|')[0]), 1500)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bigTwoPenaltyKey])
   const bigTwoBotKey = activeBigTwo && activeBigTwo.winner === undefined && activeBigTwo.turn !== 0 ? `${activeBigTwo.id}#${activeBigTwo.plays}` : ''
   /** 轮到群友：停一下（像在想）再出。只在她开着这个群时走（离开就停在那里，回来接着打）。 */
   bigTwoBotLatest.current = () => {
@@ -6845,7 +6899,7 @@ function App() {
       </section>
     </div>}
     {bigTwoSetupId && activeConversation?.id === bigTwoSetupId && activeConversation.phone && !activeConversation.phone.dm && <PhoneBigTwoSetup members={(activeConversation.participantIds || []).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name, avatar: item.avatar }))} onStart={(ids) => startBigTwo(activeConversation.id, ids)} onClose={() => setBigTwoSetupId(null)} />}
-    {activeBigTwo && activeConversation && bigTwoViewId === activeConversation.id && <PhoneBigTwoTable state={{ ...activeBigTwo, seats: activeBigTwo.seats.map((seat, index) => index === 0 ? seat : { ...seat, avatar: characters.find((item) => item.id === seat.id)?.avatar }) }} userName={identityFor(activeConversation).name} userAvatar={identityFor(activeConversation).avatar} onPlay={(cards) => playBigTwoCards(activeConversation.id, cards)} onPass={() => passBigTwo(activeConversation.id)} onMinimize={() => setBigTwoViewId(null)} onQuit={() => quitBigTwo(activeConversation.id)} onAgain={() => againBigTwo(activeConversation.id)} onClose={() => { setBigTwoViewId(null); dropBigTwo(activeConversation.id) }} />}
+    {activeBigTwo && activeConversation && bigTwoViewId === activeConversation.id && <PhoneBigTwoTable state={{ ...activeBigTwo, seats: activeBigTwo.seats.map((seat, index) => index === 0 ? seat : { ...seat, avatar: characters.find((item) => item.id === seat.id)?.avatar }) }} userName={identityFor(activeConversation).name} userAvatar={identityFor(activeConversation).avatar} onPlay={(cards) => playBigTwoCards(activeConversation.id, cards)} onPass={() => passBigTwo(activeConversation.id)} onMinimize={() => setBigTwoViewId(null)} onQuit={() => quitBigTwo(activeConversation.id)} onAgain={() => againBigTwo(activeConversation.id)} onPenalty={(text) => setBigTwoPenalty(activeConversation.id, text)} onChoose={(choice) => chooseBigTwo(activeConversation.id, choice)} onClose={() => { setBigTwoViewId(null); dropBigTwo(activeConversation.id) }} />}
     {phoneGamesId && activeConversation?.id === phoneGamesId && activeConversation.phone && !activeConversation.phone.dm && <PhoneGames key={phoneGamesId} current={activeConversation.phone.game} busy={isGenerating} onEnd={endPhoneGame} members={[{ id: 'user', name: identityFor(activeConversation).name }, ...(activeConversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))]} onClose={() => setPhoneGamesId(null)} onPlay={(kind, players, mode, task) => void playPhoneGame(activeConversation, kind, players, mode, task)} />}
     {page === 'chat' && stageView && activeConversation?.id === stageView.conversationId && activeConversation.phone && !activeConversation.phone.dm && (() => {
       const phone = activeConversation.phone
@@ -7105,7 +7159,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v470 · 2026.12.28 🃏 锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v471 · 2026.12.28 🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

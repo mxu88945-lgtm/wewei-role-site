@@ -85,3 +85,10 @@ html .phone-canvas .chat-page.phone-chat.pwx-theater-on.pwx-bigtwo-on > .message
   .bt-face { width: 46px; height: 66px; }
   html .phone-canvas .bt-card, .bt-card { width: 46px; min-width: 46px; height: 66px; }
 }
+
+/* v471 输家二选一 */
+.bt-penalty { display: flex; flex-direction: column; gap: 8px; }
+.bt-penalty > span { font-size: 13px; color: #5c6b5a; }
+.bt-penalty textarea { width: 100%; box-sizing: border-box; border: 1px solid #dbe2d8; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 15px; resize: none; background: #f7f9f6; }
+.bt-penalty-text { margin: 0; font-size: 15px; line-height: 1.5; color: #7a4f0c; background: #fdf6e6; border-radius: 12px; padding: 8px 10px; }
+.bt-penalty-wait { margin: 0; text-align: center; font-size: 13px; color: #7d8a7b; }
