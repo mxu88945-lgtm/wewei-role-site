@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useVisibleViewportBox } from './useVisibleViewportBox'
 import { TAKEOUT_SHOPS, TAKEOUT_STAGES, takeoutCart, takeoutClock, takeoutEtaAt, takeoutProgress, type TakeoutItem, type TakeoutOrder } from './phoneTakeout'
 
 export type TakeoutSendInput = { toId: string; shop: string; items: TakeoutItem[]; total: number; note: string }
@@ -25,7 +26,10 @@ export function TakeoutSheet({ members, balance, onSend, onClose }: { members: A
   const bump = (name: string, delta: number) => setQuantities((current) => ({ ...current, [name]: Math.max(0, Math.min(20, (current[name] || 0) + delta)) }))
   const pickShop = (id: string) => { setShopId(id); setQuantities({}) }
   const target = members.find((member) => member.id === toId)
-  return <div className="red-packet-layer takeout-layer" role="dialog" aria-modal="true" aria-label="点外卖">
+  // v475 iOS 键盘弹出时整个面板收到键盘上方，聚焦的输入框滚到中间（备注框不再被压住）
+  const box = useVisibleViewportBox()
+  const reveal = (event: React.FocusEvent<HTMLElement>) => { const field = event.target; window.setTimeout(() => field.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320) }
+  return <div className="red-packet-layer takeout-layer" role="dialog" aria-modal="true" aria-label="点外卖" style={box ? { top: box.top, height: box.height, bottom: 'auto' } : undefined} onFocus={reveal}>
     <header><button type="button" aria-label="返回" onClick={onClose}>‹</button><strong>点外卖</strong><span /></header>
     <div className="takeout-scroll">
       {members.length > 1 && <div className="transfer-people" role="radiogroup" aria-label="给谁点">{members.map((member) => <button key={member.id} type="button" role="radio" aria-checked={toId === member.id} className={toId === member.id ? 'active' : ''} onClick={() => setToId(member.id)}>{member.name}</button>)}</div>}
