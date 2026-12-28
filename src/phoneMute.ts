@@ -12,7 +12,7 @@ export type PhoneMuteMap = Record<string, PhoneMute>
 export type PhoneMuteKind = 'mute' | 'unmute' | 'expire'
 /** v419 移出群聊 / 重新加入 / 拒绝申请 也走这一行（kick | rejoin | reject）。 */
 /** v453 小剧场开演 / 落幕也走这一行（theater-start | theater-end，targetId 空）。v461 中途加人 / 请下台（theater-join | theater-leave）。 */
-export type PhoneMuteLine = { kind: PhoneMuteKind | 'kick' | 'rejoin' | 'reject' | 'theater-start' | 'theater-end' | 'theater-join' | 'theater-leave' | 'bigtwo-start' | 'bigtwo-end' | 'away'; targetId: string; targetName: string; history: string }
+export type PhoneMuteLine = { kind: PhoneMuteKind | 'kick' | 'rejoin' | 'reject' | 'theater-start' | 'theater-end' | 'theater-join' | 'theater-leave' | 'bigtwo-start' | 'bigtwo-end' | 'undercover-start' | 'undercover-end' | 'away'; targetId: string; targetName: string; history: string }
 
 export const PHONE_MUTE_DURATIONS: Array<{ key: string; label: string; ms: number | null }> = [
   { key: '10m', label: '10分钟', ms: 10 * 60_000 },

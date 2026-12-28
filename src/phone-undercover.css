@@ -1,0 +1,67 @@
+/* v473 谁是卧底：面板盖在群聊上（全屏，竖屏优先）；配色跟锄大地一致的灰绿 + 米白。 */
+.uc-setup-warn { margin: 0; padding: 14px; border-radius: 12px; background: #fbefe9; color: #8f3a24; font-size: 14px; line-height: 1.6; }
+.uc-mini-avatar { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.uc-me { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #f1f5f0; font-size: 14px; color: #26372e; }
+
+.uc-layer { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; gap: 10px; padding: env(safe-area-inset-top) 12px calc(12px + env(safe-area-inset-bottom)); background: #eef2ec; color: #26372e; color-scheme: light; overflow-y: auto; box-sizing: border-box; font-family: -apple-system, "PingFang SC", sans-serif; -webkit-overflow-scrolling: touch; }
+.uc-top { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; height: 52px; flex: none; }
+.uc-top strong { text-align: center; font-size: 17px; font-weight: 600; }
+html .phone-canvas .uc-top-btn, .uc-top-btn { min-height: 0; margin: 0; padding: 8px 12px; border: 0; border-radius: 16px; background: rgba(38, 55, 46, .08); color: #365f4e; box-shadow: none; font-size: 14px !important; font-weight: 500 !important; justify-self: start; touch-action: manipulation; }
+.uc-top-btn:last-child { justify-self: end; }
+html .phone-canvas .uc-top-btn.warn, .uc-top-btn.warn { background: #b9564a; color: #fff; }
+
+.uc-word { flex: none; }
+html .phone-canvas .uc-word-card, .uc-word-card { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 84px; margin: 0; padding: 12px; border: 1px dashed #b9cbbb; border-radius: 16px; background: #dfe9df; color: #365f4e; box-shadow: none; touch-action: manipulation; }
+.uc-word-card.open { border-style: solid; border-color: #44715f; background: #fff; }
+.uc-word-card small { font-size: 12px; color: #6a786f; font-weight: 400; }
+.uc-word-card b { font-size: 22px; font-weight: 700; letter-spacing: 1px; color: #26372e; }
+
+.uc-status { margin: 0; text-align: center; font-size: 14px; color: #44715f; flex: none; }
+.uc-status.mine { color: #9a6a10; font-weight: 600; }
+.uc-note { margin: 0; text-align: center; font-size: 13px; color: #7d8a7b; }
+
+.uc-players { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; flex: none; }
+.uc-player { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #dbe2d8; border-radius: 14px; background: #fff; min-width: 0; }
+.uc-player.turn { border-color: #44715f; box-shadow: 0 0 0 2px #44715f33; }
+.uc-player.out { opacity: .55; }
+.uc-player.spy { border-color: #c79a3a; background: #fdf7e8; }
+.uc-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; object-fit: cover; background: #dfe8df; color: #365f4e; font-size: 15px; font-weight: 600; flex-shrink: 0; }
+.uc-player-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.uc-player-name { font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.uc-player-clue { font-size: 13px; color: #4a564e; line-height: 1.4; overflow-wrap: anywhere; }
+.uc-tag { margin-left: 6px; padding: 1px 6px; border-radius: 7px; background: #7a847c; color: #fff; font-style: normal; font-size: 11px; font-weight: 500; }
+.uc-player.spy .uc-tag { background: #b07d16; }
+.uc-voted { flex: none; padding: 2px 7px; border-radius: 8px; background: #44715f; color: #fff; font-style: normal; font-size: 11px; }
+
+.uc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; flex: none; }
+html .phone-canvas .uc-btn, .uc-btn { min-height: 46px; margin: 0; padding: 0 10px; border-radius: 12px; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; touch-action: manipulation; flex: none; }
+html .phone-canvas .uc-btn.primary, .uc-btn.primary { border: 0; background: #365f4e; color: #fff; }
+html .phone-canvas .uc-btn.ghost, .uc-btn.ghost { border: 1px solid #c9d4c9; background: #fff; color: #365f4e; }
+html .phone-canvas .uc-btn.vote, .uc-btn.vote { min-height: 34px; padding: 0 12px; border: 0; background: #b9564a; color: #fff; font-size: 13px !important; }
+
+.uc-history { flex: none; }
+html .phone-canvas .uc-history-toggle, .uc-history-toggle { width: 100%; min-height: 0; margin: 0; padding: 8px; border: 0; background: transparent; box-shadow: none; color: #44715f; font-size: 13px !important; text-decoration: underline; }
+.uc-history ol { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.uc-history li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: #f7f9f6; font-size: 13px; color: #4a564e; }
+.uc-history li b { font-size: 12px; color: #44715f; }
+
+.uc-result { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #fff; border: 1px solid #dbe2d8; text-align: center; }
+.uc-result strong { font-size: 18px; }
+.uc-result span { font-size: 14px; color: #7a4f0c; }
+.uc-foot { text-align: center; font-size: 11.5px; color: #8a958d; flex: none; }
+
+/* 收起后：群聊顶栏下面一条细横幅（同锄大地的位置）。 */
+.pwx-uc-banner {
+  position: absolute; z-index: 35; top: calc(50px + env(safe-area-inset-top)); left: 0; right: 0;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; height: 32px; margin: 0; padding: 0 12px;
+  border: 0; border-bottom: .5px solid rgba(0, 0, 0, .06); border-radius: 0; background: rgba(234, 242, 235, .97); color: #2d4337;
+  box-shadow: none; font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer;
+}
+.pwx-uc-banner.stacked { top: calc(82px + env(safe-area-inset-top)); }
+html .phone-canvas .chat-page.phone-chat .pwx-uc-banner { min-height: 0; box-shadow: none; }
+.pwx-uc-banner.mine { background: rgba(253, 244, 222, .98); }
+.pwx-uc-banner .pwx-uc-badge { flex: none; font-weight: 600; color: #365f4e; }
+.pwx-uc-banner .pwx-uc-line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pwx-uc-banner b { flex: none; color: #7a9a86; font-weight: 400; font-size: 15px; }
+html .phone-canvas .chat-page.phone-chat.pwx-uc-on > .message-list { padding-top: calc(94px + env(safe-area-inset-top)); }
+html .phone-canvas .chat-page.phone-chat.pwx-theater-on.pwx-uc-on > .message-list { padding-top: calc(126px + env(safe-area-inset-top)); }
