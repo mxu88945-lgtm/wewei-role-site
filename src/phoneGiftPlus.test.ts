@@ -12,7 +12,7 @@ describe('v438 小手机聊天「＋」礼物', () => {
     expect(app).toContain('const direct = conversations.find((entry) => entry.id === destinationId && entry.phone?.dm')
     expect(gifts).toContain('{fixedDestination ? <div className="phone-gift-routes"')
   })
-  it('红包和转账能输入到 100000', () => {
+  it('红包和转账能输入到 500000', () => {
     expect(packet).toContain("setTotal(event.target.value.replace(/\\D/g, '').slice(0, 6))")
     expect(packet).toContain("setAmount(event.target.value.replace(/\\D/g, '').slice(0, 6))")
     expect(packet).toContain("setCount(event.target.value.replace(/\\D/g, '').slice(0, 2))")
