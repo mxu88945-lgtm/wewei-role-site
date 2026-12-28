@@ -1,6 +1,7 @@
 import { stripInnerVoice } from './phoneInnerVoice'
 import { phoneMuteHistoryText } from './phoneMute'
 import { stripTakeoutForStreaming, takeoutHistoryText, TAKEOUT_USER_LINE } from './phoneTakeout'
+import { gameInviteHistory, stripGameInviteForStreaming } from './phoneGameInvite'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 const PHONE_LOCK_TAG = /[【[]\s*锁屏\s*(\d{1,3})\s*(?:分钟|分|min)?\s*(?:[：:，,]\s*([^】\]]{0,60}))?[】\]]/
 const PHONE_LOCK_TAG_GLOBAL = new RegExp(PHONE_LOCK_TAG.source, 'g')
@@ -75,6 +76,11 @@ export function phonePromptHistory(messages: Message[], requestedLength: number,
       if (message.role === 'user') return [{ ...message, text: [message.text.replace(TAKEOUT_USER_LINE, '').replace(/^(?:[@＠][^\s@＠]+\s*)+/, '').trim(), line].filter(Boolean).join('\n') }]
       const said = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
       return [{ ...message, text: [said ? clip(said, 1800) : '', line].filter(Boolean).join('\n') }]
+    }
+    // v479 群友张罗开局：他的话 + 一行中性记录（她答没答应）。
+    if (message.gameInvite && message.role === 'assistant') {
+      const said = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
+      return [{ ...message, text: [said ? clip(said, 1800) : '', gameInviteHistory(message.gameInvite, '她')].filter(Boolean).join('\n') }]
     }
     if (message.role === 'user') return [message]
     const text = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
@@ -294,7 +300,7 @@ export function cleanPhoneOutput(text: string) {
 
 /** Reveal completed chat sentences without flashing partial analysis headings or panels. */
 export function phoneStreamPreview(text: string) {
-  let candidate = hideStreamingSceneHeader(stripTakeoutForStreaming(stripPhoneWishForStreaming(stripPhoneAdminForStreaming(stripReactionForStreaming(stripInnerVoice(text, true))))))
+  let candidate = hideStreamingSceneHeader(stripGameInviteForStreaming(stripTakeoutForStreaming(stripPhoneWishForStreaming(stripPhoneAdminForStreaming(stripReactionForStreaming(stripInnerVoice(text, true)))))))
     .replace(/<([A-Za-z\u4e00-\u9fa5][\w\u4e00-\u9fa5-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/g, '')
     .replace(/```[\s\S]*?```/g, '')
   // An unfinished tag/fence may contain private reasoning, not just markup.
