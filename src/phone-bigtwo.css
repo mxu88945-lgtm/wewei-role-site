@@ -1,0 +1,87 @@
+/* v468 锄大地：牌桌盖在群聊上（全屏，竖屏优先）；颜色跟小游戏一致的灰绿 + 米白，不用毛玻璃。 */
+.bt-setup-warn { margin: 0; padding: 14px; border-radius: 12px; background: #fbefe9; color: #8f3a24; font-size: 14px; line-height: 1.6; }
+.bt-mini-avatar { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+
+.bt-layer { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; gap: 10px; padding: env(safe-area-inset-top) 12px calc(12px + env(safe-area-inset-bottom)); background: #eef2ec; color: #26372e; color-scheme: light; overflow: hidden; box-sizing: border-box; font-family: -apple-system, "PingFang SC", sans-serif; }
+.bt-top { display: grid; grid-template-columns: 72px 1fr 72px; align-items: center; height: 52px; flex: none; }
+.bt-top strong { text-align: center; font-size: 17px; font-weight: 600; }
+.bt-top-gap { display: block; }
+html .phone-canvas .bt-top-btn, .bt-top-btn { min-height: 0; margin: 0; padding: 8px 12px; border: 0; border-radius: 16px; background: rgba(38, 55, 46, .08); color: #365f4e; box-shadow: none; font-size: 14px !important; font-weight: 500 !important; justify-self: start; touch-action: manipulation; }
+.bt-top-btn:last-child { justify-self: end; }
+html .phone-canvas .bt-top-btn.warn, .bt-top-btn.warn { background: #b9564a; color: #fff; }
+
+.bt-opponents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; }
+.bt-seat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 8px; border: 1px solid #dbe2d8; border-radius: 14px; background: #fff; min-width: 0; }
+.bt-seat.turn { border-color: #44715f; box-shadow: 0 0 0 2px #44715f33; }
+.bt-seat.win { border-color: #c79a3a; background: #fdf7e8; }
+.bt-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; background: #dfe8df; color: #365f4e; font-size: 16px; font-weight: 600; flex-shrink: 0; }
+.bt-seat-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; }
+.bt-seat-pos { font-size: 10.5px; color: #8a958d; }
+.bt-seat-count { font-size: 12px; color: #4a564e; }
+.bt-seat-count.one { color: #b9564a; font-weight: 700; }
+.bt-pass, .bt-thinking { position: absolute; top: -7px; right: 6px; padding: 2px 7px; border-radius: 8px; font-style: normal; font-size: 11px; line-height: 1.4; }
+.bt-pass { background: #7a847c; color: #fff; }
+.bt-thinking { background: #44715f; color: #fff; }
+
+.bt-table { position: relative; flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 18px; background: #dfe9df; border: 1px dashed #b9cbbb; }
+.bt-table-who { font-size: 13px; color: #44715f; }
+.bt-table-cards { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 0 8px; }
+.bt-table-empty { font-size: 14px; color: #6a786f; }
+.bt-last { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: #7a847c; }
+.bt-pass.me { top: 8px; right: 10px; }
+
+.bt-face { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; width: 52px; height: 74px; padding: 5px 0 7px; border-radius: 8px; background: #fff; border: 1px solid #cfd6cf; color: #1f2a24; box-shadow: 0 1px 3px rgba(32, 56, 41, .12); }
+.bt-face b { font-size: 18px; font-weight: 700; line-height: 1; letter-spacing: -.5px; }
+.bt-face i { font-style: normal; font-size: 24px; line-height: 1; }
+.bt-face.red { color: #c0392b; }
+.bt-face.small { width: 40px; height: 56px; padding: 4px 0 5px; }
+.bt-face.small b { font-size: 15px; }
+.bt-face.small i { font-size: 18px; }
+
+.bt-me { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.bt-me-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.bt-me-head .bt-avatar { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
+.bt-me-head span { flex: 1; min-width: 0; color: #365f4e; }
+.bt-me-head b { font-size: 12px; color: #6a786f; font-weight: 500; }
+.bt-tip { margin: 0; text-align: center; font-size: 13px; color: #8f3a24; }
+/* 手牌：每张占一列，列宽不够时叠起来；最后一张完整露出。选中的上移。 */
+.bt-hand { display: grid; justify-content: center; padding: 18px 0 2px; min-height: 76px; }
+html .phone-canvas .bt-card, .bt-card { position: relative; width: 52px; min-width: 52px; height: 74px; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; transition: transform .12s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font-size: 13px !important; }
+.bt-card.up { transform: translateY(-16px); }
+.bt-card.up .bt-face { border-color: #44715f; box-shadow: 0 3px 8px rgba(54, 95, 78, .3); }
+.bt-card.must .bt-face { border-color: #c79a3a; }
+
+.bt-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+html .phone-canvas .bt-btn, .bt-btn { min-height: 46px; margin: 0; padding: 0 6px; border-radius: 12px; box-shadow: none; font-size: 15px !important; font-weight: 600 !important; touch-action: manipulation; }
+html .phone-canvas .bt-btn.primary, .bt-btn.primary { border: 0; background: #365f4e; color: #fff; }
+html .phone-canvas .bt-btn.ghost, .bt-btn.ghost { border: 1px solid #c9d4c9; background: #fff; color: #365f4e; }
+.bt-btn:disabled { opacity: .4; }
+
+.bt-result { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #fff; border: 1px solid #dbe2d8; }
+.bt-result strong { text-align: center; font-size: 18px; }
+.bt-result ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.bt-result li { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 4px; border-bottom: .5px solid #e4e9e2; }
+.bt-result li.win b { color: #b07d16; }
+
+/* 收起后：群聊顶栏下面一条细横幅（跟小剧场横幅同一个位置；两个都在时往下叠一条）。 */
+.pwx-bigtwo-banner {
+  position: absolute; z-index: 35; top: calc(50px + env(safe-area-inset-top)); left: 0; right: 0;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; height: 32px; margin: 0; padding: 0 12px;
+  border: 0; border-bottom: .5px solid rgba(0, 0, 0, .06); border-radius: 0; background: rgba(234, 242, 235, .97); color: #2d4337;
+  box-shadow: none; font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer;
+}
+.pwx-bigtwo-banner.stacked { top: calc(82px + env(safe-area-inset-top)); }
+html .phone-canvas .chat-page.phone-chat .pwx-bigtwo-banner { min-height: 0; box-shadow: none; }
+.pwx-bigtwo-banner.mine { background: rgba(253, 244, 222, .98); }
+.pwx-bigtwo-banner .pwx-bigtwo-badge { flex: none; font-weight: 600; color: #365f4e; }
+.pwx-bigtwo-banner .pwx-bigtwo-line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pwx-bigtwo-banner b { flex: none; color: #7a9a86; font-weight: 400; font-size: 15px; }
+html .phone-canvas .chat-page.phone-chat.pwx-bigtwo-on > .message-list { padding-top: calc(94px + env(safe-area-inset-top)); }
+html .phone-canvas .chat-page.phone-chat.pwx-theater-on.pwx-bigtwo-on > .message-list { padding-top: calc(126px + env(safe-area-inset-top)); }
+
+@media (max-height: 640px) {
+  .bt-avatar { width: 32px; height: 32px; }
+  .bt-table { min-height: 96px; }
+  .bt-face { width: 46px; height: 66px; }
+  html .phone-canvas .bt-card, .bt-card { width: 46px; min-width: 46px; height: 66px; }
+}

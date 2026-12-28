@@ -3,11 +3,12 @@
 > 规矩：每次改完、推送前，先改下面「当前状态」整块（直接覆盖，别追加），再在「改动记录」最上面加一条。
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
-## 当前状态（2026-12-27 CST，Hark 写）
-- 线上版本：**v465**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
+## 当前状态（2026-12-28 CST，Hark 写）
+- 线上版本：**v469**（v437–v451 是她另一个账号 / 别的 AI 推的，记录不全，看 git log），全量测试 1684 过（4 个 shard 共 222 个文件），`npx tsc -b` / `npm run lint`（0 error）/ `npm run build` 过。v431–v436、v452–v458 都没真机，她测前要先 设置→应用更新 强刷。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v469. 🃏 小手机群聊「锄大地」（src/bigTwo.ts 规则+bot、PhoneBigTwo.tsx 牌桌、phone-bigtwo.css；状态存 conv.phone.bigTwo）：群聊「＋」→ 锄大地 → 挑 3 个群友 → 发牌开打。要她真机看：① 牌桌在 iPhone 竖屏上手牌 13 张叠放能不能点准、选中上移明不明显、四个按钮（理牌/提示/不要/出牌）够不够大；② 方块 3 先出（第一手不带会提示）、跟牌张数/大小判断对不对（A2345、23456 当最小顺子，10JQKA 最大普通顺子，JQKA2 不算顺子）；③ 群友出牌节奏（约 1–1.7 秒一手）、会不会乱出；④ 开局、有人出铁支/同花顺、带 2 的大牌、报单、清台闲聊、结束时群友会不会说一两句、说得像不像打牌，围观的有没有乱猜别人手牌，会不会太吵/太费钱；⑤「收起」回群聊后顶上横幅、点横幅回牌桌、刷新后能不能接着打；⑥ 打完群里灰字战报「谁赢、剩几张」+ 大家聊一句；「散局」要点两下；「再来一局」同一桌重发。
   v465. 她 v464 点上传在「正在整理数据…」被 iOS 杀（collectBackupData 整库快照 + 双份 stringify）。改流式：cloudSync.backupPieces 逐键读（localStorage → durableKeys/durableGet → App 内存同名优先 → 胶片图逐角色），jsonPieces 只拆到第 4 层、输出与 JSON.stringify 一致，ChunkWriter 满 3M 字就 PUT；本机导出 backupFileParts 同一流式进 Blob。恢复仍是整份拼回再 restoreBackupData（大数据恢复可能也吃内存，未改）。
   v464. ☁️ 云备份（应用设置，完整备份卡下面，CloudBackupCard + cloudSync.ts）：QQ 邮箱验证码登录（Worker weijing-sync @ sync.zhouweiweihome.top，源码在沙盒 /workspace/work/weijing-sync，KV WEIJING_SYNC fe8e0bed…，Email Routing send_email 只能发到 69105354@qq.com），按键分块 ≤3M 字现切现传，云端留 5 份，可恢复/删除，凭证在 localStorage wjcloud.*（不进备份）。本机导出改成 Blob 分段（不再 stringify(null,2)），防 iOS 内存杀。看：登录、上传进度、恢复是否完整。
   v463. 头像挡第一条消息（她截图，山河）：头像缩 42px，人格窗口消息列表顶部 108px，山河顶栏虚线挪到 76px；名字胶囊磨砂半透明（白 .46 + blur 12）。
@@ -66,6 +67,8 @@ v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没�
 **验证**：测试 src/phoneTheaterV459.test.tsx（场景卡顺序、ghostClick、弹幕节奏/解析/接线/小字）、V456/V453 已按新行为改；`npm run lint && npm test && npm run build`；组件截图 perf-wk/stage459（esbuild 打包 entry 到 out/ 再 `node run.mjs`）。她：设置 → 应用更新 → 强制刷新，看到「当前版本：v459」。
 
 ## 改动记录
+- 2026-12-28 v469：小手机群聊加「锄大地（大老二）」：本地裁判 + 代码 bot 出牌，关键时刻叫群友说一两句（详见上面交接）。
+- 2026-12-28 v468（别处推的）：小手机群聊红包/转账额度上限 10万→50万。
 - 2026-12-26 v461：小剧场中途加人 / 请下台（台上最多 5）+ @ 演员让 TA 先接（详见上面交接）。
 - 2026-12-26 v460：弹幕没请到可点看原因（渠道 · 模型：原因）+ 换渠道重试 + 字数放宽。
 - 2026-12-26 v459：小剧场场景卡挂在名字下；✦ 圆按钮；✕ 不再穿透到聊天列表；弹幕每段后试 + 失败小字 + 台下人数（详见上面交接）。（新的写最上面）
