@@ -70,6 +70,8 @@ export type Conversation = {
   cameoReplyMode?: import('./storyCameo').StoryCameoReplyMode
   /** 小手机（群聊/私聊）：手动绑定的人格窗口 id，绑了之后这些人格的窗口记忆会注入给说话的角色。 */
   boundPersonaIds?: string[]
+  /** v472 长剧情：戏里也记得戏外（独立窗口 + 小手机）。undefined = 开 */
+  offstageMemory?: boolean
   directorCharacterId?: string
   directorConfig?: DirectorTemplateConfig
   relationshipStages?: Record<string, number>

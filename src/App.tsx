@@ -42,6 +42,7 @@ import PhoneShop from './PhoneShop'
 import PhoneGifts, { PhoneGiftCard } from './PhoneGifts'
 import { addPhoneGift, parsePhoneGiftLine, buildPhoneGiftMemoryNote, phoneGiftMessage, phoneGiftReactionPrompt, readPhoneGifts, setPhoneGiftReaction, writePhoneGifts, type PhoneGiftItem } from './phoneGifts'
 import PhoneGames, { PhoneGameCard } from './PhoneGames'
+import { buildOffstageStoryNote, lastUserTime, personaVisitNote, phoneAwayNotice } from './phoneAway'
 import { PhoneBigTwoBanner, PhoneBigTwoSetup, PhoneBigTwoTable } from './PhoneBigTwo'
 import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState, bigTwoSettleScores, bigTwoSetPenalty, bigTwoChoose, bigTwoReady, randomBigTwoPenalty, type BigTwoChoice } from './bigTwo'
 import { buildPhoneGameNote, isPhoneGameLive, nextPhoneGame, phoneGameSpeakers, phoneGameText, type GamePlayer, type PhoneGameKind, type PhoneGameRound, type TruthMode } from './phoneGames'
@@ -3399,6 +3400,17 @@ function App() {
           // 自动匹配说话的角色
           pushNote(speaker.id)
           return notes.join('\n\n')
+        })(),
+        // v472 她上次在这里说话之后去过他的独立窗口：只给他本人一条私下提示。
+        (() => {
+          if (!isPersonaStoreHydrated()) return ''
+          const userTurns = nextMessages.filter((message) => message.role === 'user' && !message.phoneNotice)
+          const latest = userTurns[userTurns.length - 1]
+          if (!latest) return ''
+          const until = messageTime(latest) ?? Date.now()
+          const since = lastUserTime(nextMessages.slice(0, nextMessages.indexOf(latest)))
+          const windowMessages = getPersonaState().personas.filter((persona) => persona.characterId === speaker.id).flatMap((persona) => persona.threads.flatMap((thread) => thread.messages))
+          return personaVisitNote(windowMessages, since, until, { char: speaker.name, user: identity.name }, Boolean(conversation.phone?.dm))
         })()].filter(Boolean).join('\n\n')
     })() : ''
     const sanitizedHistory = (isPhone ? phonePromptHistory(nextMessages, memoryLength).filter((message) => !conversation.phone?.dm || message.role === 'user' || !message.characterId || message.characterId === speaker.id) : nextMessages).flatMap((message) => {
@@ -3489,6 +3501,17 @@ function App() {
     if (!isDirector) { const musicNote = currentMusicNote(buildMusicNote); if (musicNote) promptMessages.push({ role: 'system', content: musicNote }) }
     // v447 表情回应（小手机的说明在 funNote 旁边）。
     if (!isPhone && !isDirector) promptMessages.push({ role: 'system', content: reactionModelNote(identity.name) })
+    // v472 戏里也记得戏外（默认开）：独立窗口 + 小手机里属于他的记忆，当作情感底色，不当剧情事实。
+    if (!isPhone && !isDirector && conversation.offstageMemory !== false && isPersonaStoreHydrated()) {
+      const offstage = buildOffstageStoryNote({
+        charName: speaker.name,
+        userName: phoneIdentity.name,
+        heroineName: identity.name !== phoneIdentity.name ? identity.name : '',
+        window: personaWindowForBackstage(getPersonaState(), [speaker.id, ...characterAliasIds(speaker, characters).filter((id) => id !== speaker.id)], phoneIdentity.name, 6),
+        digest: channelDigestFor(speaker.id, ['backstage', 'persona-window']),
+      })
+      if (offstage) promptMessages.push({ role: 'system', content: offstage })
+    }
     if (storedRelationshipStage) promptMessages.push({ role: 'system', content: relationshipStageLockInstruction(storedRelationshipStage) })
     if (isPhone) {
       // v413 表情：怎么发、能发哪些（她起过名字的表情 + 内置会动的）。
@@ -5449,6 +5472,16 @@ function App() {
           setConversations((current) => current.map((item) => item.id === conversationId && item.phone ? { ...item, phone: { ...item.phone, storySeen: seen } } : item))
         }
       }
+      // v472 离开 20 分钟以上回来：她这句前面先插一条「离开了多久」灰字（进大家的聊天记录）。
+      if (conversation.phone && userMessage && !phoneGame) {
+        const away = phoneAwayNotice(sourceMessages, identityFor(conversation).name, Date.now())
+        if (away) {
+          const rest = baseMessages.slice(sourceMessages.length)
+          const awayId = rest[0]?.id ?? nextMessageId(sourceMessages)
+          const awayLine: Message = { id: awayId, role: 'assistant', text: away.text, phoneNotice: true, phoneMute: { kind: 'away', targetId: '', targetName: '', history: away.history } }
+          baseMessages = [...sourceMessages, awayLine, ...rest.map((message, index) => ({ ...message, id: awayId + 1 + index }))]
+        }
+      }
       setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, ...(phoneGame && item.phone ? { phone: { ...item.phone, game: phoneGame } } : staleGame && item.phone ? { phone: { ...item.phone, game: undefined } } : {}), messages: baseMessages, updatedAt: Date.now() } : item))
       // “暂停角色扮演” is intentionally stored as a visible boundary in the
       // transcript, but it must never be routed to a character or director.
@@ -6994,6 +7027,7 @@ function App() {
           {activeConversation?.fork && <section className="drawer-compact-group"><div className="drawer-section-title"><strong>独立剧情分线</strong></div><p className="branch-context-note">只沿这条分线的正文与记忆继续，不同步原线后来的事实。项目场记沿用分叉时快照；另行绑定剧本项目后使用新项目。</p><button disabled={isGenerating || !conversations.some((item) => item.id === activeConversation.fork?.parentId)} onClick={returnToParentConversation}><span>{conversations.some((item) => item.id === activeConversation.fork?.parentId) ? '返回原剧情（原线已保留）' : '原剧情已删除，分线仍独立保留'}</span><i>↩</i></button></section>}
           <section className="conversation-stats-card" aria-label="本次共演统计"><div className="conversation-stats-heading"><strong>本次共演</strong><small>你每发送一次计一轮</small></div><div className="conversation-stats-grid"><div><strong>{conversationStats.rounds}</strong><span>对话轮数</span></div><div><strong>{conversationStats.replies}</strong><span>角色回复</span></div><div><strong>{conversationStats.total}</strong><span>消息总数</span></div></div></section>
           <section className={`drawer-members-section${memberManagementMode ? ' managing' : ''}`}><div className="drawer-section-title"><strong>{memberManagementMode ? `选择成员（已选 ${managedMemberIds.length}）` : `成员（${conversationMemberIds().length}）`}</strong><div className="drawer-member-actions">{!memberManagementMode && <button onClick={() => { closeMemberManagement(); setDrawer(null); setMemberPickerOpen(true) }}>＋ 添加 / 配置 API</button>}<button className={memberManagementMode ? 'active' : ''} onClick={() => memberManagementMode ? closeMemberManagement() : setMemberManagementMode(true)}>{memberManagementMode ? '退出' : '管理'}</button></div></div><div className="drawer-member-row">{conversationMemberIds().map((id) => { const member = characters.find((item) => item.id === id); if (!member) return null; const selected = managedMemberIds.includes(id); return <button type="button" className={`drawer-member-chip${selected ? ' selected' : ''}`} key={id} onClick={() => { if (memberManagementMode) toggleManagedMember(id) }} aria-pressed={memberManagementMode ? selected : undefined}>{member.avatar ? <img src={member.avatar} alt="" /> : <span>{member.name.slice(-1)}</span>}<small>{member.name}</small>{memberManagementMode && <i className="drawer-member-check" aria-hidden="true">{selected ? '✓' : ''}</i>}</button> })}</div>{memberManagementMode && <div className="drawer-member-management"><span>已选 {managedMemberIds.length}</span><button className="danger" disabled={!managedMemberIds.length} onClick={removeManagedMembers}>删除所选</button><button onClick={closeMemberManagement}>退出</button></div>}</section>
+          {activeConversation && !activeConversation.phone && <section className="drawer-compact-group"><div className="drawer-section-title"><strong>戏里也记得戏外</strong></div><label className="toggle-row"><span>{activeConversation.offstageMemory === false ? '已关：戏里的他不知道独立窗口和小手机' : '开着：他带着独立窗口和小手机里的记忆入戏，当默契底色，不串进剧情'}</span><button type="button" className={`switch ${activeConversation.offstageMemory === false ? '' : 'on'}`} role="switch" aria-label="戏里也记得戏外" aria-checked={activeConversation.offstageMemory !== false} onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, offstageMemory: item.offstageMemory === false ? undefined : false } : item)) }}><span /></button></label></section>}
           {activeConversation?.phone && isPersonaStoreHydrated() && (() => {
             const personas = getPersonaState().personas.filter((p) => p.enabled)
             if (!personas.length) return null
@@ -7159,7 +7193,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v471 · 2026.12.28 🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v472 · 2026.12.28 ⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

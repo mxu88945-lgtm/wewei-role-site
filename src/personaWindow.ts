@@ -1146,6 +1146,7 @@ export function collectFreshFeed({ character, characters = [], conversations, bo
       : characters.find((item) => item.id === message.characterId)?.name || '群友'
   const blocks: Array<{ head: string; lines: string[]; newest: number }> = []
   let count = 0, omitted = 0
+  let herLast: { at: number; head: string } | null = null
   for (const conversation of pick) {
     const since = cursor[conversation.id] ?? now - FRESH_FEED_FIRST_WINDOW_MS
     const usable = conversation.messages.filter((message) => !message.phoneNotice && message.finishReason !== 'error' && message.text?.trim() && !PENDING_REPLY.test(message.text.trim()))
@@ -1153,6 +1154,9 @@ export function collectFreshFeed({ character, characters = [], conversations, bo
     if (newest) next[conversation.id] = Math.max(next[conversation.id] || 0, newest)
     const fresh = usable.filter((message) => Number(message.id) > since)
     if (!fresh.length) continue
+    // v472 她刚从哪儿过来：新消息里她自己最后一句的时间和地方
+    const herAt = fresh.filter((message) => message.role === 'user').reduce((max, message) => Math.max(max, Number(message.id) || 0), 0)
+    if (herAt && herAt <= now && (!herLast || herAt > herLast.at)) herLast = { at: herAt, head: `〔${conversationKind(conversation)}｜${conversation.title || '未命名'}〕` }
     const lines = fresh.slice(-FRESH_FEED_PER_CONVERSATION).map((message) => `${nameOf(message)}：${clip(messageText(message.text).replace(/\n+/g, ' '), 120)}`).filter((line) => !/：$/.test(line))
     omitted += fresh.length - lines.length
     count += lines.length
@@ -1176,8 +1180,11 @@ export function collectFreshFeed({ character, characters = [], conversations, bo
     lineCount += lines.length
   }
   if (!out.length) return { text: '', cursor: next, count: 0, omitted }
+  const lastSeen = herLast as { at: number; head: string } | null
+  const minutes = lastSeen ? Math.max(1, Math.round((now - lastSeen.at) / 60_000)) : 0
+  const whereLine = lastSeen && minutes <= 6 * 60 ? `${userName}上一次说话是在${lastSeen.head}，${minutes < 60 ? `${minutes} 分钟` : `${Math.floor(minutes / 60)} 小时${minutes % 60 >= 5 ? ` ${minutes % 60} 分钟` : ''}`}前，之后才来这扇窗口找你——可以自然地接上（比如知道她刚从那边过来）。\n` : ''
   const text = `【新动态｜上次聊完之后，小手机和剧本里的新消息，只读】
-最新的在每段末尾。自然知道就好，不用逐条复述，也别说“我看到了推送”；小手机是线上交流，长剧情是你们一起写的故事，不是此刻。${omitted ? `（另有 ${omitted} 条更早的没列，提到时会想起来）` : ''}
+${whereLine}最新的在每段末尾。自然知道就好，不用逐条复述，也别说“我看到了推送”；小手机是线上交流，长剧情是你们一起写的故事，不是此刻。${omitted ? `（另有 ${omitted} 条更早的没列，提到时会想起来）` : ''}
 ${out.join('\n')}`
   return { text, cursor: next, count, omitted }
 }
