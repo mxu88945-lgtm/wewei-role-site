@@ -1420,3 +1420,5 @@ html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textare
 .takeout-card.done .takeout-card-foot { color: #07c160; }
 .takeout-receive { display: block; width: 100%; margin-top: 8px; height: 34px; border: 0; border-radius: 8px; background: #07c160; color: #fff; font-size: 14px; font-weight: 600; }
 .takeout-received { display: block; margin-top: 6px; text-align: center; font-size: 12px; color: #07c160; }
+
+.takeout-steps li span { white-space: nowrap; }

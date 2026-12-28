@@ -167,7 +167,7 @@ describe('v474 外卖界面', () => {
   })
   it('卡片：店名、菜、合计、备注、进度、预计送达；送达后她收的有「收到啦」', () => {
     const fresh = renderToStaticMarkup(<TakeoutCard order={order({ at: Date.now(), credit: true })} onReceived={() => {}} />)
-    for (const label of ['阿嬷砂锅粥', '鲜虾砂锅粥', '×2', '合计', '70', '备注：趁热喝', '已下单', '商家出餐', '骑手取餐', '配送中', '已送达', '预计', '赊账', '顾琛 给你点的']) expect(fresh).toContain(label)
+    for (const label of ['阿嬷砂锅粥', '鲜虾砂锅粥', '×2', '合计', '70', '备注：趁热喝', '已下单', '出餐', '取餐', '配送', '送达', '预计', '赊账', '顾琛 给你点的']) expect(fresh).toContain(label)
     expect(fresh).not.toContain('收到啦')
     const arrived = renderToStaticMarkup(<TakeoutCard order={order({ at: Date.now() - 40 * 60_000 })} onReceived={() => {}} />)
     expect(arrived).toContain('收到啦')

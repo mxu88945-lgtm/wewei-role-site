@@ -5,6 +5,9 @@ import { TAKEOUT_SHOPS, TAKEOUT_STAGES, takeoutCart, takeoutClock, takeoutEtaAt,
 export type TakeoutSendInput = { toId: string; shop: string; items: TakeoutItem[]; total: number; note: string }
 
 /** v474「＋」→ 外卖：选店、选菜（数量）、或自己写；群里选给谁点；显示她的积分。 */
+/** v476 进度条下面的短字（五格挤不下四个字） */
+const TAKEOUT_STEP_LABELS = ['下单', '出餐', '取餐', '配送', '送达']
+
 export function TakeoutSheet({ members, balance, onSend, onClose }: { members: Array<{ id: string; name: string }>; balance: number; onSend: (input: TakeoutSendInput) => void; onClose: () => void }) {
   const [toId, setToId] = useState(members.length === 1 ? members[0].id : '')
   const [shopId, setShopId] = useState(TAKEOUT_SHOPS[0].id)
@@ -22,7 +25,6 @@ export function TakeoutSheet({ members, balance, onSend, onClose }: { members: A
   const shopName = custom ? customShop.trim() : shop?.name || ''
   const problem = total > 9999 ? '一单最多 9999 积分' : ''
   const ready = Boolean(toId) && Boolean(shopName) && items.length > 0 && total > 0 && !problem
-  const credit = ready && total > balance
   const bump = (name: string, delta: number) => setQuantities((current) => ({ ...current, [name]: Math.max(0, Math.min(20, (current[name] || 0) + delta)) }))
   const pickShop = (id: string) => { setShopId(id); setQuantities({}) }
   const target = members.find((member) => member.id === toId)
@@ -53,7 +55,7 @@ export function TakeoutSheet({ members, balance, onSend, onClose }: { members: A
       {problem && <p className="red-packet-problem">{problem}</p>}
     </div>
     <footer className="takeout-bar">
-      <div><b>{total}</b> 积分<small>我的积分 {balance}{credit ? ' · 不够，会先赊账' : ''}</small></div>
+      <div><b>{total}</b> 积分<small>我的积分 {balance}</small></div>
       <button type="button" className="red-packet-submit takeout-submit" disabled={!ready} onClick={() => onSend({ toId, shop: shopName, items, total, note: note.trim() })}>{target ? `给${target.name}下单` : '选一个人'}</button>
     </footer>
   </div>
@@ -74,12 +76,12 @@ export function TakeoutCard({ order, onReceived }: { order: TakeoutOrder; onRece
   const fromMe = order.fromId === 'user'
   const who = fromMe ? `你给 ${order.toName} 点的` : order.toId === 'user' ? `${order.fromName} 给你点的` : `${order.fromName} 给 ${order.toName} 点的`
   return <div className={`takeout-card${progress.delivered ? ' done' : ''}`} aria-label={`外卖：${order.shop}`}>
-    <div className="takeout-card-head"><span aria-hidden="true">🛵</span><strong>{order.shop}</strong>{order.credit && <em className="takeout-credit">赊账</em>}</div>
+    <div className="takeout-card-head"><span aria-hidden="true">🛵</span><strong>{order.shop}</strong>{order.credit && order.fromId !== 'user' && <em className="takeout-credit">赊账</em>}</div>
     <small className="takeout-card-who">{who}</small>
     <ul className="takeout-card-items">{order.items.map((item, index) => <li key={`${item.name}-${index}`}><span>{item.name}</span><b>×{item.qty}</b></li>)}</ul>
     <div className="takeout-card-total">合计 <b>{order.total}</b> 积分</div>
     {order.note && <p className="takeout-card-note">备注：{order.note}</p>}
-    <ol className="takeout-steps" aria-label={`进度：${progress.stage}`}>{TAKEOUT_STAGES.map((stage, index) => <li key={stage} className={index < progress.step ? 'passed' : index === progress.step ? 'now' : ''}><i /><span>{stage}</span></li>)}</ol>
+    <ol className="takeout-steps" aria-label={`进度：${progress.stage}`}>{TAKEOUT_STAGES.map((stage, index) => <li key={stage} className={index < progress.step ? 'passed' : index === progress.step ? 'now' : ''}><i /><span>{TAKEOUT_STEP_LABELS[index]}</span></li>)}</ol>
     <div className="takeout-card-foot">{progress.delivered ? `已送达 · ${takeoutClock(takeoutEtaAt(order))}` : `${progress.stage} · 预计 ${takeoutClock(takeoutEtaAt(order))} 送达`}</div>
     {progress.delivered && order.toId === 'user' && onReceived && (order.received ? <span className="takeout-received">已签收</span> : <button type="button" className="takeout-receive" onClick={onReceived}>收到啦</button>)}
   </div>
