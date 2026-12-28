@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PhoneGameChat, type GameChatLine } from './PhoneGameChat'
 import { UNDERCOVER_MAX, UNDERCOVER_MIN, aliveSeats, describingSeat, hasVoted, isSpy, stageClues, stageVotes, undercoverScores, undercoverSpyCount, undercoverVoters, userSeatOf, voteCandidates, type UndercoverState } from './undercover'
 import { swallowGhostClick } from './ghostClick'
 import './phone-undercover.css'
@@ -44,7 +45,7 @@ function Avatar({ name, avatar }: { name: string; avatar?: string }) {
 }
 
 /** v473 面板：盖在群聊上，可收起成横幅。 */
-export function PhoneUndercoverTable({ state, userName, userAvatar, onVote, onDescribe, onMinimize, onQuit, onAgain, onClose }: {
+export function PhoneUndercoverTable({ state, userName, userAvatar, onVote, onDescribe, onMinimize, onQuit, onAgain, onClose, chat = [] }: {
   state: UndercoverState
   userName: string
   userAvatar?: string
@@ -55,6 +56,8 @@ export function PhoneUndercoverTable({ state, userName, userAvatar, onVote, onDe
   onQuit: () => void
   onAgain: () => void
   onClose: () => void
+  /** v478 最近几句群聊 */
+  chat?: GameChatLine[]
 }) {
   const [showWord, setShowWord] = useState(false)
   const [quitArmed, setQuitArmed] = useState(false)
@@ -85,6 +88,7 @@ export function PhoneUndercoverTable({ state, userName, userAvatar, onVote, onDe
       <strong>谁是卧底</strong>
       {!finished ? <button type="button" className={`uc-top-btn${quitArmed ? ' warn' : ''}`} {...closeTap(() => { if (quitArmed) onQuit(); else setQuitArmed(true) })}>{quitArmed ? '再点散局' : '散局'}</button> : <span />}
     </header>
+    <PhoneGameChat lines={chat} />
     <section className="uc-word" aria-label="我的词">
       {host ? <button type="button" className={`uc-word-card${showWord ? ' open' : ''}`} onClick={() => setShowWord((value) => !value)}>
         {showWord ? <><small>主持视角</small><b>平民「{state.civilianWord}」 · 卧底「{state.spyWord}」</b><small>卧底：{state.spies.map(nameAt).join('、')}</small></> : <><small>你是主持，围观中</small><b>点一下看底牌</b></>}

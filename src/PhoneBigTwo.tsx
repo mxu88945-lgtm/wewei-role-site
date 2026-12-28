@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BIG_TWO_SUITS, BIG_TWO_TYPE_NAMES, DIAMOND_THREE, bigTwoPay, bigTwoSettleScores, cardFace, classifyCards, isRedCard, playableCombos, randomBigTwoPenalty, sortHand, suitOf, type BigTwoChoice, type BigTwoState } from './bigTwo'
 import { swallowGhostClick } from './ghostClick'
 import './phone-bigtwo.css'
+import { PhoneGameChat, type GameChatLine } from './PhoneGameChat'
 
 /** 会让牌桌消失的按钮（收起 / 回群聊 / 散局）：触屏 pointerup 直接执行，并吞掉 iOS 随后补的 click（不然落到底下群聊的按钮上）。 */
 let closeTapUntil = 0
@@ -45,7 +46,7 @@ function Avatar({ name, avatar }: { name: string; avatar?: string }) {
 }
 
 /** v468 牌桌：盖在群聊上。上面三家、中间桌面、下面她的手牌。 */
-export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, onMinimize, onQuit, onAgain, onClose, onPenalty, onChoose }: {
+export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, onMinimize, onQuit, onAgain, onClose, onPenalty, onChoose, chat = [] }: {
   state: BigTwoState
   userName: string
   userAvatar?: string
@@ -60,6 +61,8 @@ export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, 
   onPenalty?: (text: string) => void
   /** v471 她输了二选一 */
   onChoose?: (choice: BigTwoChoice) => void
+  /** v478 最近几句群聊 */
+  chat?: GameChatLine[]
 }) {
   const [penaltyDraft, setPenaltyDraft] = useState('')
   const [selected, setSelected] = useState<number[]>([])
@@ -99,6 +102,7 @@ export function PhoneBigTwoTable({ state, userName, userAvatar, onPlay, onPass, 
       {!finished && <button type="button" className={`bt-top-btn${quitArmed ? ' warn' : ''}`} {...closeTap(() => { if (quitArmed) onQuit(); else setQuitArmed(true) })}>{quitArmed ? '再点散局' : '散局'}</button>}
       {finished && <span className="bt-top-gap" />}
     </header>
+    <PhoneGameChat lines={chat} />
     <section className="bt-opponents" aria-label="对手">
       {[3, 2, 1].map((seat) => {
         const count = state.hands[seat].length
