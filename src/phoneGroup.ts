@@ -2,6 +2,7 @@ import { stripInnerVoice } from './phoneInnerVoice'
 import { phoneMuteHistoryText } from './phoneMute'
 import { stripTakeoutForStreaming, takeoutHistoryText, TAKEOUT_USER_LINE } from './phoneTakeout'
 import { gameInviteHistory, stripGameInviteForStreaming } from './phoneGameInvite'
+import { pollHistoryText } from './phonePoll'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 const PHONE_LOCK_TAG = /[【[]\s*锁屏\s*(\d{1,3})\s*(?:分钟|分|min)?\s*(?:[：:，,]\s*([^】\]]{0,60}))?[】\]]/
 const PHONE_LOCK_TAG_GLOBAL = new RegExp(PHONE_LOCK_TAG.source, 'g')
@@ -77,6 +78,8 @@ export function phonePromptHistory(messages: Message[], requestedLength: number,
       const said = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
       return [{ ...message, text: [said ? clip(said, 1800) : '', line].filter(Boolean).join('\n') }]
     }
+    // v481 群投票：一行中性记录（谁投了什么、结果）。
+    if (message.poll) return [{ ...message, role: 'user' as const, text: pollHistoryText(message.poll) }]
     // v479 群友张罗开局：他的话 + 一行中性记录（她答没答应）。
     if (message.gameInvite && message.role === 'assistant') {
       const said = cleanPhoneOutput(sanitizeAssistantOutput(message.text))

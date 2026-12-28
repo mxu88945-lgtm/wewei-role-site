@@ -31,6 +31,8 @@ import { Forum } from './Forum'
 import { DAY_DM_KEY, LATE_NIGHT_KEY, PAT_LINE, canDayDm, dayDmReason, nextDayDmState, type DayDmState, applyPatTags, applyRedPacketTags, buildRedPacketNote, createRedPacket, findRedPacket, lateNightKey, parseRedPacketLine, parseTransferLine, transferText, TRANSFER_NOTE, readRedPackets, redPacketOrdinal, redPacketText, userPatText, writeRedPackets, type RedPacketLineInfo } from './phoneFun'
 import { RedPacketCard, RedPacketDetail, RedPacketSendSheet, TransferCard, TransferSheet } from './RedPacket'
 import { TakeoutCard, TakeoutSheet, type TakeoutSendInput } from './PhoneTakeout'
+import { PollCard, PollSheet } from './PhonePoll'
+import { buildPollPrompt, castPollVote, createPoll, parsePollVote, pollUserText, type PhonePoll } from './phonePoll'
 import { applyGameInviteTag, buildGameInviteNote, GAME_INVITE_LABEL, inviteLineup, recentGameInvite, type GameInvite } from './phoneGameInvite'
 import { applyTakeoutTag, buildTakeoutDeliveredNote, buildTakeoutNote, chargeTakeout, createTakeout, pendingDeliveredToMe, TAKEOUT_THANKS, TAKEOUT_USER_LINE, userTakeoutText, type TakeoutOrder } from './phoneTakeout'
 import { messageTime, phoneTimeLabel, showPhoneTimeDivider } from './phoneTime'
@@ -723,6 +725,7 @@ function App() {
   const [redPacketSheetOpen, setRedPacketSheetOpen] = useState(false)
   const [transferSheetOpen, setTransferSheetOpen] = useState(false)
   const [takeoutSheetOpen, setTakeoutSheetOpen] = useState(false)
+  const [pollSheetOpen, setPollSheetOpen] = useState(false)
   const [phoneGiftSheetOpen, setPhoneGiftSheetOpen] = useState(false)
   const [redPacketView, setRedPacketView] = useState<{ info: RedPacketLineInfo; near: number } | null>(null)
   const phoneAutoLatest = useRef<() => Promise<void>>(async () => undefined)
@@ -6537,6 +6540,46 @@ function App() {
     void sendMessage(userTakeoutText(order, Boolean(live.phone?.dm)), live.messages, live, undefined, undefined, { takeout: order }).catch(() => undefined)
   }
   /** v474 他点给她的外卖送到了：她点「收到啦」→ 卡片记已签收，发一句「外卖到啦，谢谢～」并让他回。 */
+  /** v481 群投票：她发起 → 群友各自用自己的渠道投一票（附理由），她点卡片投自己的。 */
+  const updatePoll = (conversationId: string, messageId: number, step: (poll: PhonePoll) => PhonePoll) => patchPhoneConversation(conversationId, (item) => ({ ...item, messages: item.messages.map((message) => message.id === messageId && message.poll ? { ...message, poll: step(message.poll) } : message) }))
+  const sendPoll = (question: string, options: string[]) => {
+    const live = activeConversation && conversationsRef.current.find((item) => item.id === activeConversation.id)
+    setPollSheetOpen(false)
+    if (!live?.phone || live.phone.dm) return
+    const mates = (live.participantIds || []).filter((id) => !isPhoneHeld(live.phone!.holding, id) && !mutedIds(live.phone!.mutes).includes(id))
+    const names: Record<string, string> = { user: identityFor(live).name }
+    mates.forEach((id) => { names[id] = characters.find((item) => item.id === id)?.name || '某人' })
+    const poll = createPoll({ question, options, voters: ['user', ...mates], names, at: Date.now() })
+    if (!poll) return
+    const messageId = nextMessageId(live.messages)
+    patchPhoneConversation(live.id, (item) => ({ ...item, messages: [...item.messages, { id: messageId, role: 'user', text: pollUserText(poll), poll }], updatedAt: Date.now() }))
+    requestChatLatestScroll(live.id)
+    const recent = live.messages.filter((message) => !message.phoneNotice && message.text?.trim()).slice(-12).map((message) => `${message.role === 'user' ? names.user : messageCharacterName(message, live)}：${(message.role === 'assistant' ? cleanPhoneOutput(message.text) : message.text).replace(/\s+/g, ' ').slice(0, 100)}`).join('\n')
+    mates.forEach((id, index) => {
+      window.setTimeout(async () => {
+        const who = characters.find((item) => item.id === id)
+        let vote: ReturnType<typeof parsePollVote> = null
+        try {
+          const channel = conversationApiFor(live, id, api)
+          if (who && isApiChannelComplete(channel)) {
+            const prompt = buildPollPrompt(poll, { name: who.name, userName: names.user, recent })
+            const persona = [who.description, who.personality].filter(Boolean).join('\n').slice(0, 1200)
+            let output = ''
+            await completeChat({ api: channel, temperature: 0.9, topP, maxTokens: 400, streaming: false, timeoutMs: 45_000, signal: new AbortController().signal, onDelta: (delta) => { output += delta }, messages: [
+              { role: 'system', content: `你是${who.name}。${persona ? `\n人设：\n${persona}` : ''}\n${prompt.system}` },
+              { role: 'user', content: prompt.user },
+            ] })
+            vote = parsePollVote(output, poll.options)
+          }
+        } catch { vote = null }
+        updatePoll(live.id, messageId, (current) => castPollVote(current, id, vote))
+      }, index * 600)
+    })
+  }
+  const votePoll = (messageId: number, option: number) => {
+    if (!activeConversation) return
+    updatePoll(activeConversation.id, messageId, (current) => castPollVote(current, 'user', { option }))
+  }
   /** v479 回应群友的开局邀请：来！→ 按发起人+点名的人+随机补位直接开；不玩 → 卡片标上。 */
   const answerGameInvite = (messageId: number, join: boolean) => {
     const live = activeConversation && conversationsRef.current.find((item) => item.id === activeConversation.id)
@@ -6735,7 +6778,8 @@ function App() {
     if (giftInfo) displayText = displayText.replace(giftInfo.line, '').replace(/\n{2,}/g, '\n').trim()
     const takeoutOrder = activeConversation?.phone ? message.takeout : undefined
     if (takeoutOrder && isUser) displayText = displayText.replace(TAKEOUT_USER_LINE, '').replace(/^(?:[@＠][^\s@＠]+\s*)+/, '').trim()
-    if (isUser && !displayText && !message.images?.length && !packetInfo && !transferInfo && !giftInfo && !takeoutOrder) return null
+    if (message.poll && isUser && activeConversation?.phone && !activeConversation.phone.dm) displayText = ''
+    if (isUser && !displayText && !message.images?.length && !packetInfo && !transferInfo && !giftInfo && !takeoutOrder && !message.poll) return null
     if (!isUser && !isGenerating && isPendingAssistantText(message.text || '')) return null
     const streaming = message.role === 'assistant' && isGenerating && message.id === messages[messages.length - 1]?.id
     // v204：剧情卡点歌——流式结束那一刻再补一次自动切歌；只有最新一条助手消息的卡会提示「点播放」。
@@ -6761,6 +6805,8 @@ function App() {
     const withQuote = quoteBlock ? <>{body}{quoteBlock}</> : body
     const transferCard = transferInfo ? <TransferCard toName={transferInfo.toName} amount={transferInfo.amount} note={transferInfo.note} /> : null
     const giftCard = giftInfo ? <PhoneGiftCard info={giftInfo} /> : null
+    const pollInfo = activeConversation?.phone && !activeConversation.phone.dm ? message.poll : undefined
+    const pollCard = pollInfo ? <PollCard poll={pollInfo} nameOf={(id) => pollInfo.names[id] || '某人'} onVote={(option) => votePoll(message.id, option)} /> : null
     const inviteInfo = activeConversation?.phone && !activeConversation.phone.dm ? message.gameInvite : undefined
     const inviteCard = inviteInfo ? <div className={`game-invite-card${inviteInfo.status ? ' done' : ''}`} aria-label={`开局邀请：${GAME_INVITE_LABEL[inviteInfo.game]}`}><div className="game-invite-head"><span aria-hidden="true">{inviteInfo.game === 'bigtwo' ? '🃏' : '🕵️'}</span><strong>{inviteInfo.fromName} 想开一局{GAME_INVITE_LABEL[inviteInfo.game]}</strong></div>{inviteInfo.ids.length > 0 && <small>点名：{inviteInfo.ids.map((id) => characters.find((item) => item.id === id)?.name || '某人').join('、')}</small>}{inviteInfo.status ? <em>{inviteInfo.status === 'joined' ? '你答应了' : '这把没玩'}</em> : <div className="game-invite-actions"><button type="button" onClick={() => answerGameInvite(message.id, false)} disabled={isGenerating}>不玩</button><button type="button" className="go" onClick={() => answerGameInvite(message.id, true)} disabled={isGenerating}>来！</button></div>}</div> : null
     const takeoutCard = takeoutOrder ? <TakeoutCard order={takeoutOrder} onReceived={takeoutOrder.toId === 'user' && !isGenerating ? () => receiveTakeout(message.id) : undefined} /> : null
@@ -6804,6 +6850,7 @@ function App() {
       if (giftCard) pieces.push({ key: 'gift', node: <div data-pwx-mid={message.id}>{giftCard}</div>, bubble: false })
       if (takeoutCard) pieces.push({ key: 'takeout', node: <div data-pwx-mid={message.id}>{takeoutCard}</div>, bubble: false })
       if (inviteCard) pieces.push({ key: 'invite', node: <div data-pwx-mid={message.id}>{inviteCard}</div>, bubble: false })
+      if (pollCard) pieces.push({ key: 'poll', node: <div data-pwx-mid={message.id}>{pollCard}</div>, bubble: false })
       if (!pieces.length) return null
       const showName = !isUser && activeConversation.kind === 'group' && !activeConversation.phone.dm
       const hidden = theaterLine ? [] : acts
@@ -7200,6 +7247,10 @@ function App() {
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="9" cy="23" r="3" /><circle cx="24" cy="23" r="3" /><path d="M12 23h9l3-8h-6l-2 5h-6M18 10h5l1 5M6 12h8v6H6z" /></svg></span>
             <strong>外卖</strong>
           </button>}
+          {activeConversation?.phone && !activeConversation.phone.dm && <button className="reply-helper-action" aria-label="发起投票" onClick={() => { setComposerToolsOpen(false); setPollSheetOpen(true) }} disabled={isGenerating}>
+            <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="6" y="5" width="20" height="22" rx="3" /><path d="M11 12h10M11 17h7M11 22h4" /></svg></span>
+            <strong>投票</strong>
+          </button>}
           <button className="reply-helper-action image-send-action" aria-label="发送图片或视频" onClick={() => chatImageInputRef.current?.click()} disabled={imageBusy || pendingImages.length >= CHAT_IMAGE_LIMIT}>
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="2" /><circle cx="12" cy="12" r="2" /><path d="m7 23 6-6 4 4 3-3 5 5" /></svg></span>
             <strong>{imageBusy ? '处理中…' : '图片/视频'}</strong>
@@ -7248,6 +7299,7 @@ function App() {
       onClose={() => setPhoneGiftSheetOpen(false)}
       onSend={async (item, character, note, destinationId) => { setPhoneGiftSheetOpen(false); await sendPhoneGift(item, character, note, destinationId) }} /></div>}
     {transferSheetOpen && activeConversation?.phone && <TransferSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} onSend={sendTransfer} onClose={() => setTransferSheetOpen(false)} />}
+    {pollSheetOpen && activeConversation?.phone && !activeConversation.phone.dm && <PollSheet onSend={sendPoll} onClose={() => setPollSheetOpen(false)} />}
     {takeoutSheetOpen && activeConversation?.phone && <TakeoutSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} balance={readPoints().balances.user || 0} onSend={sendTakeout} onClose={() => setTakeoutSheetOpen(false)} />}
     {redPacketView && activeConversation && (() => { const list = readRedPackets(); const found = findRedPacket(list, activeConversation.id, redPacketView.info, redPacketView.near); return <RedPacketDetail info={redPacketView.info} packet={found} ordinal={found ? redPacketOrdinal(list, found) : undefined} onClose={() => setRedPacketView(null)} /> })()}
     {viewerImage && <div className="chat-image-viewer" role="dialog" aria-modal="true" aria-label="查看图片" onClick={() => setViewerImage(null)}><img src={viewerImage.dataUrl} alt="" /><button type="button" aria-label="关闭图片">×</button></div>}
@@ -7478,7 +7530,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v480 · 2026.12.28 🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v481 · 2026.12.28 🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
