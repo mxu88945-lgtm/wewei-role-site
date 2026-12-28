@@ -154,7 +154,7 @@ export function buildTakeoutDeliveredNote(orders: TakeoutOrder[], userName: stri
 /** 进模型记录的中性一行（群友都看得到群里的外卖）。 */
 export function takeoutHistoryText(order: TakeoutOrder, now = Date.now()) {
   const progress = takeoutProgress(order, now)
-  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 积分${order.credit ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : ''}）`
+  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 积分${order.credit && order.fromId !== 'user' ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : ''}）`
 }
 
 /** 她发的外卖消息正文（真正显示的是卡片；正文给 @ 叫人和旧版本兜底用）。 */
