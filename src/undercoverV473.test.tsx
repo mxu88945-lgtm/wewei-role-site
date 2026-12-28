@@ -16,7 +16,7 @@ const voteAll = (game: UndercoverState, target: (from: number) => number) => { l
 
 describe('v473 谁是卧底：发词', () => {
   it('词库够 60 对，没有一对两个词一样', () => {
-    expect(UNDERCOVER_WORDS.length).toBeGreaterThanOrEqual(60)
+    expect(UNDERCOVER_WORDS.length).toBeGreaterThanOrEqual(500)
     expect(UNDERCOVER_WORDS.every(([a, b]) => a && b && a !== b)).toBe(true)
   })
   it('卧底数：6 人 1 个、7 人 2 个；每人只拿自己的词，卧底词不同', () => {
