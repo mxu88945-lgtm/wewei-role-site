@@ -113,6 +113,20 @@ export async function replaceDurableSnapshot(data: Record<string, unknown>) {
   }).finally(() => database.close())
 }
 
+/** v467 只覆盖给出的这些键（不清库），一个事务写完；中途失败原数据不动。 */
+export async function putDurableEntries(data: Record<string, unknown>) {
+  await Promise.all([...pendingWrites.values()])
+  const database = await openDatabase()
+  return new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error || new Error('恢复失败，原数据已保留'))
+    transaction.onerror = () => reject(transaction.error)
+    const store = transaction.objectStore(STORE_NAME)
+    try { for (const [key, value] of Object.entries(data)) store.put({ value, savedAt: Date.now() }, key) } catch { transaction.abort() }
+  }).finally(() => database.close())
+}
+
 /** For immutable React state only: skip when this exact reference was the last thing read or written. */
 export function durableSetIfChanged(key: string, value: unknown) {
   if (value !== undefined && lastWritten.get(key) === value && !pendingWrites.has(key)) return Promise.resolve()

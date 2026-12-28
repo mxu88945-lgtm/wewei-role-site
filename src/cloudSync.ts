@@ -12,7 +12,12 @@ const TOKEN_KEY = 'wjcloud.token'
 const EMAIL_KEY = 'wjcloud.email'
 export const CLOUD_CHUNK_CHARS = 3_000_000
 
-export type CloudBackupEntry = { id: string; createdAt: string; keys: number; chunks: number; size: number; device?: string; withKeys?: boolean }
+export type CloudBackupEntry = { id: string; createdAt: string; keys: number; chunks: number; size: number; device?: string; withKeys?: boolean; scope?: CloudScope }
+/** v467 light = 只备独立窗口 + 小手机 + 设置（长剧情会话不传）；full = 整份。 */
+export type CloudScope = 'light' | 'full'
+/** v467 light 备份里留下的会话：小手机群聊 / 私聊（带 phone 字段）。 */
+export const isPhoneConversation = (item: unknown) => Boolean(item && typeof item === 'object' && (item as { phone?: unknown }).phone)
+const LIGHT_SKIP = new Set(['weijing.conversationTrash', 'weijing.memoryCleanupSnapshot'])
 type Segment = [key: string, part: number, length: number]
 
 export const cloudToken = () => { try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' } }
@@ -32,7 +37,7 @@ async function call<T>(path: string, init: RequestInit = {}, fetcher: typeof fet
   if (!response.ok) {
     if (response.status === 401) clearCloudSession()
     const message = data && typeof data === 'object' && 'error' in data ? String((data as { error: unknown }).error) : `云端出错（${response.status}）`
-    throw new Error(message)
+    throw Object.assign(new Error(message), { status: response.status })
   }
   return data as T
 }
@@ -126,7 +131,7 @@ export async function downloadCloudBackup(id: string, onProgress?: (done: number
   const bodies: string[] = []
   onProgress?.(0, manifest.chunks.length)
   for (const index of manifest.chunks) {
-    bodies.push(await call<string>(`/backup/${id}/chunk/${index}`, {}, fetcher))
+    bodies.push(await withRetry(() => call<string>(`/backup/${id}/chunk/${index}`, {}, fetcher)))
     onProgress?.(bodies.length, manifest.chunks.length)
   }
   return { format: 'weijing-backup', version: 1, createdAt: manifest.createdAt || '', data: assembleChunks(bodies) }
@@ -204,11 +209,11 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
  * 逐键产出整份备份：[键, 片段]。片段按顺序拼起来 = 原来 collectBackupData 里那个键的字符串（再按需去掉 apiKey）。
  * 来源：本机 localStorage → IndexedDB（逐键读，App 内存里有的用内存里的）→ 胶片图（逐角色）。
  */
-export async function* backupPieces(live: Record<string, unknown>, redact: boolean, onKey?: (index: number, total: number) => void): AsyncGenerator<[string, string]> {
+export async function* backupPieces(live: Record<string, unknown>, redact: boolean, onKey?: (index: number, total: number) => void, scope: CloudScope = 'full'): AsyncGenerator<[string, string]> {
   const localKeys: string[] = []
   for (let i = 0; i < localStorage.length; i += 1) { const key = localStorage.key(i); if (key?.startsWith('weijing.')) localKeys.push(key) }
   const dbKeys = (await durableKeys()).filter((key) => key !== 'weijing.memoryCleanupSnapshot')
-  const order = [...new Set([...localKeys, ...dbKeys, ...Object.keys(live).filter((key) => key.startsWith('weijing.'))])].sort()
+  const order = [...new Set([...localKeys, ...dbKeys, ...Object.keys(live).filter((key) => key.startsWith('weijing.'))])].filter((key) => scope === 'full' || !LIGHT_SKIP.has(key)).sort()
   for (let index = 0; index < order.length; index += 1) {
     const key = order[index]
     onKey?.(index + 1, order.length)
@@ -223,6 +228,7 @@ export async function* backupPieces(live: Record<string, unknown>, redact: boole
       yield [key, out]
       continue
     }
+    if (scope === 'light' && key === 'weijing.conversations' && Array.isArray(value)) value = value.filter(isPhoneConversation)
     let n = 0
     for (const piece of jsonPieces(value, redact)) { yield [key, piece]; if (++n % 2000 === 0) await tick() }
     value = undefined
@@ -240,21 +246,35 @@ export async function* backupPieces(live: Record<string, unknown>, redact: boole
 }
 
 /** 云备份上传（流式）。 */
-export async function streamCloudBackup(live: Record<string, unknown>, meta: { withKeys: boolean; device?: string }, onProgress?: (text: string) => void, fetcher?: typeof fetch) {
+/** v467 每块最多试 5 次（2s/5s/10s/20s 退避），网络抖一下不再让整份白传。 */
+export async function withRetry<T>(run: () => Promise<T>, onRetry?: (attempt: number) => void, waits = [2000, 5000, 10000, 20000]) {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await run() } catch (error) {
+      const status = (error as { status?: number }).status || 0
+      // 4xx（没登录、分块太大…）重试也没用；5xx / 断网才重试
+      if (attempt >= waits.length || (status >= 400 && status < 500)) throw error
+      onRetry?.(attempt + 1)
+      await new Promise((resolve) => setTimeout(resolve, waits[attempt]))
+    }
+  }
+}
+
+export async function streamCloudBackup(live: Record<string, unknown>, meta: { withKeys: boolean; device?: string; scope?: CloudScope }, onProgress?: (text: string) => void, fetcher?: typeof fetch, waits?: number[]) {
+  const scope: CloudScope = meta.scope || 'full'
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   let keyNote = ''
   const writer = new ChunkWriter(async (index, body) => {
-    await call(`/backup/${id}/chunk/${index}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body }, fetcher)
+    await withRetry(() => call(`/backup/${id}/chunk/${index}`, { method: 'PUT', headers: { 'content-type': 'text/plain; charset=utf-8' }, body }, fetcher), (n) => onProgress?.(`${keyNote} · 第 ${index + 1} 块网络不稳，重试 ${n}…`), waits)
     onProgress?.(`${keyNote} · 已上传 ${index + 1} 块`)
   })
   const keys = new Set<string>()
-  for await (const [key, piece] of backupPieces(live, !meta.withKeys, (i, total) => { keyNote = `整理 ${i}/${total}`; onProgress?.(`${keyNote}…`) })) {
+  for await (const [key, piece] of backupPieces(live, !meta.withKeys, (i, total) => { keyNote = `整理 ${i}/${total}`; onProgress?.(`${keyNote}…`) }, scope)) {
     if (!keys.has(key)) { keys.add(key); writer.touch(key) }
     await writer.write(key, piece)
   }
   await writer.flush()
   const chunks = Array.from({ length: writer.index }, (_, i) => i)
-  const result = await call<{ backups: CloudBackupEntry[] }>(`/backup/${id}/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chunks, keyCount: keys.size, size: writer.size, createdAt: new Date().toISOString(), device: meta.device || '', withKeys: meta.withKeys }) }, fetcher)
+  const result = await withRetry(() => call<{ backups: CloudBackupEntry[] }>(`/backup/${id}/commit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chunks, keyCount: keys.size, size: writer.size, createdAt: new Date().toISOString(), device: meta.device || '', withKeys: meta.withKeys, scope }) }, fetcher), undefined, waits)
   return { id, keyCount: keys.size, backups: result.backups }
 }
 

@@ -232,3 +232,6 @@
 .cloud-backup-row button { flex: none; padding: 6px 11px; border-radius: 10px; font-size: 12px; }
 .cloud-backup-row button { border: 0; color: var(--theme-accent-text); background: var(--theme-accent-soft-strong); font-weight: 700; }
 .cloud-backup-row button.danger-link { background: none; color: #b05a5a; }
+.cloud-backup-card .cloud-scope { display: grid; gap: 8px; margin: 2px 0 4px; }
+.cloud-backup-card .cloud-scope label { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.35; }
+.cloud-backup-card .cloud-scope input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: #3f6478; }

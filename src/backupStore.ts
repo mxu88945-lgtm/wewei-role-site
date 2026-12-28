@@ -1,4 +1,4 @@
-import { durableSnapshot, replaceDurableSnapshot } from './persistentStore'
+import { durableSnapshot, putDurableEntries, replaceDurableSnapshot } from './persistentStore'
 import { FILM_BACKUP_KEY, exportFilmGalleries, importFilmGalleries } from './filmGallery'
 
 export const DURABLE_KEYS = new Set(['weijing.characters', 'weijing.conversations', 'weijing.identities', 'weijing.identity', 'weijing.memoryConfigs', 'weijing.memoryEntries', 'weijing.chatBackground', 'weijing.chatWallpapers', 'weijing.globalMemoryApi', 'weijing.storyProjects', 'weijing.plotTemplates', 'weijing.personaWindows', 'weijing.phoneDiary', 'weijing.phoneStickers', 'weijing.phoneWallpapers'])
@@ -119,6 +119,36 @@ export async function restoreBackupData(file: BackupFile, storage: Storage = loc
   } catch (error) {
     Object.keys(collectLocalData(storage)).forEach((key) => storage.removeItem(key))
     Object.entries(previous).forEach(([key, value]) => storage.setItem(key, value))
+    throw error
+  }
+  if (filmText) {
+    try { await importFilmGalleries(JSON.parse(filmText)) } catch { /* 胶片图恢复失败不影响主数据 */ }
+  }
+}
+
+/**
+ * v467 恢复「轻量」云备份（只有独立窗口、小手机和设置）：只覆盖备份里有的键，不删本机其它数据；
+ * 会话按「小手机的换成备份里的，长剧情保留本机的」合并。
+ */
+export async function restorePartialBackup(file: BackupFile, currentConversations: unknown[] = [], storage: Storage = localStorage) {
+  const validated = parseBackup(file)
+  const current: Record<string, unknown> = {}
+  for (const [key, text] of Object.entries(collectLocalData(storage))) { try { current[key] = JSON.parse(text) } catch { /* not JSON */ } }
+  validated.data = mergeExistingSecrets(validated.data, current)
+  const filmText = validated.data[FILM_BACKUP_KEY]
+  delete validated.data[FILM_BACKUP_KEY]
+  const durable: Record<string, unknown> = {}
+  for (const [key, text] of Object.entries(validated.data)) if (DURABLE_KEYS.has(key)) durable[key] = JSON.parse(text)
+  if (Array.isArray(durable['weijing.conversations'])) {
+    const isPhone = (item: unknown) => Boolean(item && typeof item === 'object' && (item as { phone?: unknown }).phone)
+    durable['weijing.conversations'] = [...currentConversations.filter((item) => !isPhone(item)), ...(durable['weijing.conversations'] as unknown[])]
+  }
+  const previous: Record<string, string | null> = {}
+  try {
+    for (const [key, value] of Object.entries(validated.data)) if (!DURABLE_KEYS.has(key)) { previous[key] = storage.getItem(key); storage.setItem(key, value) }
+    await putDurableEntries(durable)
+  } catch (error) {
+    for (const [key, value] of Object.entries(previous)) { if (value === null) storage.removeItem(key); else storage.setItem(key, value) }
     throw error
   }
   if (filmText) {
