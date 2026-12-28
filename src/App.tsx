@@ -30,6 +30,8 @@ import { type MomentSeed } from './Moments'
 import { Forum } from './Forum'
 import { DAY_DM_KEY, LATE_NIGHT_KEY, PAT_LINE, canDayDm, dayDmReason, nextDayDmState, type DayDmState, applyPatTags, applyRedPacketTags, buildRedPacketNote, createRedPacket, findRedPacket, lateNightKey, parseRedPacketLine, parseTransferLine, transferText, TRANSFER_NOTE, readRedPackets, redPacketOrdinal, redPacketText, userPatText, writeRedPackets, type RedPacketLineInfo } from './phoneFun'
 import { RedPacketCard, RedPacketDetail, RedPacketSendSheet, TransferCard, TransferSheet } from './RedPacket'
+import { TakeoutCard, TakeoutSheet, type TakeoutSendInput } from './PhoneTakeout'
+import { applyTakeoutTag, buildTakeoutDeliveredNote, buildTakeoutNote, chargeTakeout, createTakeout, pendingDeliveredToMe, TAKEOUT_THANKS, TAKEOUT_USER_LINE, userTakeoutText, type TakeoutOrder } from './phoneTakeout'
 import { messageTime, phoneTimeLabel, showPhoneTimeDivider } from './phoneTime'
 import { latestMessageId, phoneUnreadCount, unreadLabel } from './phoneUnread'
 import { FORUM_USER, buildForumRecapNote, findForumThread, forumShareText, threadsFromMoments, type ForumThread } from './forum'
@@ -719,6 +721,7 @@ function App() {
   const phoneGameSending = useRef(false)
   const [redPacketSheetOpen, setRedPacketSheetOpen] = useState(false)
   const [transferSheetOpen, setTransferSheetOpen] = useState(false)
+  const [takeoutSheetOpen, setTakeoutSheetOpen] = useState(false)
   const [phoneGiftSheetOpen, setPhoneGiftSheetOpen] = useState(false)
   const [redPacketView, setRedPacketView] = useState<{ info: RedPacketLineInfo; near: number } | null>(null)
   const phoneAutoLatest = useRef<() => Promise<void>>(async () => undefined)
@@ -3340,6 +3343,8 @@ function App() {
       : projectContextFromSnapshot(conversation.projectContextSnapshot, speaker.id)
     const sceneContinuityAnchor = isPhone ? '' : findLatestSceneContinuityAnchor(nextMessages)
     const actorContinuityAnchor = isGroup && !isPhone ? findLatestActorContinuityAnchor(nextMessages, speaker.id, speaker.name) : ''
+    // v474 她点给他的外卖送到了、他还没反应过：这一轮带一句私下说明，回复成功后记为已反应。
+    const takeoutDelivered = isPhone ? pendingDeliveredToMe(nextMessages, speaker.id, Date.now()) : []
     const phonePreset = isPhone ? (() => {
       const members = (conversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
       // 私聊：TA 群里的每个人的剧情档案和人设都看得到（大家互相透明）。
@@ -3387,7 +3392,7 @@ function App() {
       const noticeNote = conversation.phone?.dm ? `${funNote}\n${reactNote}` : [funNote, adminNote, reactNote, theaterAfter, theaterNote, buildNoticeNote(activeNotice(conversation.phone?.notice), identity.name), (() => { const story = phoneStoryNoteRef.current; return story && story.conversationId === conversation.id ? story.note : '' })()].filter(Boolean).join('\n\n')
       const pointsNote = buildPointsNote(readPoints(), [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name)
       const giftNote = buildPhoneGiftMemoryNote(readPhoneGifts(), speaker.id, identity.name)
-      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name) + phoneStageNameNote(identities.map((item) => item.name), identity.name)
+      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
       return [conversation.phone?.dm ? phoneDmRules(speaker.name, identity.name) : phoneModeRules(speaker.name, members.map((member) => member.name), identity.name, { allowQuit: conversation.phone?.allowQuit, allowKick: conversation.phone?.allowKick, allowForumShare: conversation.phone?.allowForumShare }), realWorld, noticeNote, pointsNote, shopNote, giftNote, mateBackground, dmBackground, dmPeek, privateDmMemory, backstageDmMemory, channelBackstage, buildPhoneArchive(sources, speaker.id, identity.name, (message) => (message.characterId && characters.find((item) => item.id === message.characterId)?.name) || sources.find((source) => source.conversation?.messages.includes(message))?.character.name || nameOf(message), collectPhoneCameos({ members: [...members, ...dmMates], boundIds: bindingsOf, conversations, characters, userName: identity.name })),
         // 人格窗口 → 小手机：只给正在说话的这个角色，群里其他人看不到。自动按角色 id 匹配，外加手动绑定的（只取跟说话人对应的）。
         (() => {
@@ -3727,6 +3732,8 @@ function App() {
     requestOptions: AssistantRequestOptions = {},
   ): Promise<Message[]> => {
     const identity = identityFor(conversation)
+    // v474 这一轮提示词里带了「外卖送到了」私下说明的那几单：回复成功后记为他已反应。
+    const takeoutDelivered = conversation.phone ? pendingDeliveredToMe(nextMessages, speaker.id, Date.now()) : []
     const resolvedSpeakerApi = conversationApiFor(conversation, speaker.id, speakerApi)
     if (!isApiChannelComplete(resolvedSpeakerApi)) {
       setChatError(`请先为 ${speaker.name} 配置完整的 API 渠道。`)
@@ -4092,6 +4099,13 @@ function App() {
           }
         }
       }
+      let takeoutOrder: TakeoutOrder | null = null
+      if (conversation.phone && !isDirector) {
+        // v474 外卖：【外卖：店名｜菜｜金额｜备注】→ 这条消息上的外卖卡片，从他积分扣（不够就赊账）；2 小时内同一会话只认一单。
+        const takeout = applyTakeoutTag(visibleOutput, { speakerId: speaker.id, speakerName: speaker.name, userName: identity.name, points: readPoints(), messages: conversationsRef.current.find((item) => item.id === conversationId)?.messages || nextMessages, now: Date.now() })
+        visibleOutput = takeout.text
+        if (takeout.order) { takeoutOrder = takeout.order; writePoints(takeout.points) }
+      }
       if (conversation.phone && !isDirector) {
         const mates = (conversation.participantIds || []).map((id) => ({ id, name: characters.find((item) => item.id === id)?.name || '' }))
         visibleOutput = applyPatTags(visibleOutput, { id: speaker.id, name: speaker.name }, mates, identity.name)
@@ -4160,7 +4174,7 @@ function App() {
       // v284 幕后配图：正文里 [配图:名字] 用到的图存到这条消息上；重生成时保留旧版本用过的图。
       const usedImages = usedPlotImages(finalOutput, capturedTemporaryPlot?.images)
       const keptPlotImages = mergePlotImages(requestOptions.replacement?.plotImages, usedImages)
-      const generatedMessage: Message = { ...assistantMessage, text: finalOutput, finishReason: completion.finishReason, ...(keptPlotImages ? { plotImages: keptPlotImages } : {}), ...(stageSceneForMessage ? { stageScene: stageSceneForMessage } : {}) }
+      const generatedMessage: Message = { ...assistantMessage, text: finalOutput, finishReason: completion.finishReason, ...(keptPlotImages ? { plotImages: keptPlotImages } : {}), ...(stageSceneForMessage ? { stageScene: stageSceneForMessage } : {}), ...(takeoutOrder ? { takeout: takeoutOrder } : requestOptions.replacement?.takeout ? { takeout: requestOptions.replacement.takeout } : {}) }
       // v202：新剧情卡里点的歌在歌单里就自动切过去（每条只触发一次，历史消息不触发）。
       if (filmCardEnabled && !conversation.phone && !isDirector) autoPlayFilmSong(assistantMessage.id, finalOutput)
       if (phoneLockCommand && !phoneLockDenied) setPhoneLock({ until: Date.now() + phoneLockCommand.minutes * 60000, startedAt: Date.now(), byId: speaker.id, byName: speaker.name, reason: phoneLockCommand.reason })
@@ -4173,7 +4187,7 @@ function App() {
       const withModelReaction = <T extends Message>(list: T[]) => modelReaction && reactionTargetId !== null ? applyModelReaction(list, speaker.id, speaker.name, modelReaction, reactionTargetId) : list
       setConversations((current) => current.map((item) => item.id === conversationId ? {
         ...withoutUsedPlotImages(plotApplied ? consumeTemporaryPlot(item, capturedTemporaryPlot, conversation.historyRevision || 0) : item, usedImages),
-        messages: withModelReaction((memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message)),
+        messages: withModelReaction((memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message.takeout && takeoutDelivered.some((entry) => entry.id === message.id) ? { ...message, takeout: { ...message.takeout, acked: true } } : message)),
         relationshipStages: nextRelationshipStage ? { ...(item.relationshipStages || {}), [capturedCharacter.id]: nextRelationshipStage } : item.relationshipStages,
         backstageNotebook: backstageNoteText ? addBackstageNote(item.backstageNotebook, speaker.id, backstageNoteText, Date.now()) : item.backstageNotebook,
         updatedAt: Date.now(),
@@ -5415,7 +5429,7 @@ function App() {
     return current
   }
 
-  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }) => {
+  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }, extraFields?: Pick<Message, 'takeout'>) => {
     const text = (textOverride ?? draft).trim()
     // Only a composer send carries the staged pictures; edit/resend paths pass textOverride.
     // v413 表情：自带一张静图（粘贴的表情给模型看），不动输入栏里待发的图和草稿。
@@ -5469,7 +5483,7 @@ function App() {
       const quotedIds = conversation.phone ? quotedParticipantIds(activeQuote, participants, sourceMessages) : []
       // 被引用的成员和 @ 一样算被点名。
       const mentionedIds = prioritizeAddressed(phoneAt ? phoneAt.ids : findMentionedParticipantIds(text, participants), quotedIds)
-      const userMessage = visibleText || images.length ? { id: nextMessageId(sourceMessages), role: 'user' as const, text: visibleText, ...(phoneGame ? { phoneGame } : {}), ...(images.length ? { images } : {}), ...(activeQuote ? { quote: activeQuote } : {}), ...stickerField } : null
+      const userMessage = visibleText || images.length ? { id: nextMessageId(sourceMessages), role: 'user' as const, text: visibleText, ...(phoneGame ? { phoneGame } : {}), ...(images.length ? { images } : {}), ...(activeQuote ? { quote: activeQuote } : {}), ...stickerField, ...(extraFields || {}) } : null
       let baseMessages: Message[] = userMessage ? [...sourceMessages, userMessage] : sourceMessages
       // v414 连发：同一串里前一条带来的剧情更新提示留到这一串回完。
       if (!(phoneBurstRef.current.timer && phoneBurstRef.current.convId === conversation.id)) phoneStoryNoteRef.current = null
@@ -6496,6 +6510,34 @@ function App() {
     const transferMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: `${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}` }
     setConversations((list) => list.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, transferMessage], updatedAt: Date.now() } : item))
   }
+  /** v474 她给他点外卖：从她（'user'）的积分扣（不够就赊账），作为她的一条消息（外卖卡片）发出，然后照常让他回。 */
+  const sendTakeout = (input: TakeoutSendInput) => {
+    const conversation = activeConversation
+    setTakeoutSheetOpen(false)
+    const target = characters.find((item) => item.id === input.toId)
+    if (!conversation?.phone || !target) return
+    const live = conversationsRef.current.find((item) => item.id === conversation.id) || conversation
+    if (!live.phone?.dm && readUndercover(live.phone?.undercover)?.phase && readUndercover(live.phone?.undercover)?.phase !== 'over') { flashPhoneToast('谁是卧底进行中，玩完再点外卖'); return }
+    const fromName = identityFor(live).name
+    const now = Date.now()
+    const charged = chargeTakeout(readPoints(), 'user', input.total, `给${target.name}点外卖：${input.shop}`, now)
+    writePoints(charged.points)
+    const order = createTakeout({ shop: input.shop, items: input.items, total: input.total, note: input.note, fromId: 'user', fromName, toId: target.id, toName: target.name, at: now, credit: charged.credit })
+    void sendMessage(userTakeoutText(order, Boolean(live.phone?.dm)), live.messages, live, undefined, undefined, { takeout: order }).catch(() => undefined)
+  }
+  /** v474 他点给她的外卖送到了：她点「收到啦」→ 卡片记已签收，发一句「外卖到啦，谢谢～」并让他回。 */
+  const receiveTakeout = (messageId: number) => {
+    const conversation = activeConversation
+    if (!conversation?.phone || isGenerating) return
+    const live = conversationsRef.current.find((item) => item.id === conversation.id) || conversation
+    const target = live.messages.find((message) => message.id === messageId)
+    if (!target?.takeout || target.takeout.received) return
+    const messagesNow = live.messages.map((message) => message.id === messageId && message.takeout ? { ...message, takeout: { ...message.takeout, received: true } } : message)
+    const updated = { ...live, messages: messagesNow }
+    setConversations((list) => list.map((item) => item.id === live.id ? { ...item, messages: item.messages.map((message) => message.id === messageId && message.takeout ? { ...message, takeout: { ...message.takeout, received: true } } : message) } : item))
+    const thanks = `${live.phone?.dm || !target.characterId ? '' : `@${characters.find((item) => item.id === target.characterId)?.name || target.takeout.fromName} `}${TAKEOUT_THANKS}`
+    void sendMessage(thanks, messagesNow, updated).catch(() => undefined)
+  }
   void pointsTick // 积分变了就重算今日榜
   const latestAssistantId = (() => { for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'assistant') return messages[i].id; return undefined })()
   /** v454 一场小剧场里的消息（开演那行之后、落幕前），给小剧场窗口排成小说。正在写的那条挂 typing。 */
@@ -6665,7 +6707,9 @@ function App() {
     if (transferInfo) displayText = displayText.replace(transferInfo.line, '').replace(/\n{2,}/g, '\n').trim()
     const giftInfo = activeConversation?.phone && isUser ? parsePhoneGiftLine(displayText, readPhoneGifts()) : null
     if (giftInfo) displayText = displayText.replace(giftInfo.line, '').replace(/\n{2,}/g, '\n').trim()
-    if (isUser && !displayText && !message.images?.length && !packetInfo && !transferInfo && !giftInfo) return null
+    const takeoutOrder = activeConversation?.phone ? message.takeout : undefined
+    if (takeoutOrder && isUser) displayText = displayText.replace(TAKEOUT_USER_LINE, '').replace(/^(?:[@＠][^\s@＠]+\s*)+/, '').trim()
+    if (isUser && !displayText && !message.images?.length && !packetInfo && !transferInfo && !giftInfo && !takeoutOrder) return null
     if (!isUser && !isGenerating && isPendingAssistantText(message.text || '')) return null
     const streaming = message.role === 'assistant' && isGenerating && message.id === messages[messages.length - 1]?.id
     // v204：剧情卡点歌——流式结束那一刻再补一次自动切歌；只有最新一条助手消息的卡会提示「点播放」。
@@ -6691,7 +6735,8 @@ function App() {
     const withQuote = quoteBlock ? <>{body}{quoteBlock}</> : body
     const transferCard = transferInfo ? <TransferCard toName={transferInfo.toName} amount={transferInfo.amount} note={transferInfo.note} /> : null
     const giftCard = giftInfo ? <PhoneGiftCard info={giftInfo} /> : null
-    const content = <>{withQuote}{packetCard}{transferCard}{giftCard}</>
+    const takeoutCard = takeoutOrder ? <TakeoutCard order={takeoutOrder} onReceived={takeoutOrder.toId === 'user' && !isGenerating ? () => receiveTakeout(message.id) : undefined} /> : null
+    const content = <>{withQuote}{packetCard}{transferCard}{giftCard}{takeoutCard}</>
 
     const actionRow = <div className="message-action-row">
         <button className={`message-bookmark-button ${activeConversation?.bookmarks?.[String(message.id)] ? 'active' : ''}`} aria-label={activeConversation?.bookmarks?.[String(message.id)] ? '取消书签' : '加入书签'} aria-pressed={Boolean(activeConversation?.bookmarks?.[String(message.id)])} onClick={() => updateBookmark(message.id, activeConversation?.bookmarks?.[String(message.id)] ? null : '')}>{activeConversation?.bookmarks?.[String(message.id)] ? '★' : '☆'}</button>
@@ -6729,6 +6774,7 @@ function App() {
       if (packetCard) pieces.push({ key: 'packet', node: <div data-pwx-mid={message.id}>{packetCard}</div>, bubble: false })
       if (transferCard) pieces.push({ key: 'transfer', node: <div data-pwx-mid={message.id}>{transferCard}</div>, bubble: false })
       if (giftCard) pieces.push({ key: 'gift', node: <div data-pwx-mid={message.id}>{giftCard}</div>, bubble: false })
+      if (takeoutCard) pieces.push({ key: 'takeout', node: <div data-pwx-mid={message.id}>{takeoutCard}</div>, bubble: false })
       if (!pieces.length) return null
       const showName = !isUser && activeConversation.kind === 'group' && !activeConversation.phone.dm
       const hidden = theaterLine ? [] : acts
@@ -7121,6 +7167,10 @@ function App() {
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="6" y="13" width="20" height="13" rx="1.5" /><path d="M5 9h22v4H5zM16 9v17M16 9c-2-4-7-5-7-2s5 2 7 2m0 0c2-4 7-5 7-2s-5 2-7 2" /></svg></span>
             <strong>礼物</strong>
           </button>}
+          {activeConversation?.phone && <button className="reply-helper-action" aria-label="点外卖" onClick={() => { setComposerToolsOpen(false); setTakeoutSheetOpen(true) }} disabled={isGenerating}>
+            <span aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="9" cy="23" r="3" /><circle cx="24" cy="23" r="3" /><path d="M12 23h9l3-8h-6l-2 5h-6M18 10h5l1 5M6 12h8v6H6z" /></svg></span>
+            <strong>外卖</strong>
+          </button>}
           <button className="reply-helper-action image-send-action" aria-label="发送图片或视频" onClick={() => chatImageInputRef.current?.click()} disabled={imageBusy || pendingImages.length >= CHAT_IMAGE_LIMIT}>
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="2" /><circle cx="12" cy="12" r="2" /><path d="m7 23 6-6 4 4 3-3 5 5" /></svg></span>
             <strong>{imageBusy ? '处理中…' : '图片/视频'}</strong>
@@ -7169,6 +7219,7 @@ function App() {
       onClose={() => setPhoneGiftSheetOpen(false)}
       onSend={async (item, character, note, destinationId) => { setPhoneGiftSheetOpen(false); await sendPhoneGift(item, character, note, destinationId) }} /></div>}
     {transferSheetOpen && activeConversation?.phone && <TransferSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} onSend={sendTransfer} onClose={() => setTransferSheetOpen(false)} />}
+    {takeoutSheetOpen && activeConversation?.phone && <TakeoutSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} balance={readPoints().balances.user || 0} onSend={sendTakeout} onClose={() => setTakeoutSheetOpen(false)} />}
     {redPacketView && activeConversation && (() => { const list = readRedPackets(); const found = findRedPacket(list, activeConversation.id, redPacketView.info, redPacketView.near); return <RedPacketDetail info={redPacketView.info} packet={found} ordinal={found ? redPacketOrdinal(list, found) : undefined} onClose={() => setRedPacketView(null)} /> })()}
     {viewerImage && <div className="chat-image-viewer" role="dialog" aria-modal="true" aria-label="查看图片" onClick={() => setViewerImage(null)}><img src={viewerImage.dataUrl} alt="" /><button type="button" aria-label="关闭图片">×</button></div>}
 
@@ -7398,7 +7449,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v473 · 2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v474 · 2026.12.28 🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
