@@ -375,6 +375,23 @@ export function bigTwoNoteLive(state: BigTwoState | undefined, now = Date.now())
   return state.winner === undefined || now - (state.finishedAt || 0) <= 10 * 60 * 1000
 }
 
+/**
+ * v470 结算积分（潮汕常见算法）：每个输家按剩牌数给赢家，剩 10–12 张翻倍，一张没出（13 张）翻三倍。
+ * 返回每个座位的增减（赢家 = 三家之和）。
+ */
+export function bigTwoScores(state: BigTwoState) {
+  const deltas = state.seats.map(() => 0)
+  if (state.winner === undefined) return deltas
+  state.seats.forEach((_, seat) => {
+    if (seat === state.winner) return
+    const left = state.hands[seat].length
+    const pay = left * (left >= 13 ? 3 : left >= 10 ? 2 : 1)
+    deltas[seat] -= pay
+    deltas[state.winner!] += pay
+  })
+  return deltas
+}
+
 export function bigTwoTexts(kind: 'start' | 'end' | 'quit', state: BigTwoState, userName: string) {
   const nameAt = (seat: number) => seat === 0 ? userName : state.seats[seat]?.name || '某人'
   const players = state.seats.map((_, seat) => nameAt(seat)).join('、')
@@ -382,5 +399,7 @@ export function bigTwoTexts(kind: 'start' | 'end' | 'quit', state: BigTwoState, 
   if (kind === 'quit') return { text: '🃏 锄大地散局了', history: `刚才那桌锄大地（${players}）没打完就散了。` }
   const winner = state.winner ?? 0
   const rest = state.seats.map((_, seat) => seat).filter((seat) => seat !== winner).map((seat) => `${nameAt(seat)} ${state.hands[seat].length} 张`).join(' · ')
-  return { text: `🃏 锄大地：${nameAt(winner)} 先出完，赢了！剩牌：${rest}`, history: `群里刚打完一局锄大地：${nameAt(winner)} 先出完赢了；其他人剩牌：${rest}。` }
+  const scores = bigTwoScores(state)
+  const money = state.seats.map((_, seat) => `${nameAt(seat)} ${scores[seat] > 0 ? '+' : ''}${scores[seat]}`).join(' · ')
+  return { text: `🃏 锄大地：${nameAt(winner)} 先出完，赢了！剩牌：${rest}\n⚖️ 积分：${money}`, history: `群里刚打完一局锄大地：${nameAt(winner)} 先出完赢了；其他人剩牌：${rest}。按剩牌算积分（真扣真加）：${money}。` }
 }

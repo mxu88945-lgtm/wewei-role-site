@@ -43,7 +43,7 @@ import PhoneGifts, { PhoneGiftCard } from './PhoneGifts'
 import { addPhoneGift, parsePhoneGiftLine, buildPhoneGiftMemoryNote, phoneGiftMessage, phoneGiftReactionPrompt, readPhoneGifts, setPhoneGiftReaction, writePhoneGifts, type PhoneGiftItem } from './phoneGifts'
 import PhoneGames, { PhoneGameCard } from './PhoneGames'
 import { PhoneBigTwoBanner, PhoneBigTwoSetup, PhoneBigTwoTable } from './PhoneBigTwo'
-import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState } from './bigTwo'
+import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState, bigTwoScores } from './bigTwo'
 import { buildPhoneGameNote, isPhoneGameLive, nextPhoneGame, phoneGameSpeakers, phoneGameText, type GamePlayer, type PhoneGameKind, type PhoneGameRound, type TruthMode } from './phoneGames'
 import { collageAvatar, phoneAvatarSignature, squareAvatarFromFile } from './groupAvatar'
 import { PHONE_POINTS_EVENT, addPoints, applyMessagePoints, buildPointsNote, readPoints, writePoints } from './phonePoints'
@@ -6131,7 +6131,14 @@ function App() {
     if (after === before) return
     patchPhoneConversation(conversationId, (item) => readBigTwo(item.phone?.bigTwo)?.id === before.id ? { ...item, phone: { ...item.phone!, bigTwo: after } } : item)
     const moment = bigTwoMoment(before, after)
-    if (moment?.kind === 'end') { whenPhoneIdle(conversationId, () => { postBigTwoLine(conversationId, 'end', after); bigTwoTalk(conversationId, moment) }); return }
+    if (moment?.kind === 'end') {
+      // v470 真扣真加：她自己记在 'user' 名下
+      const scores = bigTwoScores(after)
+      let points = readPoints()
+      after.seats.forEach((seat, index) => { if (scores[index]) points = addPoints(points, index === 0 ? 'user' : seat.id, scores[index], `锄大地${scores[index] > 0 ? '赢' : '输'}`, Date.now()) })
+      writePoints(points)
+      whenPhoneIdle(conversationId, () => { postBigTwoLine(conversationId, 'end', after); bigTwoTalk(conversationId, moment) }); return
+    }
     if (moment) bigTwoTalk(conversationId, moment)
   }
   const playBigTwoCards = (conversationId: string, cards: number[]) => {
@@ -7098,7 +7105,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v469 · 2026.12.28 🃏 小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v470 · 2026.12.28 🃏 锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
