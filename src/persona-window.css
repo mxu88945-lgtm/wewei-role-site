@@ -689,3 +689,7 @@ html[data-standalone][data-kb] .persona-list-tail { height: var(--persona-scroll
 /* v361：独立窗口气泡往屏幕两边拉宽——左右只留 8px（原来左 18px、右 42px 给跳转按钮；按钮是浮层，不占位）。 */
 .chat-page.persona-window-page .message-list.persona-message-list { padding-left: 8px; padding-right: 8px; }
 
+/* v484 平铺版：图片单独一个气泡 */
+.message-flat-images { max-width: 100%; }
+.message-flat-images .persona-message-images { margin: 0; }
+.message-flat-images .persona-message-images button { box-shadow: 0 4px 14px rgba(40, 40, 60, .12); }

@@ -988,10 +988,13 @@ export default function PersonaWindowPage(props: Props) {
         const avatar = isUser ? identity.avatar : guestSpeaker ? (isImageAvatar(guestSpeaker.avatar) ? guestSpeaker.avatar : undefined) : activeCharacter.avatar
         const look = messageThemeLayout(props.themeMode || '', props.chatLayout || 'flat', message.role)
         const avatarNode = <div className="message-avatar">{avatar ? <img src={avatar} alt="" /> : emojiAvatar || name.slice(-1)}</div>
+        const imagesNode = message.images?.length ? <div className={`message-images persona-message-images count-${Math.min(message.images.length, 4)}`}>{message.images.map((image, imageIndex) => <button type="button" key={image.id} aria-label="查看图片" {...tap(() => setViewerImage({ images: message.images || [], index: imageIndex }))}><img src={image.dataUrl} alt="" loading="lazy" decoding="async" draggable={false} style={message.images!.length === 1 && image.width && image.height ? { aspectRatio: `${image.width} / ${image.height}` } : undefined} /></button>)}</div> : null
+        // v484 平铺版：图片单独一个气泡，不跟文字挤在同一个框里。
+        const flatRest = Boolean((isUser && message.gift) || message.quote || message.attachments?.length || message.text.trim() || streamingNow)
         const content = <>
               {isUser && message.gift ? <PersonaGiftCard gift={message.gift} from={identity.name || '我'} to={activeCharacter.name} /> : null}
               {message.quote && <div className="persona-message-quote"><b>{message.quote.author}：</b>{message.quote.text}</div>}
-              {message.images?.length ? <div className={`message-images persona-message-images count-${Math.min(message.images.length, 4)}`}>{message.images.map((image, imageIndex) => <button type="button" key={image.id} aria-label="查看图片" {...tap(() => setViewerImage({ images: message.images || [], index: imageIndex }))}><img src={image.dataUrl} alt="" loading="lazy" decoding="async" draggable={false} style={message.images!.length === 1 && image.width && image.height ? { aspectRatio: `${image.width} / ${image.height}` } : undefined} /></button>)}</div> : null}
+              {look.layout === 'flat' && !look.archive ? null : imagesNode}
               {message.attachments?.length ? <div className="persona-attachment-list" aria-label="消息文件">{message.attachments.map((attachment) => <div className="persona-attachment-card" key={attachment.id}><span aria-hidden="true">📄</span><div><strong>{attachment.name}</strong><small>{attachmentSizeLabel(attachment.size)}{attachment.truncated ? ' · 过长，已保存前 20 万字' : ' · 只读参考'}</small></div></div>)}</div> : null}
               {streamingNow && (!message.text || isPendingAssistantText(message.text)) ? <div className="persona-typing">（{name}正在回应…）</div> : (message.text.trim() ? <MessageContent text={isUser ? (mentionNames ? stripGroupMentions(message.text, mentionNames) : message.text) : personaReplyText(message.text)} role={message.role} character={activeCharacter} userName={identity.name} streaming={streamingNow} noStatus layout={look.layout} paper={look.paper} /> : null)}
         </>
@@ -1012,7 +1015,8 @@ export default function PersonaWindowPage(props: Props) {
         return <div key={message.id} data-message-id={message.id} className={look.rowClass}>
           {look.archive === 'pudding' ? <><PuddingCapsule name={name} avatar={avatar} user={isUser} /><PuddingLetter user={isUser} actions={actionRow}>{content}</PuddingLetter></> : look.archive ? <><ArchiveHeading theme={look.archive} name={name} avatar={avatar} user={isUser} /><div className="archive-body">{content}</div></> : look.layout === 'flat' ? <div className="message-line message-line-flat">
             <div className="message-author">{avatarNode}<span>{name}</span></div>
-            <div className="message-flat-body">{content}</div>
+            {imagesNode && <div className="message-flat-images">{imagesNode}</div>}
+            {flatRest && <div className="message-flat-body">{content}</div>}
           </div> : <div className="message-line message-line-bubble">
             {avatarNode}
             <div className="message-bubble-column"><span className="message-bubble-author">{name}</span>{content}</div>
@@ -1043,11 +1047,8 @@ export default function PersonaWindowPage(props: Props) {
       {quoteDraft && <div className="persona-quote-draft" aria-label="引用回复"><span><b>{quoteDraft.author}：</b>{quoteDraft.text}</span><button type="button" aria-label="取消引用" onClick={() => setQuoteDraft(null)}>×</button></div>}
       {pausedNow && thread?.pause && <div className="persona-editing-hint persona-pause-hint" role="status"><span>🌙 {activeCharacter.name}暂停了这段对话，还剩 {formatLeft(thread.pause.until - Date.now())}{thread.pause.reason ? ` ·「${thread.pause.reason}」` : ''}</span></div>}
       {editingMessageId !== null && <div className="persona-editing-hint" aria-label="正在编辑"><span>正在编辑已发送的消息，发送后替换原文</span><button type="button" aria-label="取消编辑" onClick={() => { setEditingMessageId(null); setDraft(''); setPendingImages([]); setPendingAttachments([]) }}>×</button></div>}
-      <button className="composer-plus" aria-label="更多：图片、文件或礼物" aria-expanded={plusOpen} {...tap(() => setPlusOpen((open) => !open))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-      {plusOpen && <div className="persona-plus-menu" role="menu">
-        <button type="button" role="menuitem" {...tap(() => { setPlusOpen(false); attachmentInputRef.current?.click() })}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m4.5 17 4.8-4.6 3.4 3.1 2.6-2.3 4.2 3.8" /></svg>图片或文件</button>
-        <button type="button" role="menuitem" {...tap(() => { setPlusOpen(false); setGiftSheetOpen(true) })}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="9" width="16" height="11" rx="2" /><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9Zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9Z" /></svg>礼物</button>
-      </div>}
+      {/* v484 ＋ 直接打开系统的「照片图库 / 拍照 / 选取文件」，不再先弹一层「图片或文件」；礼物在设置抽屉「礼物」里打开图鉴送。 */}
+      <button className="composer-plus" aria-label="图片或文件" {...tap(() => attachmentInputRef.current?.click())}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       {/* v294：群聊不再在输入框上方摆头像条，打 @ 弹出点名列表（和顾祁砚一样藏起来） */}
       <textarea ref={textareaRef} rows={1} value={draft} onChange={(event) => { const next = event.target.value; if (groupOn && typedMentionTrigger(draft, next)) { event.currentTarget.blur(); setMentionOpen(true) } setDraft(next) }} onFocus={() => { setPersonaJump((current) => ({ ...current, visible: false })); if (personaJumpHideTimer.current) window.clearTimeout(personaJumpHideTimer.current) }} placeholder={generating ? '可以先写下一条，停止后再发送' : pausedNow ? `写一句话，递「申请继续」给${activeCharacter.name}` : groupOn ? '对大家说……（打 @ 点名）' : `对${activeCharacter.name}说……`} />
       <button className={`send-button ${generating ? 'stop' : ''}`} aria-label={generating ? '停止生成' : '发送'} {...tap(send)}>{generating ? '■' : '↑'}</button>

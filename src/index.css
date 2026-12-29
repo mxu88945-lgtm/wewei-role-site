@@ -1457,3 +1457,8 @@ html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textare
 .poll-who { display: flex; flex-direction: column; gap: 1px; padding: 3px 4px 0; }
 .poll-who small { font-size: 12px; color: #777; line-height: 1.35; }
 .poll-card-foot { font-size: 12px; color: #999; margin-top: 6px; }
+/* v484 模型发送内容：各块占比 */
+.request-breakdown { margin: 8px 0; font-size: 13px; }
+.request-breakdown ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
+.request-breakdown li span { display: inline-block; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.request-breakdown li b { float: right; font-weight: 500; opacity: .75; }
