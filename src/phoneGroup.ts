@@ -131,6 +131,36 @@ export function buildPhoneGroupBackground(members: Character[]) {
   return `这是“小手机”群的综合世界观。群里每位成员都是在惟境里演角色卡的 AI，各自演过不同的故事；以下是他们演过的角色的人设与世界观，是戏外聊天的共同背景，不是要在群里继续扮演的设定。群成员彼此都看得到。\n\n${blocks.join('\n\n')}`
 }
 
+/** v485 瘦身：群综合世界观里，没被最近聊到的成员只留标题 + 一句简介（说话人自己的人设本来就在角色卡里，也只留简介）。 */
+export function slimPhoneGroupBackground(background: string, names: string[], fullNames: Set<string>) {
+  if (!background.trim() || !names.length) return background
+  const heads = names.map((name) => ({ name, at: background.indexOf(`【${name}`) })).filter((item) => item.at >= 0).sort((a, b) => a.at - b.at)
+  if (!heads.length) return background
+  let out = background.slice(0, heads[0].at)
+  heads.forEach((head, index) => {
+    const block = background.slice(head.at, index + 1 < heads.length ? heads[index + 1].at : background.length)
+    if (fullNames.has(head.name)) { out += block; return }
+    const newline = block.indexOf('\n')
+    const title = newline > 0 ? block.slice(0, newline) : block.trim()
+    const body = newline > 0 ? block.slice(newline + 1).replace(/^人物背景：\s*/, '').replace(/\s+/g, ' ').trim() : ''
+    out += `${title}${body ? `\n简介：${clip(body, 120)}` : ''}\n\n`
+  })
+  return out.trimEnd()
+}
+
+/** v485 最近几条里被提到的人（全名、去姓的名字、@），他的人设和档案才推全的。 */
+export function recentlyMentionedIds(people: Array<{ id: string; name: string }>, texts: string[]) {
+  const joined = texts.join('\n')
+  const ids = new Set<string>()
+  for (const person of people) {
+    const name = person.name.trim()
+    if (!name) continue
+    const given = name.length >= 3 ? name.slice(1) : ''
+    if (joined.includes(name) || (given && joined.includes(given))) ids.add(person.id)
+  }
+  return ids
+}
+
 export type PhoneArchiveSource = {
   character: Character
   conversation?: Conversation
@@ -147,7 +177,7 @@ const tail = (messages: Message[], names: (message: Message) => string, count: n
   .join('\n')
 
 /** 每位成员绑定的“过往戏份档案”：对话摘要、长期记忆、角色记忆和最近几句。 */
-export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: string, userName: string, nameOf: (message: Message) => string, cameos?: PhoneCameoArchive | null) {
+export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: string, userName: string, nameOf: (message: Message) => string, cameos?: PhoneCameoArchive | null, fullIds?: Set<string>) {
   // v436 客串近况：他最后一份档案后面接他去别人戏里客串的那段（没有客串 = 不加，档案逐字不变）。
   const lastIndexOf = (id: string) => sources.map((source) => source.character.id).lastIndexOf(id)
   const visitAfter = (index: number) => {
@@ -158,6 +188,12 @@ export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: stri
   const blocks = sources.map(({ character, conversation, characterMemories, longMemories, extra }, index) => {
     if (!conversation) return [`【${character.name}的剧情档案】还没有绑定过往对话。`, visitAfter(index)].filter(Boolean).join('\n\n')
     const own = character.id === speakerId
+    // v485 瘦身：最近没被提到的群友，档案只留一句摘要；提到谁再推谁的全档案。
+    if (!own && fullIds && !fullIds.has(character.id)) {
+      if (extra) return ''
+      const gist = conversation.contextSummary?.trim() ? clip(conversation.contextSummary.replace(/\s+/g, ' '), 160) : ''
+      return `【${character.name}的剧情档案（简）｜来自对话「${conversation.title}」】${gist ? `\n${gist}` : ''}`
+    }
     const memories = [
       ...characterMemories.filter((entry) => entry.enabled !== false).map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
       ...longMemories.map((entry) => `${entry.title ? `${entry.title}：` : ''}${entry.content}`),
@@ -173,7 +209,7 @@ export function buildPhoneArchive(sources: PhoneArchiveSource[], speakerId: stri
     return visit ? `${block}\n\n${visit}` : block
   })
   const cameoNote = cameos && (Object.keys(cameos.hosted).length || Object.keys(cameos.visits).length) ? '「客串近况」是长剧情里的跨世界观客串：谁来谁的戏里客串过、正在客串，大家都知道；客串者在别人戏里演的是别人的故事，跟他自己的戏不是一回事。' : ''
-  return `【小手机｜成员剧情档案｜大家互相公开】\n这些档案所有人都看过，彼此透明：别人演过什么、跟${userName}在戏里发生过什么、各自的人物关系和故事背景，你都知道，可以直接聊、对比、吐槽、拿来调侃。自己那份你最熟，细节最清楚；别人的你看过但只记得大概，别编档案里没有的细节。同一个人可能有好几份档案，那是他演过的不同的戏，彼此是不同的故事，别混在一起。${cameoNote}论坛上的帖子是大家用戏内身份发的调侃，群里提起时当作“戏里那个身份发的帖”来聊，你在群里本人仍是戏外的 AI，别混淆。\n\n${blocks.join('\n\n')}`
+  return `【小手机｜成员剧情档案｜大家互相公开】\n这些档案所有人都看过，彼此透明：别人演过什么、跟${userName}在戏里发生过什么、各自的人物关系和故事背景，你都知道，可以直接聊、对比、吐槽、拿来调侃。自己那份你最熟，细节最清楚；别人的你看过但只记得大概，别编档案里没有的细节。同一个人可能有好几份档案，那是他演过的不同的戏，彼此是不同的故事，别混在一起。${cameoNote}论坛上的帖子是大家用戏内身份发的调侃，群里提起时当作“戏里那个身份发的帖”来聊，你在群里本人仍是戏外的 AI，别混淆。${fullIds ? '标了（简）的是最近没聊到的人，你只记得个大概；聊到谁再细想。' : ''}\n\n${blocks.filter(Boolean).join('\n\n')}`
 }
 
 /** v412：小手机里像微信打字——一句一行、不写动作旁白；没说出口的那句放进 [心声:…]（只在头像上点开看）。 */
