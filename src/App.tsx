@@ -19,7 +19,7 @@ import PresetEditor from './PresetEditor'
 import CharacterCardManager from './CharacterCardManager'
 import { GreetingPicker, GroupGreetingPicker, ImportPreview, type GroupGreetingChoice } from './ImportFlow'
 import MentionPicker from './MentionPicker'
-import { prewarmAvatarThumbnails } from './avatarThumbnail'
+import { loadAvatarThumbnail, needsAvatarThumbnail, prewarmAvatarThumbnails } from './avatarThumbnail'
 import MessageContent, { isPendingAssistantText } from './MessageContent'
 import PhoneStatusWidget from './PhoneStatusWidget'
 import PhoneLockScreen from './PhoneLockScreen'
@@ -85,6 +85,7 @@ import { NOTICE_DURATIONS, activeNotice, noticeRemaining, buildNoticeNote, findA
 import { assignChatGroup, chatGroupNames, groupConversations, setChatGroupMembers } from './chatGroups'
 import { assignLibraryGroup, libraryPlacementDraft, preserveLibraryPlacement, autoOrganizeLibraryCharacters, setLibraryGroupMembers, effectiveLibraryRole, groupLibraryCharacters, LIBRARY_ROLE_LABELS, libraryGroupNames } from './characterLibraryGroups'
 import { activeCharacterMemory, characterMemoryEntryFromConversation, characterMemoryExtractionPrompt, characterMemorySummaryProtocol, parseCharacterMemoryCandidates, splitCharacterMemorySummary } from './characterMemory'
+import { buildAvatarLooksNote, readAvatarLooks, refreshAvatarLooks, type AvatarPerson } from './avatarLooks'
 import { ChatApiError, completeChat, completeChatWithTools, testApiConnection, type ApiConfig, type CompletionActivity, type CompletionOptions } from './chatApi'
 import { callTool, fetchToolDefinitions, readToolServiceConfig, wantsRoleTools, saveToolServiceConfig, DEFAULT_TOOL_SERVICE_URL, type ToolServiceConfig } from './toolService'
 import { buildChatPrompt, coreMemoryChunks, storyHistoryWindow, storyLoreChunks } from './promptBuilder'
@@ -3349,6 +3350,7 @@ function App() {
     const actorContinuityAnchor = isGroup && !isPhone ? findLatestActorContinuityAnchor(nextMessages, speaker.id, speaker.name) : ''
     // v474 她点给他的外卖送到了、他还没反应过：这一轮带一句私下说明，回复成功后记为已反应。
     const takeoutDelivered = isPhone ? pendingDeliveredToMe(nextMessages, speaker.id, Date.now()) : []
+    const phoneAvatarPeople: AvatarPerson[] = isPhone ? [...(conversation.phone?.dm ? [speaker] : (conversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]).map((member) => ({ id: member.id, name: member.name, avatar: member.avatar })), { id: 'user', name: identity.name, avatar: phoneIdentity.avatar }] : []
     const phonePreset = isPhone ? (() => {
       const members = (conversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]
       // 私聊：TA 群里的每个人的剧情档案和人设都看得到（大家互相透明）。
@@ -3394,10 +3396,12 @@ function App() {
       // v450 愿望板：也只给管理员本人——怎么【记下】+ 板上已经有的（别重复记）。
       const adminNote = groupAdmins.includes(speaker.id) ? [buildPhoneAdminNote(identity.name, groupAdmins.filter((id) => id !== speaker.id).map((id) => characters.find((item) => item.id === id)?.name || '').filter(Boolean)), buildPhoneWishNote(identity.name), buildPhoneWishBoardNote(conversation.phone?.wishes)].filter(Boolean).join('\n') : ''
       const noticeNote = conversation.phone?.dm ? `${funNote}\n${reactNote}` : [funNote, adminNote, reactNote, theaterAfter, theaterNote, buildNoticeNote(activeNotice(conversation.phone?.notice), identity.name), (() => { const story = phoneStoryNoteRef.current; return story && story.conversationId === conversation.id ? story.note : '' })()].filter(Boolean).join('\n\n')
+      // v482 大家看得到彼此的头像：每张头像看一次写成一句描述，这里只带文字。
+      const avatarNote = buildAvatarLooksNote(phoneAvatarPeople, readAvatarLooks())
       const pointsNote = buildPointsNote(readPoints(), [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name)
       const giftNote = buildPhoneGiftMemoryNote(readPhoneGifts(), speaker.id, identity.name)
       const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (!conversation.phone?.dm && !readBigTwo(conversation.phone?.bigTwo) && !readUndercover(conversation.phone?.undercover) && !recentGameInvite(nextMessages, Date.now()) && (conversation.participantIds || []).length >= 3 ? '\n' + buildGameInviteNote(identity.name) : '') + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
-      return [conversation.phone?.dm ? phoneDmRules(speaker.name, identity.name) : phoneModeRules(speaker.name, members.map((member) => member.name), identity.name, { allowQuit: conversation.phone?.allowQuit, allowKick: conversation.phone?.allowKick, allowForumShare: conversation.phone?.allowForumShare }), realWorld, noticeNote, pointsNote, shopNote, giftNote, mateBackground, dmBackground, dmPeek, privateDmMemory, backstageDmMemory, channelBackstage, buildPhoneArchive(sources, speaker.id, identity.name, (message) => (message.characterId && characters.find((item) => item.id === message.characterId)?.name) || sources.find((source) => source.conversation?.messages.includes(message))?.character.name || nameOf(message), collectPhoneCameos({ members: [...members, ...dmMates], boundIds: bindingsOf, conversations, characters, userName: identity.name })),
+      return [conversation.phone?.dm ? phoneDmRules(speaker.name, identity.name) : phoneModeRules(speaker.name, members.map((member) => member.name), identity.name, { allowQuit: conversation.phone?.allowQuit, allowKick: conversation.phone?.allowKick, allowForumShare: conversation.phone?.allowForumShare }), realWorld, avatarNote, noticeNote, pointsNote, shopNote, giftNote, mateBackground, dmBackground, dmPeek, privateDmMemory, backstageDmMemory, channelBackstage, buildPhoneArchive(sources, speaker.id, identity.name, (message) => (message.characterId && characters.find((item) => item.id === message.characterId)?.name) || sources.find((source) => source.conversation?.messages.includes(message))?.character.name || nameOf(message), collectPhoneCameos({ members: [...members, ...dmMates], boundIds: bindingsOf, conversations, characters, userName: identity.name })),
         // 人格窗口 → 小手机：只给正在说话的这个角色，群里其他人看不到。自动按角色 id 匹配，外加手动绑定的（只取跟说话人对应的）。
         (() => {
           if (!isPersonaStoreHydrated()) return ''
@@ -3743,6 +3747,7 @@ function App() {
       setChatError(`请先为 ${speaker.name} 配置完整的 API 渠道。`)
       return nextMessages
     }
+    if (conversation.phone) void refreshAvatarLooks([...(conversation.phone.dm ? [speaker] : (conversation.participantIds || []).map((id) => characters.find((item) => item.id === id)).filter(Boolean) as Character[]).map((member) => ({ id: member.id, name: member.name, avatar: member.avatar })), { id: 'user', name: phoneIdentity.name, avatar: phoneIdentity.avatar }], resolvedSpeakerApi, async (avatar) => needsAvatarThumbnail(avatar) ? loadAvatarThumbnail(avatar, 256).catch(() => avatar) : avatar)
     const conversationId = conversation.id
     if (generationControllers.current.has(conversationId)) return nextMessages
     // v452 这一轮里她刚撤回的那条：请求和写回都用已撤回的版本。
@@ -7530,7 +7535,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v481 · 2026.12.28 🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v482 · 2026.12.29 🖼️ 小手机里大家知道彼此头像长啥样了（包括你的）：每张头像只看一次记成一句话，换头像他们也会发现。v481：🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
