@@ -101,7 +101,7 @@ export default function PhoneDiary({ members, conversations, userName, api, onPu
       })}</div>
     </section>
 
-    <div className="phone-diary-head"><div><strong>{userName}的私人日记</strong><small>他们每篇各自花 5 积分解锁</small></div><button type="button" onClick={() => setCompose(!compose)}>{compose ? '收起' : '＋ 写日记'}</button></div>
+    <div className="phone-diary-head"><div><strong>{userName}的私人日记</strong><small>他们每篇各自花 5 金币解锁</small></div><button type="button" onClick={() => setCompose(!compose)}>{compose ? '收起' : '＋ 写日记'}</button></div>
     {compose && <section className="moment-compose phone-diary-compose">
       <input value={title} maxLength={50} onChange={(event) => setTitle(event.target.value)} placeholder="日记标题（可不写）" />
       <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} placeholder="写给自己看的……" />
@@ -112,12 +112,12 @@ export default function PhoneDiary({ members, conversations, userName, api, onPu
       </div>
       <div className="moment-compose-actions"><button type="button" onClick={resetCompose}>取消</button><button type="button" className="primary" disabled={imageBusy || (!body.trim() && !images.length)} onClick={saveEntry}>{editingId ? '保存修改' : '锁进日记'}</button></div>
     </section>}
-    {!state.entries.length && <div className="privacy-note">还没有日记。你写下正文后，他们只能看见标题；谁真想偷看，谁自己掏 5 积分。</div>}
+    {!state.entries.length && <div className="privacy-note">还没有日记。你写下正文后，他们只能看见标题；谁真想偷看，谁自己掏 5 金币。</div>}
     {state.entries.map((entry) => <article key={entry.id} className="phone-diary-entry">
       <header><div><strong>{entry.title}</strong><small>{when(entry.updatedAt)}{entry.updatedAt !== entry.createdAt ? ' · 已修改' : ''}</small></div><button type="button" onClick={() => editEntry(entry)}>编辑</button><button type="button" className="danger" onClick={() => { if (window.confirm(`删除《${entry.title}》？`)) saveState({ ...state, entries: state.entries.filter((item) => item.id !== entry.id) }) }}>删除</button></header>
       {entry.body && <p>{entry.body}</p>}
       {entry.images?.length ? <div className={`forum-images count-${Math.min(entry.images.length, 3)}`}>{entry.images.map((image) => <button key={image.id} type="button" aria-label="查看日记大图" onClick={() => setViewer(image.dataUrl)}><img src={image.dataUrl} alt="" loading="lazy" /></button>)}</div> : null}
-      <footer>{entry.unlockedBy.length ? <>已解锁：{entry.unlockedBy.map((id) => members.find((member) => member.id === id)?.name || '已离开的角色').join('、')}</> : '🔒 暂时没人舍得花积分'}</footer>
+      <footer>{entry.unlockedBy.length ? <>已解锁：{entry.unlockedBy.map((id) => members.find((member) => member.id === id)?.name || '已离开的角色').join('、')}</> : '🔒 暂时没人舍得花金币'}</footer>
     </article>)}
   </div>
 }

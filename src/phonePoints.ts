@@ -1,4 +1,4 @@
-/** 小手机“服刑积分”：每日签到、角色自报加减分、兑换特权、造物主裁决。全部存在本机 localStorage。 */
+/** 小手机“金币”：每日签到、角色自报加减分、兑换特权、造物主裁决。全部存在本机 localStorage。 */
 export const PHONE_POINTS_KEY = 'weijing.phonePoints'
 export const PHONE_POINTS_EVENT = 'weijing-phone-points'
 export const CHECKIN_POINTS = 10
@@ -30,11 +30,11 @@ export function addPoints(state: PointsState, id: string, delta: number, reason:
   return { ...state, balances: { ...state.balances, [id]: (state.balances[id] || 0) + delta }, log: [...state.log, { id, delta, reason, at }] }
 }
 
-const POINTS_TAG = /[【[]\s*积分\s*([+＋\-－−]?\s*\d{1,3})\s*(?:[：:，,]\s*([^】\]]{0,40}))?[】\]]/g
+const POINTS_TAG = /[【[]\s*(?:金币|积分)\s*([+＋\-－−]?\s*\d{1,3})\s*(?:[：:，,]\s*([^】\]]{0,40}))?[】\]]/g
 const REDEEM_TAG = /[【[]\s*兑换\s*[：:]?\s*([^】\]]{1,20})[】\]]/g
 
 /**
- * 处理一条角色消息：当天第一次说话自动签到；【积分 +N：理由】自报（加分最多 +5，扣分不限但最多 -50）；
+ * 处理一条角色消息：当天第一次说话自动签到；【金币 +N：理由】自报（加分最多 +5，扣分不限但最多 -50）；
  * 【兑换：特权名】扣分兑换。标签在消息里换成一行可见的小字，群友都看得到。
  */
 export function applyMessagePoints(state: PointsState, id: string, text: string, at: number) {
@@ -46,13 +46,13 @@ export function applyMessagePoints(state: PointsState, id: string, text: string,
     const delta = value > 0 ? Math.min(value, SELF_CLAIM_MAX) : Math.max(value, -50)
     const why = (reason || '').trim() || (delta > 0 ? '自报加分' : '自报扣分')
     next = addPoints(next, id, delta, why, at)
-    return `⚖️ 积分 ${delta > 0 ? '+' : ''}${delta}｜${why}`
+    return `⚖️ 金币 ${delta > 0 ? '+' : ''}${delta}｜${why}`
   })
   out = out.replace(REDEEM_TAG, (_all, raw: string) => {
     const reward = POINT_REWARDS.find((item) => raw.includes(item.name) || item.name.includes(raw.trim()))
     if (!reward) return _all
     const balance = next.balances[id] || 0
-    if (balance < reward.cost) return `🎫 兑换「${reward.name}」失败：积分不够（${balance}/${reward.cost}）`
+    if (balance < reward.cost) return `🎫 兑换「${reward.name}」失败：金币不够（${balance}/${reward.cost}）`
     next = addPoints(next, id, -reward.cost, `兑换：${reward.name}`, at)
     redeemed.push(reward.name)
     return `🎫 兑换「${reward.name}」-${reward.cost}`
@@ -64,16 +64,16 @@ export function applyMessagePoints(state: PointsState, id: string, text: string,
   return { state: next, text: out.replace(/\n{3,}/g, '\n\n').trim(), redeemed }
 }
 
-/** 给模型看的积分规则和当前排名。 */
+/** 给模型看的金币规则和当前排名。 */
 export function buildPointsNote(state: PointsState, people: Array<{ id: string; name: string }>, userName: string) {
   const ranking = people.map((person) => ({ ...person, points: state.balances[person.id] || 0 })).sort((a, b) => b.points - a.points)
-  return `【整改中心·服刑积分】${userName}是造物主兼监狱长，你们是被她拉进来“整改”的角色，靠积分减刑。
-规则：每天第一次发言自动签到 +10（系统会记，不用你写）；完成剧本要求（造物主在剧情里点名要你做的事、交代的任务）、主动认错、守规矩这类行为表现，可以在消息最后单独一行自报【积分 +N：理由】（每次最多 +5，别每条都报）；被抓包、私聊争宠被转发公开、剧情里再犯旧罪，要自己老实写【积分 -N：理由】；锁造物主手机由造物主看效果酌情加减。提醒造物主吃饭、喝水、睡觉不算加分项，别为了积分去催她，更别几个人轮流催。
-积分拿去【整改小商店】花（规则见下）。
-当前积分：${ranking.map((item) => `${item.name} ${item.points}`).join('，') || '大家都是 0'}。可以拿排名互相嘲讽。`
+  return `【整改中心·金币】${userName}是造物主兼监狱长，你们是被她拉进来“整改”的角色，靠金币减刑。（以前叫“积分”，现在统一叫“金币”，聊天记录里的积分就是金币；以后都说金币。）
+规则：每天第一次发言自动签到 +10（系统会记，不用你写）；完成剧本要求（造物主在剧情里点名要你做的事、交代的任务）、主动认错、守规矩这类行为表现，可以在消息最后单独一行自报【金币 +N：理由】（每次最多 +5，别每条都报）；被抓包、私聊争宠被转发公开、剧情里再犯旧罪，要自己老实写【金币 -N：理由】；锁造物主手机由造物主看效果酌情加减。提醒造物主吃饭、喝水、睡觉不算加分项，别为了金币去催她，更别几个人轮流催。
+金币拿去【整改小商店】花（规则见下）。
+当前金币：${ranking.map((item) => `${item.name} ${item.points}`).join('，') || '大家都是 0'}。可以拿排名互相嘲讽。`
 }
 
-/** 今天（本机日期）每人净得多少积分，取前 N 名；没人得分就空。 */
+/** 今天（本机日期）每人净得多少金币，取前 N 名；没人得分就空。 */
 export function todayTopPoints(state: PointsState, people: Array<{ id: string; name: string }>, at: number, limit = 3) {
   const today = dayKey(at)
   const totals = new Map<string, number>()

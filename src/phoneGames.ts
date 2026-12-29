@@ -117,7 +117,7 @@ export function phoneGameSpeakers(round: PhoneGameRound, liveIds: string[]) {
 export function buildPhoneGameNote(round: PhoneGameRound | undefined, speakerId: string, userName: string) {
   if (!round) return ''
   return `【当前群互动游戏｜程序已抽签，不能修改结果】\n${phoneGameText(round)}
-本轮你只扮演自己，不代替其他参与者作答或行动；抽签、牌面、胜负已经确定，不能自行重抽、改牌或扣加积分。
-${round.kind === 'poker' ? '按自己拿到的牌和输赢接话，可以互相打趣；没有筹码和积分输赢。' : round.targetId === speakerId ? '本轮抽中你，请先按题目用自己的语气作答或完成文字互动，可以拒绝或说跳过。需要别人回应时，向对方提问并等对方回答。' : round.targetId === 'user' ? `本轮抽中${userName}，等她自己回答，可以短暂起哄或接话，不能替她编答案。` : '本轮抽中别人，可以回应他已说的话，不能替他完成任务。'}
+本轮你只扮演自己，不代替其他参与者作答或行动；抽签、牌面、胜负已经确定，不能自行重抽、改牌或扣加金币。
+${round.kind === 'poker' ? '按自己拿到的牌和输赢接话，可以互相打趣；没有筹码和金币输赢。' : round.targetId === speakerId ? '本轮抽中你，请先按题目用自己的语气作答或完成文字互动，可以拒绝或说跳过。需要别人回应时，向对方提问并等对方回答。' : round.targetId === 'user' ? `本轮抽中${userName}，等她自己回答，可以短暂起哄或接话，不能替她编答案。` : '本轮抽中别人，可以回应他已说的话，不能替他完成任务。'}
 只在这个群里玩；不要在私聊里继续此轮游戏。`
 }

@@ -273,7 +273,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     const penalized = target.authorId !== FORUM_USER && target.authorId !== FORUM_SYSTEM
     if (penalized) writePoints(addPoints(readPoints(), target.authorId, -5, `被举报：${reason}`, now))
     const who = target.anonymous ? '匿名用户' : nameOf(target.authorId)
-    const notice: ForumFloor = { id: uid(), authorId: FORUM_SYSTEM, text: `⚠️ ${floor}楼（${who}）被举报：${reason}。${penalized ? `已扣 5 服刑积分${target.anonymous ? '，管理处知道你是谁' : ''}。` : '经核实为造物主本人，举报驳回。'}`, replyToFloor: floor, createdAt: now }
+    const notice: ForumFloor = { id: uid(), authorId: FORUM_SYSTEM, text: `⚠️ ${floor}楼（${who}）被举报：${reason}。${penalized ? `已扣 5 金币${target.anonymous ? '，管理处知道你是谁' : ''}。` : '经核实为造物主本人，举报驳回。'}`, replyToFloor: floor, createdAt: now }
     update(thread.id, (item) => floor <= 1
       ? { ...item, reports: [...(item.reports || []), { reason, at: now }], floors: [...item.floors, notice], updatedAt: now }
       : { ...item, floors: [...item.floors.map((entry, index) => index === floor - 2 ? { ...entry, reports: [...(entry.reports || []), { reason, at: now }] } : entry), notice], updatedAt: now })
@@ -349,7 +349,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
       {status}
       {sheet && <div className="forum-sheet-layer"><button className="drawer-backdrop" aria-label="关闭" onClick={() => setSheet(null)} /><section className="forum-sheet">
         <header><strong>{sheet.kind === 'report' ? `举报 ${sheet.floor}楼` : sheet.kind === 'complain' ? `投诉 ${sheet.floor}楼` : `分享${sheet.floor > 1 ? ` ${sheet.floor}楼` : '帖子'}`}</strong><button onClick={() => setSheet(null)}>×</button></header>
-        {sheet.kind === 'report' && <><p>匿名举报，被举报的角色扣 5 服刑积分，管理处会在楼里通报。</p><div className="forum-sheet-grid">{FORUM_REPORT_REASONS.map((reason) => <button key={reason} disabled={Boolean(busy)} onClick={() => void report(thread, sheet.floor, reason)}>{reason}</button>)}</div></>}
+        {sheet.kind === 'report' && <><p>匿名举报，被举报的角色扣 5 金币，管理处会在楼里通报。</p><div className="forum-sheet-grid">{FORUM_REPORT_REASONS.map((reason) => <button key={reason} disabled={Boolean(busy)} onClick={() => void report(thread, sheet.floor, reason)}>{reason}</button>)}</div></>}
         {sheet.kind === 'complain' && <><p>匿名写进「投诉信箱」，单独开一帖，被投诉的人会来申辩。</p><textarea onFocus={revealOnFocus} rows={3} value={complaint} onChange={(event) => setComplaint(event.target.value)} placeholder="投诉内容，比如：锁我手机还让我拍空碗" /><button className="primary" disabled={Boolean(busy) || !complaint.trim()} onClick={() => void complain(thread, sheet.floor)}>提交投诉</button></>}
         {sheet.kind === 'share' && <div className="forum-sheet-list">{phoneGroups.map((group) => <button key={group.id} onClick={() => void share(thread, sheet.floor, group.id)}>{group.phone?.dm ? '私聊 · ' : '群 · '}{group.title}</button>)}<button onClick={() => void share(thread, sheet.floor, 'system')}>分享到别的 App / 复制</button></div>}
       </section></div>}

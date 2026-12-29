@@ -37,11 +37,11 @@ describe('phone shop v98', () => {
   })
   it('transfer points and pardon', () => {
     const rich = addPoints(EMPTY_POINTS, 'a', 100, 'x', 1)
-    const t = run(rich, EMPTY_SHOP, '【转积分 30 给 傅承砚：拿去】')
+    const t = run(rich, EMPTY_SHOP, '【转金币 30 给 傅承砚：拿去】')
     expect(t.points.balances.b).toBe(30)
     expect(t.points.balances.a).toBe(70)
     const p = run(t.points, EMPTY_SHOP, '【购买：免罚券】')
-    const deducted = applyMessagePoints(p.points, 'a', '【积分 -10：被抓包】', 1000)
+    const deducted = applyMessagePoints(p.points, 'a', '【金币 -10：被抓包】', 1000)
     const pardoned = applyPardons(p.points, deducted.state, p.shop, 'a', deducted.text, 1000)
     expect(pardoned.points.balances.a).toBe(p.points.balances.a + 10)
     expect(pardoned.shop.inventory.a.pardon).toBe(0)

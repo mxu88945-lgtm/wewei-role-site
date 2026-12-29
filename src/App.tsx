@@ -4110,7 +4110,7 @@ function App() {
       }
       let takeoutOrder: TakeoutOrder | null = null
       if (conversation.phone && !isDirector) {
-        // v474 外卖：【外卖：店名｜菜｜金额｜备注】→ 这条消息上的外卖卡片，从他积分扣（不够就赊账）；2 小时内同一会话只认一单。
+        // v474 外卖：【外卖：店名｜菜｜金额｜备注】→ 这条消息上的外卖卡片，从他金币扣（不够就赊账）；2 小时内同一会话只认一单。
         const takeout = applyTakeoutTag(visibleOutput, { speakerId: speaker.id, speakerName: speaker.name, userName: identity.name, points: readPoints(), messages: conversationsRef.current.find((item) => item.id === conversationId)?.messages || nextMessages, now: Date.now() })
         visibleOutput = takeout.text
         if (takeout.order) { takeoutOrder = takeout.order; writePoints(takeout.points) }
@@ -4969,7 +4969,7 @@ function App() {
     }
     if (generatingIds.includes(dm.id)) return false
     const identity = identityFor(dm)
-    await generateAssistant(dm, dm.messages, speaker, conversationApiFor(dm, speaker.id, api), { continueWithoutUser: true, phoneNudge: nudge !== 'day' && nudge !== 'night' ? nudge : daytime ? `现在是白天，${identity.name}没在私聊里找你，你主动私聊她。这次的由头：${dayDmReason()}。用「${speaker.name}」自己的语气，1—3 条短消息，像真人随手发的微信。不要催她吃饭、喝水、睡觉，也不要提积分。` : `现在快半夜了，${identity.name}还没在私聊里说话。你突然想私聊她，用「${speaker.name}」自己的语气问一句“睡了吗”或类似的话，可以带上为什么这么晚还惦记她（看到群里/论坛的什么、自己也没睡、担心她又熬夜）。1—3 条短消息。` })
+    await generateAssistant(dm, dm.messages, speaker, conversationApiFor(dm, speaker.id, api), { continueWithoutUser: true, phoneNudge: nudge !== 'day' && nudge !== 'night' ? nudge : daytime ? `现在是白天，${identity.name}没在私聊里找你，你主动私聊她。这次的由头：${dayDmReason()}。用「${speaker.name}」自己的语气，1—3 条短消息，像真人随手发的微信。不要催她吃饭、喝水、睡觉，也不要提金币。` : `现在快半夜了，${identity.name}还没在私聊里说话。你突然想私聊她，用「${speaker.name}」自己的语气问一句“睡了吗”或类似的话，可以带上为什么这么晚还惦记她（看到群里/论坛的什么、自己也没睡、担心她又熬夜）。1—3 条短消息。` })
     return true
   }
 
@@ -5054,7 +5054,7 @@ function App() {
     const eligible = voters.length + 1
     const passed = kickPassed(yes, eligible)
     const target = nameOf(kick.targetId)
-    const result = `📢 投票结果：同意 ${yes}，反对 ${no}${eligible - yes - no > 0 ? `，弃权 ${eligible - yes - no}` : ''}。${passed ? `${target}被踢出群聊，扣 30 服刑积分。` : `没过半，${target}留下了，发起人${nameOf(kick.byId)}扣 5 分。`}`
+    const result = `📢 投票结果：同意 ${yes}，反对 ${no}${eligible - yes - no > 0 ? `，弃权 ${eligible - yes - no}` : ''}。${passed ? `${target}被踢出群聊，扣 30 金币。` : `没过半，${target}留下了，发起人${nameOf(kick.byId)}扣 5 分。`}`
     const lastId = current[current.length - 1]?.id
     current = current.map((message) => message.id === lastId ? { ...message, text: `${message.text}\n${result}` } : message)
     if (passed) {
@@ -6222,7 +6222,7 @@ function App() {
     patchPhoneConversation(conversationId, (item) => readBigTwo(item.phone?.bigTwo)?.id === before.id ? { ...item, phone: { ...item.phone!, bigTwo: after } } : item)
     const moment = bigTwoMoment(before, after)
     if (moment?.kind === 'end') {
-      // v471 先贴战报；积分等赢家出惩罚、输家二选一后再记（settleBigTwo）
+      // v471 先贴战报；金币等赢家出惩罚、输家二选一后再记（settleBigTwo）
       whenPhoneIdle(conversationId, () => postBigTwoLine(conversationId, 'end', after))
       if (after.winner !== 0) void askBigTwoPenalty(conversationId)
       return
@@ -6529,7 +6529,7 @@ function App() {
     const transferMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: `${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}` }
     setConversations((list) => list.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, transferMessage], updatedAt: Date.now() } : item))
   }
-  /** v474 她给他点外卖：从她（'user'）的积分扣（不够就赊账），作为她的一条消息（外卖卡片）发出，然后照常让他回。 */
+  /** v474 她给他点外卖：从她（'user'）的金币扣（不够就赊账），作为她的一条消息（外卖卡片）发出，然后照常让他回。 */
   const sendTakeout = (input: TakeoutSendInput) => {
     const conversation = activeConversation
     setTakeoutSheetOpen(false)
@@ -6612,7 +6612,7 @@ function App() {
     const thanks = `${live.phone?.dm || !target.characterId ? '' : `@${characters.find((item) => item.id === target.characterId)?.name || target.takeout.fromName} `}${TAKEOUT_THANKS}`
     void sendMessage(thanks, messagesNow, updated).catch(() => undefined)
   }
-  void pointsTick // 积分变了就重算今日榜
+  void pointsTick // 金币变了就重算今日榜
   const latestAssistantId = (() => { for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'assistant') return messages[i].id; return undefined })()
   /** v454 一场小剧场里的消息（开演那行之后、落幕前），给小剧场窗口排成小说。正在写的那条挂 typing。 */
   const theaterStageItems = (conversation: Conversation, theater: PhoneTheater | PhoneTheaterRecord, generating: boolean): StageItem[] => {
@@ -7236,7 +7236,7 @@ function App() {
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 7h20v6c0 6-4.5 11-10 11S6 19 6 13z" /><path d="M11 13h.01M21 13h.01M12 18c2.2 2 5.8 2 8 0" /></svg></span>
             <strong>{activeConversation.phone.theater ? '演出中' : '小剧场'}</strong>
           </button>}
-          {activeConversation?.phone && <button className="reply-helper-action" aria-label="发积分红包" onClick={() => { setComposerToolsOpen(false); setRedPacketSheetOpen(true) }} disabled={isGenerating}>
+          {activeConversation?.phone && <button className="reply-helper-action" aria-label="发金币红包" onClick={() => { setComposerToolsOpen(false); setRedPacketSheetOpen(true) }} disabled={isGenerating}>
             <span aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 9h18v17H7z" /><path d="M7 14h18M12 9c-2-1-3-4-1-5 2-1 4 2 5 5m4 0c2-1 3-4 1-5-2-1-4 2-5 5M16 9v17" /></svg></span>
             <strong>红包</strong>
           </button>}
@@ -7535,7 +7535,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v482 · 2026.12.29 🖼️ 小手机里大家知道彼此头像长啥样了（包括你的）：每张头像只看一次记成一句话，换头像他们也会发现。v481：🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用积分付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 积分。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加积分（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；服刑积分里多了「我的积分」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万积分（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v483 · 2026.12.29 🪙 小手机里的「积分」全部改叫「金币」，排行榜也成了金币榜；之前攒的数照旧。v482：🖼️ 小手机里大家知道彼此头像长啥样了（包括你的）：每张头像只看一次记成一句话，换头像他们也会发现。v481：🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用金币付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 金币。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加金币（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；金币里多了「我的金币」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万金币（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

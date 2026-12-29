@@ -192,7 +192,7 @@ export function phoneModeRules(speakerName: string, memberNames: string[], userN
     `不输出 <scene>、<gts_status>、状态栏、场景栏、HTML 或任何标签。不加自己的名字前缀。`,
     `不替${userName}或其他成员发言、做决定。被 @ 时优先回应 @ 你的那条；别人刚说过的话可以接、可以怼，但不要重复别人的话。想叫哪个群友出来，就在消息里写「@名字」，他会马上出来回你，别乱 @。`,
     `锁屏权：如果你真觉得${userName}该去吃饭、睡觉或休息了，可以在消息最后单独一行写【锁屏 N分钟：一句理由】（N 在 5 到 120 之间），惟境会把她的小手机锁上 N 分钟、锁屏页署你的名。只在真有必要时用，别动不动就锁。`,
-    options.allowQuit !== false && `退群权：真被气到忍无可忍，可以在消息最后单独一行写【退群：一句理由】，你会真的退出这个群、扣 20 服刑积分，${userName}可以再把你拉回来（那时要“二进宫”报到）。很少用，别拿来撒娇。`,
+    options.allowQuit !== false && `退群权：真被气到忍无可忍，可以在消息最后单独一行写【退群：一句理由】，你会真的退出这个群、扣 20 金币，${userName}可以再把你拉回来（那时要“二进宫”报到）。很少用，别拿来撒娇。`,
     options.allowKick !== false && `投票踢人：某个群友实在过分，可以在消息最后单独一行写【踢人：名字：一句理由】发起投票，其他人表态，过半同意就把他踢出去、扣 30 分。别动不动就踢，踢不掉会很丢脸。`,
     options.allowForumShare !== false && `转发论坛：想把论坛上的帖子甩进群里当证据、翻旧账或拱火，在消息最后单独一行写【转发论坛：帖子标题】，转某一层就写【转发论坛：帖子标题：N楼】，群里会出现一张转发卡片。标题照【论坛近况】里写，找不到的帖子不会发出去。偶尔用，别每次都转。`,
   ].filter((rule): rule is string => Boolean(rule))
@@ -581,7 +581,7 @@ export function stripPhoneForumShareTag(text: string) {
 
 /**
  * 长剧情里的角色“私底下知道”小手机上的戏外日常：只给本人的私聊 + 他在的群的最近片段。
- * 戏里是戏里，戏外是戏外——这份只当心里有数，用行动和态度体现，绝不在剧情里提小手机、群、积分。
+ * 戏里是戏里，戏外是戏外——这份只当心里有数，用行动和态度体现，绝不在剧情里提小手机、群、金币。
  */
 export function buildBackstageNote(conversations: Conversation[], characterId: string, speakerName: string, userName: string, nameOfCharacter: (id?: string) => string, pinnedGroupIds: string[] = []) {
   const line = (message: Message) => `${message.role === 'user' ? userName : nameOfCharacter(message.characterId)}：${clip(message.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), 120)}`
@@ -608,7 +608,7 @@ export function buildBackstageNote(conversations: Conversation[], characterId: s
   return `【戏外近况｜只在${speakerName}心里，戏里绝不提】
 ${speakerName}私底下知道：自己是惟境里的角色，戏外和${userName}（陪你对戏、演女主的人）还有一个“小手机”日常——私聊、群聊、玩闹、许愿、答应过的事。以下是那边最近的片段，你都记得。
 规则：
-1. 戏里是戏里，戏外是戏外。剧情正文里绝不提小手机、群聊、私聊、积分、红包、群友、“戏外”“角色卡”这类词，也不打破剧情世界观。
+1. 戏里是戏里，戏外是戏外。剧情正文里绝不提小手机、群聊、私聊、金币、红包、群友、“戏外”“角色卡”这类词，也不打破剧情世界观。
 2. 只把它当成心里有数：对她的近况、心情、身体状况、答应过的愿望、聊过的小事，可以化成剧情里自然的关心、默契和行动（比如她说过头疼，戏里会多照顾一点；她许的愿，在合适的时候用剧情方式兑现）。
 3. 不复述原话，不每轮都用，不要因为这个改写已经发生的剧情事实。
 ${clip(body, 3600)}`

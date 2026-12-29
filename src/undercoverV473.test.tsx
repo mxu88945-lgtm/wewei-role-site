@@ -65,7 +65,7 @@ describe('v473 谁是卧底：流程与胜负', () => {
     expect(game.phase).toBe('vote')
     expect(game.clues).toHaveLength(5)
   })
-  it('不能投自己；投出卧底 → 平民赢，积分赢家 +5 输家 −5', () => {
+  it('不能投自己；投出卧底 → 平民赢，金币赢家 +5 输家 −5', () => {
     let game = describeAll(fixed())
     expect(voteCandidates(game, 0)).not.toContain(0)
     expect(castVote(game, 0, 0)).toBe(game)

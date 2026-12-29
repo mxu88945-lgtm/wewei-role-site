@@ -114,7 +114,7 @@ export default function PhoneGifts({ members, groups, onSend, fixedDestination, 
       {!history.length && <p>第一份会被记进你们两个人的礼物记录里。</p>}
       {history.map((record) => <article key={record.id}><i>{record.giftIcon}</i><div><strong>{record.giftName}{record.diy ? ' · 手作' : ''}</strong><small>{when(record.createdAt)}{record.note ? ` · ${record.note}` : ''}</small>{record.reaction && <p>“{record.reaction}”</p>}</div></article>)}
     </section>
-    <footer>♥ 心意值只表示礼物分量，不扣造物主的服刑积分。</footer>
+    <footer>♥ 心意值只表示礼物分量，不扣造物主的金币。</footer>
   </section>
 }
 

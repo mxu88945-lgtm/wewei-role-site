@@ -4,7 +4,7 @@ import { PHONE_POINTS_EVENT, addPoints, readPoints, writePoints, type PointsStat
 import { PHONE_SHOP_EVENT, REQUEST_EFFECTS, decideOrder, giftItem, invCount, readShop, stockLeft, writeShop, type ShopItem, type ShopOrder, type ShopState } from './phoneShop'
 
 type Section = 'shelf' | 'wall' | 'people' | 'owner'
-const STATUS: Record<ShopOrder['status'], string> = { done: '已买', pending: '待你决定', granted: '已答应', held: '暂存中', rejected: '已拒绝', refunded: '已退回积分', used: '已行使' }
+const STATUS: Record<ShopOrder['status'], string> = { done: '已买', pending: '待你决定', granted: '已答应', held: '暂存中', rejected: '已拒绝', refunded: '已退回金币', used: '已行使' }
 const when = (at: number) => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 export default function PhoneShop({ members, userName, onGranted }: { members: Character[]; userName: string; onGranted?: (order: ShopOrder) => void }) {
@@ -32,7 +32,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
       if (text === null) return
       condition = text
     }
-    if (decision === 'rejected' && !window.confirm('拒绝且不退积分？')) return
+    if (decision === 'rejected' && !window.confirm('拒绝且不退金币？')) return
     const next = decideOrder(readPoints(), readShop(), order.id, decision, Date.now(), condition)
     save(next.shop, next.points)
     if (decision === 'granted') onGranted?.({ ...order, condition: condition || order.condition })
@@ -46,7 +46,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
   }
   const giftPoints = () => {
     if (!person) return
-    const raw = window.prompt(`送${person.name}多少积分？`, '20')
+    const raw = window.prompt(`送${person.name}多少金币？`, '20')
     const amount = Math.round(Number(raw))
     if (!raw || !Number.isFinite(amount) || amount <= 0) return
     const next = addPoints(readPoints(), person.id, Math.min(amount, 1000), `${userName}送的`, Date.now())
@@ -70,7 +70,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
   const addCustom = () => {
     const name = window.prompt('新商品名字：', '')?.trim()
     if (!name) return
-    const price = Math.max(1, Math.round(Number(window.prompt('价格（积分）：', '50')) || 50))
+    const price = Math.max(1, Math.round(Number(window.prompt('价格（金币）：', '50')) || 50))
     const desc = window.prompt('效果说明（会告诉他们）：', '向她申请一件事，由她决定')?.trim() || '向她申请一件事，由她决定'
     const item: ShopItem = { id: `custom-${Date.now()}`, name: name.slice(0, 12), icon: '🎁', price, desc: desc.slice(0, 60), effect: 'custom', dailyStock: 0, cooldownHours: 0, active: true }
     save({ ...shop, items: [...shop.items, item] })
@@ -82,7 +82,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
 
     {section === 'shelf' && <>
       <div className="phone-shop-grid">{shop.items.filter((item) => item.active).map((item) => { const left = stockLeft(shop, item, now); return <div key={item.id} className="phone-shop-item"><i>{item.icon}</i><strong>{item.name}</strong><small>{item.desc}</small><em>{item.price} 分{left !== Infinity ? ` · 今日剩 ${left}` : ''}</em></div> })}</div>
-      <p className="phone-shop-tip">他们自己攒分、自己决定买。所有商品只给“提出请求的资格”，答不答应都由你。转积分：【转积分 N 给 名字：附言】。</p>
+      <p className="phone-shop-tip">他们自己攒分、自己决定买。所有商品只给“提出请求的资格”，答不答应都由你。转金币：【转金币 N 给 名字：附言】。</p>
     </>}
 
     {section === 'wall' && <>
@@ -92,7 +92,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
         {order.note && <p>「{order.note}」</p>}
         {order.condition && <p className="phone-wish-condition">条件：{order.condition}</p>}
         {order.status === 'pending' || order.status === 'held'
-          ? <div className="phone-wish-actions"><button type="button" onClick={() => decide(order, 'granted')}>答应</button>{order.status === 'pending' && <button type="button" onClick={() => decide(order, 'held')}>暂存</button>}<button type="button" className="minus" onClick={() => decide(order, 'rejected')}>拒绝</button><button type="button" className="minus" onClick={() => decide(order, 'refunded')}>退回积分</button></div>
+          ? <div className="phone-wish-actions"><button type="button" onClick={() => decide(order, 'granted')}>答应</button>{order.status === 'pending' && <button type="button" onClick={() => decide(order, 'held')}>暂存</button>}<button type="button" className="minus" onClick={() => decide(order, 'rejected')}>拒绝</button><button type="button" className="minus" onClick={() => decide(order, 'refunded')}>退回金币</button></div>
           : <span>{STATUS[order.status]}</span>}
       </div>)}
     </>}
@@ -100,7 +100,7 @@ export default function PhoneShop({ members, userName, onGranted }: { members: C
     {section === 'people' && person && <>
       <div className="phone-shop-people">{members.map((member) => <button key={member.id} type="button" className={member.id === person.id ? 'active' : ''} onClick={() => setWho(member.id)}>{member.name}<em>{points.balances[member.id] || 0}</em></button>)}</div>
       <div className="phone-shop-card">
-        <div className="phone-shop-balance"><strong>{person.name}</strong><span>{points.balances[person.id] || 0} 分</span><button type="button" className="minus" onClick={deduct}>扣分</button><button type="button" onClick={giftPoints}>送积分</button></div>
+        <div className="phone-shop-balance"><strong>{person.name}</strong><span>{points.balances[person.id] || 0} 金币</span><button type="button" className="minus" onClick={deduct}>扣分</button><button type="button" onClick={giftPoints}>送金币</button></div>
         <h4>库存</h4>
         <div className="phone-shop-inv">{shop.items.filter((item) => invCount(shop, person.id, item.id) > 0).map((item) => <span key={item.id}>{item.icon}{item.name}×{invCount(shop, person.id, item.id)}</span>)}{shop.orders.filter((order) => order.buyerId === person.id && order.itemId === 'autonomy' && order.status === 'granted').map((order) => <span key={order.id}>👑自主权（{order.condition || '无条件'}）</span>)}{shop.priority.includes(person.id) && <span>🎟️翻牌排队中</span>}</div>
         <h4>送礼</h4>

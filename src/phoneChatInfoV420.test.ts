@@ -9,15 +9,15 @@ const noop = () => undefined
 const members = [{ id: 'fu', name: '傅承砚' }, { id: 'qin', name: '秦放' }]
 const base = { title: '小群', dm: false, members, notice: null, onSaveNotice: noop, onClose: noop, onSearch: noop, onChatSettings: noop, onGroupSettings: noop, onMember: noop }
 
-describe('v420 聊天信息：积分榜拿掉，留置区一直在', () => {
+describe('v420 聊天信息：金币榜拿掉，留置区一直在', () => {
   const html = renderToStaticMarkup(createElement(PhoneChatInfo, base))
-  it('积分榜不显示（分数数据不动，论坛照用）', () => {
-    expect(html).not.toContain('积分榜')
-    expect(html).not.toContain('总积分')
+  it('金币榜不显示（分数数据不动，论坛照用）', () => {
+    expect(html).not.toContain('金币榜')
+    expect(html).not.toContain('总金币')
     expect(html).not.toContain('群里每个人都看得到排名')
     const info = readFileSync('src/PhoneChatInfo.tsx', 'utf8')
     expect(info).not.toContain('phonePoints')
-    // 论坛、小商店还在读写同一份积分
+    // 论坛、小商店还在读写同一份金币
     expect(readFileSync('src/Forum.tsx', 'utf8')).toContain("import { addPoints, readPoints, writePoints } from './phonePoints'")
     expect(readFileSync('src/phonePoints.ts', 'utf8')).toContain('export function todayTopPoints')
   })
@@ -49,9 +49,9 @@ describe('v420 聊天信息：积分榜拿掉，留置区一直在', () => {
     expect(app).toContain('onKick={member ? () => setPhoneKickFor({ conversationId: conv.id, id: member.id, name: member.name }) : undefined}')
     expect(app).toContain('onKick={activeConversation.participantIds?.includes(target.id) ? () => { setPhoneMuteFor(null); setPhoneKickFor(target) } : undefined}')
   })
-  it('群聊提示词里不再说「今日积分榜·群顶上挂着」（服刑积分规则照旧）', () => {
+  it('群聊提示词里不再说「今日金币榜·群顶上挂着」（金币规则照旧）', () => {
     const app = readFileSync('src/App.tsx', 'utf8')
-    expect(app).not.toContain('今日积分榜')
+    expect(app).not.toContain('今日金币榜')
     expect(app).toContain('buildPointsNote(readPoints()')
   })
   it('样式没有毛玻璃', () => {

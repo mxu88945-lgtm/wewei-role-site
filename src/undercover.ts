@@ -766,7 +766,7 @@ export function undercoverNoteLive(state: UndercoverState | undefined, now = Dat
   return state.phase !== 'over' || now - (state.finishedAt || 0) <= 10 * 60 * 1000
 }
 
-/** 结束积分：每个赢家 +5，每个输家 −5（她只当主持不算）。 */
+/** 结束金币：每个赢家 +5，每个输家 −5（她只当主持不算）。 */
 export const UNDERCOVER_STAKE = 5
 export function undercoverScores(state: UndercoverState) {
   if (!state.winner) return state.seats.map(() => 0)
@@ -816,6 +816,6 @@ export function undercoverTexts(kind: 'start' | 'event' | 'end' | 'quit', state:
   const scores = undercoverScores(state)
   const money = state.seats.map((_, seat) => `${nameAt(seat)} ${scores[seat] > 0 ? '+' : ''}${scores[seat]}`).join(' · ')
   const result = state.winner === 'civilian' ? '平民赢了！' : '卧底赢了！'
-  const text = `🕵️ 谁是卧底结束：${result}\n卧底：${state.spies.map(nameAt).join('、')}（词「${state.spyWord}」）\n平民词「${state.civilianWord}」\n⚖️ 积分：${money}`
-  return { text, history: `谁是卧底结束：${result}卧底是${state.spies.map(nameAt).join('、')}，卧底词「${state.spyWord}」，平民词「${state.civilianWord}」。积分（真扣真加）：${money}。` }
+  const text = `🕵️ 谁是卧底结束：${result}\n卧底：${state.spies.map(nameAt).join('、')}（词「${state.spyWord}」）\n平民词「${state.civilianWord}」\n⚖️ 金币：${money}`
+  return { text, history: `谁是卧底结束：${result}卧底是${state.spies.map(nameAt).join('、')}，卧底词「${state.spyWord}」，平民词「${state.civilianWord}」。金币（真扣真加）：${money}。` }
 }

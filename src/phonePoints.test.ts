@@ -13,10 +13,10 @@ describe('phone points', () => {
   })
   it('caps self claims and allows penalties', () => {
     const state = { ...EMPTY_POINTS, lastCheckin: { a: dayKey(at) } }
-    const up = applyMessagePoints(state, 'a', '我错了\n【积分 +30：主动认错】', at)
+    const up = applyMessagePoints(state, 'a', '我错了\n【金币 +30：主动认错】', at)
     expect(up.state.balances.a).toBe(5)
-    expect(up.text).toContain('⚖️ 积分 +5｜主动认错')
-    const down = applyMessagePoints(up.state, 'a', '【积分 -20：私聊争宠被转发】', at)
+    expect(up.text).toContain('⚖️ 金币 +5｜主动认错')
+    const down = applyMessagePoints(up.state, 'a', '【金币 -20：私聊争宠被转发】', at)
     expect(down.state.balances.a).toBe(-15)
   })
   it('redeems only with enough points', () => {
@@ -25,7 +25,7 @@ describe('phone points', () => {
     expect(ok.state.balances.a).toBe(5)
     expect(ok.redeemed).toEqual(['论坛置顶'])
     const fail = applyMessagePoints(ok.state, 'a', '【兑换：剧情减刑申请】', at)
-    expect(fail.text).toContain('积分不够')
+    expect(fail.text).toContain('金币不够')
     expect(fail.state.balances.a).toBe(5)
   })
   it('lists the ranking for the model', () => {

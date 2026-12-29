@@ -13,7 +13,7 @@ const ctx = (over: Partial<Parameters<typeof applyTakeoutTag>[1]> = {}) => ({ sp
 const order = (over: Partial<TakeoutOrder> = {}): TakeoutOrder => ({ ...createTakeout({ shop: '阿嬷砂锅粥', items: [{ name: '鲜虾砂锅粥', qty: 1 }, { name: '玉米烙', qty: 2 }], total: 70, note: '趁热喝', fromId: 'gu', fromName: '顾琛', toId: 'user', toName: '周惟惟', at: NOW, etaMin: 20, ...over }), ...over })
 
 describe('v474 外卖标签解析', () => {
-  it('单独一行的标签变成卡片，正文去掉这行，从他积分扣', () => {
+  it('单独一行的标签变成卡片，正文去掉这行，从他金币扣', () => {
     const out = applyTakeoutTag('又不吃饭？\n【外卖：阿嬷砂锅粥｜鲜虾砂锅粥、玉米烙×2｜58｜趁热喝，别又熬夜】\n乖乖等着', ctx())
     expect(out.text).toBe('又不吃饭？\n乖乖等着')
     expect(out.order?.shop).toBe('阿嬷砂锅粥')
@@ -32,7 +32,7 @@ describe('v474 外卖标签解析', () => {
     expect(out.order?.note).toBe('')
     expect(out.order?.total).toBe(39)
   })
-  it('积分不够照常下单，标赊账、扣成负数', () => {
+  it('金币不够照常下单，标赊账、扣成负数', () => {
     const poor = addPoints(EMPTY_POINTS, 'gu', 10, 'x', NOW - 1)
     const out = applyTakeoutTag('【外卖：小樽寿司｜鳗鱼饭｜48｜】', ctx({ points: poor }))
     expect(out.order?.credit).toBe(true)
@@ -77,8 +77,8 @@ describe('v474 外卖标签解析', () => {
   it('给模型的说明带余额和限流', () => {
     const note = buildTakeoutNote({ speakerId: 'gu', userName: '周惟惟', points: rich, messages: [], now: NOW })
     expect(note).toContain('【外卖：店名｜菜品1、菜品2｜金额｜一句备注】')
-    expect(note).toContain('你现在有 200 积分')
-    expect(note).toContain('20–150 积分')
+    expect(note).toContain('你现在有 200 金币')
+    expect(note).toContain('20–150 金币')
     expect(note).not.toContain('2 小时内已经点过')
     expect(buildTakeoutNote({ speakerId: 'gu', userName: '周惟惟', points: rich, messages: [{ takeout: order() }], now: NOW + 60_000 })).toContain('2 小时内已经点过')
   })
@@ -102,8 +102,8 @@ describe('v474 ETA 和进度', () => {
   })
 })
 
-describe('v474 积分扣减', () => {
-  it('她的积分记在 user 名下，不够也扣（赊账）', () => {
+describe('v474 金币扣减', () => {
+  it('她的金币记在 user 名下，不够也扣（赊账）', () => {
     const start = addPoints(EMPTY_POINTS, 'user', 50, 'x', NOW)
     const ok = chargeTakeout(start, 'user', 30, '给顾琛点外卖', NOW)
     expect(ok.credit).toBe(false)
@@ -129,8 +129,8 @@ describe('v474 积分扣减', () => {
 describe('v474 模型记录', () => {
   it('中性一行带当前状态', () => {
     const line = takeoutHistoryText(order(), NOW + 15 * 60_000)
-    expect(line).toBe('【外卖】顾琛 给 周惟惟 点了 阿嬷砂锅粥：鲜虾砂锅粥、玉米烙×2，共 70 积分，备注：趁热喝，预计 18:20 送达（当前状态：配送中）')
-    expect(takeoutHistoryText(order({ credit: true, note: '' }), NOW)).toContain('共 70 积分（赊账），预计')
+    expect(line).toBe('【外卖】顾琛 给 周惟惟 点了 阿嬷砂锅粥：鲜虾砂锅粥、玉米烙×2，共 70 金币，备注：趁热喝，预计 18:20 送达（当前状态：配送中）')
+    expect(takeoutHistoryText(order({ credit: true, note: '' }), NOW)).toContain('共 70 金币（赊账），预计')
   })
   it('phonePromptHistory 把卡片转成一行（他的正文 + 卡片；她那条只剩卡片）', () => {
     const mine = order({ fromId: 'user', fromName: '周惟惟', toId: 'gu', toName: '顾琛', at: NOW })
@@ -158,7 +158,7 @@ describe('v474 模型记录', () => {
 describe('v474 外卖界面', () => {
   it('面板：8 家店 + 自己写、余额、群里选人', () => {
     const html = renderToStaticMarkup(<TakeoutSheet members={[{ id: 'a', name: '顾琛' }, { id: 'b', name: '秦放' }]} balance={88} onSend={() => {}} onClose={() => {}} />)
-    for (const label of ['点外卖', '奶茶', '咖啡', '炸鸡', '烧烤', '粥铺', '日料', '甜品', '潮汕牛肉火锅', '自己写', '我的积分 88', '顾琛', '秦放', '选一个人', '杨枝甘露']) expect(html).toContain(label)
+    for (const label of ['点外卖', '奶茶', '咖啡', '炸鸡', '烧烤', '粥铺', '日料', '甜品', '潮汕牛肉火锅', '自己写', '我的金币 88', '顾琛', '秦放', '选一个人', '杨枝甘露']) expect(html).toContain(label)
   })
   it('私聊默认就是他', () => {
     const html = renderToStaticMarkup(<TakeoutSheet members={[{ id: 'a', name: '顾琛' }]} balance={0} onSend={() => {}} onClose={() => {}} />)

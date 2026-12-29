@@ -1,5 +1,5 @@
 /**
- * 小手机“整改小商店”：每个角色用自己的服刑积分买东西，进库存；许愿/约会/自主权这类请求进许愿墙由造物主决定。
+ * 小手机“整改小商店”：每个角色用自己的金币买东西，进库存；许愿/约会/自主权这类请求进许愿墙由造物主决定。
  * 所有商品只给“提出请求的资格”，不能替造物主答应任何事。全部存在本机 localStorage。
  */
 import { addPoints, dayKey, type PointsState } from './phonePoints'
@@ -71,7 +71,7 @@ export function findShopItem(shop: ShopState, raw: string) {
 
 export type BuyResult = { ok: true; points: PointsState; shop: ShopState; order: ShopOrder } | { ok: false; reason: string; points: PointsState; shop: ShopState }
 
-/** 角色买一件：扣自己的积分、记账单。请求类商品直接进许愿墙；其余进库存（悄悄话、翻牌买下即用）。 */
+/** 角色买一件：扣自己的金币、记账单。请求类商品直接进许愿墙；其余进库存（悄悄话、翻牌买下即用）。 */
 export function buyItem(points: PointsState, shop: ShopState, buyerId: string, item: ShopItem, note: string, at: number): BuyResult {
   if (!item.active) return { ok: false, reason: '已下架', points, shop }
   const balance = points.balances[buyerId] || 0
@@ -80,7 +80,7 @@ export function buyItem(points: PointsState, shop: ShopState, buyerId: string, i
   if (stockLeft(shop, item, at) <= 0) return { ok: false, reason: '今天卖完了', points, shop }
   const last = shop.lastBuy[`${buyerId}:${item.id}`] || 0
   if (item.cooldownHours > 0 && last > 0 && at - last < item.cooldownHours * 3600000) return { ok: false, reason: `冷却中，还要 ${Math.ceil((item.cooldownHours * 3600000 - (at - last)) / 3600000)} 小时`, points, shop }
-  if (balance < item.price) return { ok: false, reason: `积分不够（${balance}/${item.price}）`, points, shop }
+  if (balance < item.price) return { ok: false, reason: `金币不够（${balance}/${item.price}）`, points, shop }
   const request = REQUEST_EFFECTS.includes(item.effect)
   const order: ShopOrder = { id: newId(at), buyerId, itemId: item.id, itemName: item.name, icon: item.icon, cost: item.price, at, note: cleanNote || undefined, status: request ? 'pending' : 'done' }
   const day = dayKey(at)
@@ -100,7 +100,7 @@ export function giftItem(shop: ShopState, toId: string, item: ShopItem, at: numb
   return next
 }
 
-/** 许愿墙处理：答应（自主权要写条件）、暂存、拒绝（不退分）、退回积分。 */
+/** 许愿墙处理：答应（自主权要写条件）、暂存、拒绝（不退分）、退回金币。 */
 export function decideOrder(points: PointsState, shop: ShopState, orderId: string, decision: 'granted' | 'held' | 'rejected' | 'refunded', at: number, condition = '') {
   const order = shop.orders.find((item) => item.id === orderId)
   if (!order || (order.status !== 'pending' && order.status !== 'held')) return { points, shop }
@@ -132,10 +132,10 @@ export function takePriority(shop: ShopState, participantIds: string[], speakerI
 
 const BUY_TAG = /[【[]\s*(?:购买|买|兑换)\s*[：:]?\s*([^】\]：:]{1,20})(?:[：:]\s*([^】\]]{0,100}))?[】\]]/g
 const WISH_TAG = /[【[]\s*许愿\s*[：:]\s*([^】\]]{1,100})[】\]]/g
-const TRANSFER_TAG = /[【[]\s*(?:转积分|积分红包|转账)\s*(\d{1,4})\s*(?:积分|分)?\s*给\s*([^】\]：:\s]{1,12})\s*(?:[：:]\s*([^】\]]{0,60}))?[】\]]/g
+const TRANSFER_TAG = /[【[]\s*(?:转金币|转积分|金币红包|积分红包|转账)\s*(\d{1,4})\s*(?:金币|积分|分)?\s*给\s*([^】\]：:\s]{1,12})\s*(?:[：:]\s*([^】\]]{0,60}))?[】\]]/g
 const USE_AUTONOMY_TAG = /[【[]\s*(?:使用|行使)\s*[：:]?\s*自主权(?:券)?\s*(?:[：:]\s*([^】\]]{0,80}))?[】\]]/g
 
-/** 角色消息里的商店标签：购买、许愿、转积分、行使自主权，全部换成看得见的小票。 */
+/** 角色消息里的商店标签：购买、许愿、转金币、行使自主权，全部换成看得见的小票。 */
 export function applyShopTags(input: { points: PointsState; shop: ShopState; buyerId: string; buyerName: string; mates: Array<{ id: string; name: string }>; text: string; at: number }) {
   let { points, shop } = input
   const { buyerId, at } = input
@@ -157,9 +157,9 @@ export function applyShopTags(input: { points: PointsState; shop: ShopState; buy
     const target = input.mates.find((mate) => mate.id !== buyerId && (mate.name === name || mate.name.includes(name) || name.includes(mate.name)))
     if (!target || amount <= 0) return ''
     const balance = points.balances[buyerId] || 0
-    if (balance < amount) return `🎁 转积分失败：积分不够（${balance}/${amount}）`
+    if (balance < amount) return `🎁 转金币失败：金币不够（${balance}/${amount}）`
     points = addPoints(addPoints(points, buyerId, -amount, `转给${target.name}`, at), target.id, amount, `${input.buyerName}转来${note ? `：${note.trim()}` : ''}`, at)
-    return `🎁 转给${target.name} ${amount} 积分${note?.trim() ? `｜${note.trim()}` : ''}`
+    return `🎁 转给${target.name} ${amount} 金币${note?.trim() ? `｜${note.trim()}` : ''}`
   })
   out = out.replace(USE_AUTONOMY_TAG, (_all, how?: string) => {
     const grant = [...shop.orders].reverse().find((order) => order.buyerId === buyerId && order.itemId === 'autonomy' && order.status === 'granted')
@@ -179,10 +179,10 @@ export function buildShopNote(shop: ShopState, points: PointsState, speaker: { i
   const shelf = live.map((item) => { const left = stockLeft(shop, item, at); return `${item.icon}${item.name} ${item.price}分（${item.desc}${left !== Infinity ? `，今日剩 ${left}` : ''}）` }).join('；')
   const inv = Object.entries(shop.inventory[speaker.id] || {}).filter(([, count]) => count > 0).map(([itemId, count]) => `${shop.items.find((item) => item.id === itemId)?.name || itemId}×${count}`)
   const autonomy = shop.orders.filter((order) => order.buyerId === speaker.id && order.itemId === 'autonomy' && order.status === 'granted')
-  const statusText: Record<ShopOrderStatus, string> = { done: '已买', pending: '等她决定', granted: '她答应了', held: '她先暂存', rejected: '她拒绝了', refunded: '她退回了积分', used: '已用掉' }
+  const statusText: Record<ShopOrderStatus, string> = { done: '已买', pending: '等她决定', granted: '她答应了', held: '她先暂存', rejected: '她拒绝了', refunded: '她退回了金币', used: '已用掉' }
   const recent = shop.orders.filter((order) => ids.has(order.buyerId) && order.status !== 'done').slice(-8).map((order) => `${nameOf(order.buyerId)}${order.gift ? `收到${userName}送的` : '的'}${order.itemName}${order.note ? `「${order.note}」` : ''}（${statusText[order.status]}）`)
   const queued = shop.priority.filter((id) => ids.has(id)).map(nameOf)
-  return `【整改小商店】每个人用自己的服刑积分买，自己决定买不买、什么时候买，别每条都买，也可以攒着买贵的。消息最后单独一行写【购买：商品名】，许愿瓶写【购买：许愿瓶：愿望】，其它请求类商品可以在冒号后写申请内容；转积分给群友写【转积分 N 给 名字：附言】。
+  return `【整改小商店】每个人用自己的金币买，自己决定买不买、什么时候买，别每条都买，也可以攒着买贵的。消息最后单独一行写【购买：商品名】，许愿瓶写【购买：许愿瓶：愿望】，其它请求类商品可以在冒号后写申请内容；转金币给群友写【转金币 N 给 名字：附言】。
 货架：${shelf || '暂时没上架商品'}。
 铁律：所有商品只给“提出请求的资格”，不能替${userName}答应约会、亲密互动或剧情安排，结果由她决定。锁屏必须有锁屏券才锁得了，没券别写锁屏标签。
 ${speaker.name}现在 ${points.balances[speaker.id] || 0} 分，库存：${inv.join('、') || '空'}。${autonomy.length ? `\n${speaker.name}持有她批准的自主权（可在条件满足时超越她的安排行使一次，用时写【使用：自主权：怎么用】，用完作废）：${autonomy.map((order) => order.condition || '她没写条件，按剧情合理行使').join('；')}。` : ''}${queued.length ? `\n已买优先翻牌、排队等她下次开口：${queued.join('、')}。` : ''}${recent.length ? `\n最近：${recent.join('；')}。答应的可以得意，被拒的可以小小委屈。` : ''}`

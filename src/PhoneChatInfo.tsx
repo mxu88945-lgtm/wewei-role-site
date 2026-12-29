@@ -10,7 +10,7 @@ type Member = { id: string; name: string; avatar?: string }
 type Held = { id: string; name: string; avatar?: string; at: number; reason?: string; applying?: boolean }
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
-/** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 积分榜拿掉了（论坛那边有）。 */
+/** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 金币榜拿掉了（论坛那边有）。 */
 export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct }: {
   title: string
   dm: boolean

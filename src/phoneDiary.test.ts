@@ -24,7 +24,7 @@ describe('phone diary and moods', () => {
     const result = applyPhoneDiaryTags(state(), addPoints(EMPTY_POINTS, 'qin', 10, 'seed', 1), 'qin', '我要看。\n【解锁日记：d1】', 2)
     expect(result.points.balances.qin).toBe(5)
     expect(result.state.entries[0].unlockedBy).toEqual(['qin'])
-    expect(result.text).toContain('花 5 积分解锁')
+    expect(result.text).toContain('花 5 金币解锁')
     const note = buildPhoneDiaryNote(result.state, result.points, { id: 'qin', name: '秦放' }, [], '惟惟', 2)
     expect(note).toContain('秦放把我笑死了')
   })

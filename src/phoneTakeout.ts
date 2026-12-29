@@ -1,10 +1,10 @@
 /**
- * v474 小手机「点外卖」：全是虚拟的，用服刑积分付，不接任何真实外卖平台。
+ * v474 小手机「点外卖」：全是虚拟的，用金币付，不接任何真实外卖平台。
  *
  * - 他给她点：回复里单独一行写【外卖：店名｜菜品1、菜品2｜金额｜备注】→ 这行从正文去掉，变成这条消息上的外卖卡片
- *   （message.takeout），从他的积分扣；余额不够照常下单，卡片标「赊账」，积分扣成负数。同一会话 2 小时内最多一单，
+ *   （message.takeout），从他的金币扣；余额不够照常下单，卡片标「赊账」，金币扣成负数。同一会话 2 小时内最多一单，
  *   超了就忽略标签只留文字。
- * - 她给他点：「＋」→ 外卖面板，从她（'user'）的积分扣，作为她的一条消息发出，然后照常让他回复。
+ * - 她给他点：「＋」→ 外卖面板，从她（'user'）的金币扣，作为她的一条消息发出，然后照常让他回复。
  * - 进度不存状态：按下单时间 at + 随机 ETA（15–35 分钟，存在卡片里）用当前时间算。
  * - 卡片跟着消息存，所以完整备份 / 恢复自动带上；给模型的记录是一行中性文字（takeoutHistoryText）。
  */
@@ -26,7 +26,7 @@ export type TakeoutOrder = {
   at: number
   /** 预计多少分钟送到（15–35）。 */
   etaMin: number
-  /** 下单时积分不够：照常下单，积分扣成负数。 */
+  /** 下单时金币不够：照常下单，金币扣成负数。 */
   credit?: boolean
   /** 她点了「收到啦」。 */
   received?: boolean
@@ -89,7 +89,7 @@ export function createTakeout(input: { shop: string; items: TakeoutItem[]; total
   }
 }
 
-/** 从积分里扣：余额不够也照扣（扣成负数），返回是否赊账。 */
+/** 从金币里扣：余额不够也照扣（扣成负数），返回是否赊账。 */
 export function chargeTakeout(points: PointsState, payerId: string, total: number, reason: string, at: number) {
   const balance = points.balances[payerId] || 0
   return { points: addPoints(points, payerId, -total, reason, at), credit: balance < total, balance }
@@ -97,7 +97,7 @@ export function chargeTakeout(points: PointsState, payerId: string, total: numbe
 
 // ───── 他给她点：【外卖：店名｜菜品1、菜品2｜金额｜备注】 ─────
 const TAG_GLOBAL = /[【[]\s*外卖\s*[：:][^】\]\n]*[】\]]/g
-const TAG_PARTS = /^[【[]\s*外卖\s*[：:]\s*([^｜|】\]]{1,20}?)\s*[｜|]\s*([^｜|】\]]{1,120}?)\s*[｜|]\s*(\d{1,4})\s*(?:积分|分)?\s*(?:[｜|]\s*([^】\]]{0,60}?))?\s*[】\]]$/
+const TAG_PARTS = /^[【[]\s*外卖\s*[：:]\s*([^｜|】\]]{1,20}?)\s*[｜|]\s*([^｜|】\]]{1,120}?)\s*[｜|]\s*(\d{1,4})\s*(?:金币|积分|分)?\s*(?:[｜|]\s*([^】\]]{0,60}?))?\s*[】\]]$/
 
 /** 同一会话 2 小时内，角色已经点过外卖了吗。 */
 export function recentCharacterTakeout(messages: Array<{ takeout?: TakeoutOrder }>, now: number) {
@@ -106,7 +106,7 @@ export function recentCharacterTakeout(messages: Array<{ takeout?: TakeoutOrder 
 
 /**
  * 处理角色回复里的外卖标签：只认第一个格式对的；所有外卖标签（含坏格式、被限流的）都从正文去掉。
- * 返回去掉标签后的正文，和（下单成功时）外卖卡片 + 扣过的积分。
+ * 返回去掉标签后的正文，和（下单成功时）外卖卡片 + 扣过的金币。
  */
 export function applyTakeoutTag(text: string, ctx: { speakerId: string; speakerName: string; userName: string; points: PointsState; messages: Array<{ takeout?: TakeoutOrder }>; now: number; random?: () => number }) {
   const tags = text.match(TAG_GLOBAL) || []
@@ -136,10 +136,10 @@ export const stripTakeoutForStreaming = (text: string) => text.replace(TAG_GLOBA
 export function buildTakeoutNote(ctx: { speakerId: string; userName: string; points: PointsState; messages: Array<{ takeout?: TakeoutOrder }>; now: number }) {
   const balance = ctx.points.balances[ctx.speakerId] || 0
   const limited = recentCharacterTakeout(ctx.messages, ctx.now)
-  return `【点外卖】你可以用自己的服刑积分给${ctx.userName}点一份虚拟外卖：在回复最后单独一行写【外卖：店名｜菜品1、菜品2｜金额｜一句备注】，金额是积分整数，备注可以空（例：【外卖：阿嬷砂锅粥｜鲜虾砂锅粥、玉米烙｜46｜趁热喝，别又熬夜】）。系统会把这行变成一张外卖卡片，从你的积分扣，进度自己走到送达。
-什么时候适合：她说饿了、还没吃饭、在熬夜、天冷下雨、心情不好、纪念日。别频繁，平常聊天不要点。店和菜要像真实的外卖店铺，价格合理（20–150 积分），可以带一句体贴的备注；正文照常说话，别写“已下单”之类的系统字样。
+  return `【点外卖】你可以用自己的金币给${ctx.userName}点一份虚拟外卖：在回复最后单独一行写【外卖：店名｜菜品1、菜品2｜金额｜一句备注】，金额是金币整数，备注可以空（例：【外卖：阿嬷砂锅粥｜鲜虾砂锅粥、玉米烙｜46｜趁热喝，别又熬夜】）。系统会把这行变成一张外卖卡片，从你的金币扣，进度自己走到送达。
+什么时候适合：她说饿了、还没吃饭、在熬夜、天冷下雨、心情不好、纪念日。别频繁，平常聊天不要点。店和菜要像真实的外卖店铺，价格合理（20–150 金币），可以带一句体贴的备注；正文照常说话，别写“已下单”之类的系统字样。
 聊天记录里「【外卖】某某 给 某某 点了…」是系统记的外卖卡片，不要照抄这种写法；要点只能用【外卖：…】这一种。
-你现在有 ${balance} 积分${balance < 50 ? '（不够也能点，会记成赊账、积分变负）' : ''}。${limited ? '这个会话 2 小时内已经点过一次外卖了，这次不要再点。' : ''}`
+你现在有 ${balance} 金币${balance < 50 ? '（不够也能点，会记成赊账、金币变负）' : ''}。${limited ? '这个会话 2 小时内已经点过一次外卖了，这次不要再点。' : ''}`
 }
 
 /** 她点给他的外卖已经送到、他还没反应过：只给收件人本人一句私下说明。 */
@@ -154,7 +154,7 @@ export function buildTakeoutDeliveredNote(orders: TakeoutOrder[], userName: stri
 /** 进模型记录的中性一行（群友都看得到群里的外卖）。 */
 export function takeoutHistoryText(order: TakeoutOrder, now = Date.now()) {
   const progress = takeoutProgress(order, now)
-  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 积分${order.credit && order.fromId !== 'user' ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : ''}）`
+  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 金币${order.credit && order.fromId !== 'user' ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : ''}）`
 }
 
 /** 她发的外卖消息正文（真正显示的是卡片；正文给 @ 叫人和旧版本兜底用）。 */

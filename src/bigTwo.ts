@@ -113,7 +113,7 @@ export type BigTwoState = {
   penalty?: string
   /** v471 每个座位的选择（赢家那格 null）：pay 扣分 / dare 认罚照做；null = 还没选 */
   choices?: (BigTwoChoice | null)[]
-  /** v471 积分已经记账 */
+  /** v471 金币已经记账 */
   settled?: boolean
   settledAt?: number
 }
@@ -394,7 +394,7 @@ export function bigTwoNoteLive(state: BigTwoState | undefined, now = Date.now())
 }
 
 /**
- * v470 结算积分（潮汕常见算法）：每个输家按剩牌数给赢家，剩 10–12 张翻倍，一张没出（13 张）翻三倍。
+ * v470 结算金币（潮汕常见算法）：每个输家按剩牌数给赢家，剩 10–12 张翻倍，一张没出（13 张）翻三倍。
  * 返回每个座位的增减（赢家 = 三家之和）。
  */
 export const bigTwoPay = (state: BigTwoState, seat: number) => { const left = state.hands[seat]?.length || 0; return left * (left >= 13 ? 3 : left >= 10 ? 2 : 1) }
@@ -492,5 +492,5 @@ export function bigTwoTexts(kind: 'start' | 'end' | 'quit' | 'settle', state: Bi
   const money = state.seats.map((_, seat) => `${nameAt(seat)} ${scores[seat] > 0 ? '+' : ''}${scores[seat]}`).join(' · ')
   const picks = state.seats.map((_, seat) => seat).filter((seat) => seat !== winner).map((seat) => `${nameAt(seat)}${state.choices?.[seat] === 'dare' ? '认罚' : ` 扣${bigTwoPay(state, seat)}`}`).join(' · ')
   if (!state.penalty) return { text: `⚖️ 锄大地结算：${nameAt(winner)} 不罚，直接扣分\n${money}`, history: `锄大地结算：赢家${nameAt(winner)}没出惩罚，输家按剩牌扣分（真扣真加）：${money}。` }
-  return { text: `🎯 ${nameAt(winner)} 的惩罚：「${state.penalty}」\n${picks}\n⚖️ 积分：${money}`, history: `锄大地结算：赢家${nameAt(winner)}出的惩罚是「${state.penalty}」；输家二选一：${picks}。认罚的不扣分。积分（真扣真加）：${money}。` }
+  return { text: `🎯 ${nameAt(winner)} 的惩罚：「${state.penalty}」\n${picks}\n⚖️ 金币：${money}`, history: `锄大地结算：赢家${nameAt(winner)}出的惩罚是「${state.penalty}」；输家二选一：${picks}。认罚的不扣分。金币（真扣真加）：${money}。` }
 }

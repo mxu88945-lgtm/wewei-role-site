@@ -1,4 +1,4 @@
-/** 小手机群的小玩法：拍一拍、积分红包。红包状态和积分一样存在本机 localStorage。 */
+/** 小手机群的小玩法：拍一拍、金币红包。红包状态和金币一样存在本机 localStorage。 */
 import { addPoints, type PointsState } from './phonePoints'
 
 // ───── 拍一拍 ─────
@@ -22,7 +22,7 @@ export function applyPatTags(text: string, speaker: { id: string; name: string }
   return out.replace(/\n{3,}/g, '\n\n').trim()
 }
 
-// ───── 积分红包 ─────
+// ───── 金币红包 ─────
 export const RED_PACKET_KEY = 'weijing.phoneRedPackets'
 export const RED_PACKET_TTL = 24 * 3600000
 export type RedPacketGrab = { id: string; name: string; amount: number; at: number }
@@ -60,19 +60,19 @@ export function createRedPacket(input: { conversationId: string; fromId: string;
   return { id: `rp-${input.at}-${Math.random().toString(36).slice(2, 7)}`, conversationId: input.conversationId, fromId: input.fromId, fromName: input.fromName, total, count, shares: splitRedPacket(total, count, input.random), grabs: [], note: (input.note || '').trim().slice(0, 30), at: input.at }
 }
 
-export const redPacketText = (packet: RedPacket) => `🧧 ${packet.fromName} 发了一个积分红包：${packet.total} 积分 · ${packet.count} 个${packet.note ? `｜${packet.note}` : ''}`
+export const redPacketText = (packet: RedPacket) => `🧧 ${packet.fromName} 发了一个金币红包：${packet.total} 金币 · ${packet.count} 个${packet.note ? `｜${packet.note}` : ''}`
 
 /** 同一个人在这个群里发的第几个红包（从 1 数）。 */
 export const redPacketOrdinal = (list: RedPacket[], packet: RedPacket) => list.filter((item) => item.conversationId === packet.conversationId && item.fromId === packet.fromId && item.at <= packet.at).length
 const isActive = (packet: RedPacket, now: number) => packet.grabs.length < packet.count && now - packet.at < RED_PACKET_TTL
 export const activeRedPackets = (list: RedPacket[], conversationId: string, now: number) => list.filter((packet) => packet.conversationId === conversationId && isActive(packet, now))
 
-const SEND_TAG = /[【[]\s*发红包\s*[：:\s]*(\d{1,4})\s*(?:积分|分)?\s*[，,：:\s]*(\d{1,2})\s*个?\s*(?:[：:，,｜|]\s*([^】\]]{0,30}))?[】\]]/
+const SEND_TAG = /[【[]\s*发红包\s*[：:\s]*(\d{1,4})\s*(?:金币|积分|分)?\s*[，,：:\s]*(\d{1,2})\s*个?\s*(?:[：:，,｜|]\s*([^】\]]{0,30}))?[】\]]/
 const GRAB_TAG = /[【[]\s*抢红包\s*[】\]]|^\s*抢红包\s*[!！。~～]*\s*$/m
 const REFUSE_TAG = /[【[]\s*不抢\s*[】\]]/
 const ANY_PACKET_TAG = /[【[]\s*(?:发红包|抢红包|不抢)[^】\]]{0,60}[】\]]|^\s*抢红包\s*[!！。~～]*\s*$/gm
 
-/** 角色消息里的【发红包 N积分 M个：留言】和【抢红包】。都换成群里看得见的一行小字。 */
+/** 角色消息里的【发红包 N金币 M个：留言】和【抢红包】。都换成群里看得见的一行小字。 */
 /** autoGrab：群友一开口就自动把还没抢过的红包都抢了（写【不抢】可以拒绝）。 */
 export function applyRedPacketTags(text: string, ctx: { conversationId: string; speakerId: string; speakerName: string; points: PointsState; packets: RedPacket[]; now: number; random?: () => number; autoGrab?: boolean }) {
   let points = ctx.points
@@ -82,7 +82,7 @@ export function applyRedPacketTags(text: string, ctx: { conversationId: string; 
   if (send) {
     const { total, count } = clampPacket(Number(send[1]), Number(send[2]))
     const balance = points.balances[ctx.speakerId] || 0
-    if (balance < total) lines.push(`🧧 ${ctx.speakerName}想发 ${total} 积分的红包，结果积分不够（只有 ${balance}）`)
+    if (balance < total) lines.push(`🧧 ${ctx.speakerName}想发 ${total} 金币的红包，结果金币不够（只有 ${balance}）`)
     else {
       const packet = createRedPacket({ conversationId: ctx.conversationId, fromId: ctx.speakerId, fromName: ctx.speakerName, total, count, note: send[3], at: ctx.now, random: ctx.random })
       points = addPoints(points, ctx.speakerId, -total, `发红包：${packet.note || '拼手气'}`, ctx.now)
@@ -103,13 +103,13 @@ export function applyRedPacketTags(text: string, ctx: { conversationId: string; 
       grabbed.push(`${targets.length > 1 || ordinal > 1 ? `第${ordinal}个 ` : ''}+${amount}`)
       if (grabs.length === target.count && target.count > 1) {
         const best = grabs.reduce((top, grab) => grab.amount > top.amount ? grab : top)
-        lines.push(`🏆 ${target.fromName}的${ordinal > 1 ? `第${ordinal}个` : ''}红包抢完了，手气最佳：${best.name}（${best.amount} 积分）`)
+        lines.push(`🏆 ${target.fromName}的${ordinal > 1 ? `第${ordinal}个` : ''}红包抢完了，手气最佳：${best.name}（${best.amount} 金币）`)
       }
     }
     if (grabbed.length) {
       const from = [...new Set(targets.map((target) => target.fromName))].join('、')
       const sum = targets.reduce((total, target) => total + target.shares[target.grabs.length], 0)
-      lines.unshift(grabbed.length === 1 ? `🧧 抢到${from}的红包 ${grabbed[0]} 积分` : `🧧 抢到${from}的 ${grabbed.length} 个红包，共 +${sum} 积分（${grabbed.join('，')}）`)
+      lines.unshift(grabbed.length === 1 ? `🧧 抢到${from}的红包 ${grabbed[0]} 金币` : `🧧 抢到${from}的 ${grabbed.length} 个红包，共 +${sum} 金币（${grabbed.join('，')}）`)
     }
     if (!targets.length && asked && packets.some((packet) => packet.conversationId === ctx.conversationId && ctx.now - packet.at < RED_PACKET_TTL)) lines.push('🧧 手慢了，红包已经被抢完')
   }
@@ -120,8 +120,8 @@ export function applyRedPacketTags(text: string, ctx: { conversationId: string; 
 /** 给模型看的红包规则和眼下没抢完的红包。 */
 export function buildRedPacketNote(list: RedPacket[], conversationId: string, speakerId: string, now: number, dm = false) {
   const open = activeRedPackets(list, conversationId, now)
-  if (dm) return open.some((packet) => !packet.grabs.some((grab) => grab.id === speakerId)) ? `【红包】她在私聊里给你发了积分红包${open.map((packet) => packet.note ? `「${packet.note}」` : '').join('')}，共 ${open.reduce((sum, packet) => sum + packet.total, 0)} 积分。你这条一发就自动收下，积分记进你的服刑积分；不用写“领红包”，接住她的心意或嘴硬都行。真不想收就单独一行写【不抢】。` : ''
-  const rule = '【积分红包】你可以用自己的服刑积分发拼手气红包：消息最后单独一行写【发红包 N积分 M个：留言】（N 不能超过你的积分，M 最多 9）。群里有没抢完的红包时，你一开口系统就自动帮你把没抢过的都抢了，抢到多少随机给，结果会接在你消息后面；你不用写“抢红包”。真想端着不抢就在最后单独一行写【不抢】。抢多抢少都可以拿来炫耀或嘴硬，别每条都发红包。'
+  if (dm) return open.some((packet) => !packet.grabs.some((grab) => grab.id === speakerId)) ? `【红包】她在私聊里给你发了金币红包${open.map((packet) => packet.note ? `「${packet.note}」` : '').join('')}，共 ${open.reduce((sum, packet) => sum + packet.total, 0)} 金币。你这条一发就自动收下，金币记进你的金币；不用写“领红包”，接住她的心意或嘴硬都行。真不想收就单独一行写【不抢】。` : ''
+  const rule = '【金币红包】你可以用自己的金币发拼手气红包：消息最后单独一行写【发红包 N金币 M个：留言】（N 不能超过你的金币，M 最多 9）。群里有没抢完的红包时，你一开口系统就自动帮你把没抢过的都抢了，抢到多少随机给，结果会接在你消息后面；你不用写“抢红包”。真想端着不抢就在最后单独一行写【不抢】。抢多抢少都可以拿来炫耀或嘴硬，别每条都发红包。'
   if (!open.length) return rule
   const lines = open.map((packet) => {
     const mine = packet.grabs.find((grab) => grab.id === speakerId)
@@ -168,7 +168,7 @@ export function nextDayDmState(state: DayDmState | null, at: number): DayDmState
 const DAY_DM_REASONS = ['看到/想到一件事想跟她分享', '接着群里或论坛刚才的话题，私下再说两句', '单纯想她了，找个借口搭话', '问她现在在干嘛', '有点小心事或小委屈想跟她说', '想约她晚点一起做点什么（剧情里的）']
 export function dayDmReason(pick = Math.random()) { return DAY_DM_REASONS[Math.min(DAY_DM_REASONS.length - 1, Math.floor(pick * DAY_DM_REASONS.length))] }
 
-const PACKET_LINE = /^🧧 (.{1,20}?) 发了一个积分红包：(\d{1,6}) 积分 · (\d{1,2}) 个(?:｜(.*))?$/m
+const PACKET_LINE = /^🧧 (.{1,20}?) 发了一个(?:金币|积分)红包：(\d{1,6}) (?:金币|积分) · (\d{1,2}) 个(?:｜(.*))?$/m
 export type RedPacketLineInfo = { line: string; fromName: string; total: number; count: number; note: string }
 /** 从消息里认出“发红包”那行，渲染成红包卡片。 */
 export function parseRedPacketLine(text: string): RedPacketLineInfo | null {
@@ -182,13 +182,13 @@ export function findRedPacket(list: RedPacket[], conversationId: string, info: R
     .sort((a, b) => Math.abs(a.at - near) - Math.abs(b.at - near))[0] || null
 }
 
-// ───── 定向转账：她单独转积分给群里某一个人，马上到账 ─────
+// ───── 定向转账：她单独转金币给群里某一个人，马上到账 ─────
 export type TransferLineInfo = { line: string; fromName: string; toName: string; amount: number; note: string }
-const TRANSFER_LINE = /💸\s*(\S+?)\s*转账给\s*[@＠]?([^：:\s]{0,20})\s*[：:]\s*(\d{1,6})\s*积分(?:\s*[｜|]\s*([^\n]{0,30}))?/
-export const transferText = (fromName: string, toName: string, amount: number, note = '') => `💸 ${fromName} 转账给 ${toName}：${amount} 积分${note.trim() ? `｜${note.trim().slice(0, 30)}` : ''}`
+const TRANSFER_LINE = /💸\s*(\S+?)\s*转账给\s*[@＠]?([^：:\s]{0,20})\s*[：:]\s*(\d{1,6})\s*(?:金币|积分)(?:\s*[｜|]\s*([^\n]{0,30}))?/
+export const transferText = (fromName: string, toName: string, amount: number, note = '') => `💸 ${fromName} 转账给 ${toName}：${amount} 金币${note.trim() ? `｜${note.trim().slice(0, 30)}` : ''}`
 export function parseTransferLine(text: string): TransferLineInfo | null {
   const match = text.match(TRANSFER_LINE)
   if (!match) return null
   return { line: match[0], fromName: match[1], toName: match[2], amount: Number(match[3]), note: (match[4] || '').trim() }
 }
-export const TRANSFER_NOTE = (userName: string) => `【转账】看到「💸 ${userName} 转账给 某人：N 积分」就是她单独转给那一个人的积分，已经直接到账记进他的服刑积分，别人没有份。被转的人先接住（收下、嘴硬、害羞都行，不用写“收款”）；其他人可以看见、可以酸，但不能说自己也收到了。`
+export const TRANSFER_NOTE = (userName: string) => `【转账】看到「💸 ${userName} 转账给 某人：N 金币」就是她单独转给那一个人的金币，已经直接到账记进他的金币，别人没有份。被转的人先接住（收下、嘴硬、害羞都行，不用写“收款”）；其他人可以看见、可以酸，但不能说自己也收到了。`
