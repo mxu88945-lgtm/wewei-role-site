@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { recentlyMentionedIds, slimPhoneGroupBackground } from './phoneGroup'
 
 const bg = '这是“小手机”群的综合世界观。\n\n【秦放｜纨绔】\n人物背景：\n' + '秦'.repeat(3000) + '\n性格：\n冷\n\n【虞山行】\n人物背景：\n' + '虞'.repeat(3000)
@@ -15,5 +16,13 @@ describe('v485 phone prompt slimming', () => {
     const people = [{ id: 'a', name: '虞山行' }, { id: 'b', name: '秦放' }, { id: 'c', name: '顾荒' }]
     const ids = recentlyMentionedIds(people, ['@山行 你算什么', '没人'])
     expect([...ids]).toEqual(['a'])
+  })
+})
+
+describe('v486 archive slimming is wired', () => {
+  it('passes the mentioned set into buildPhoneArchive, not into the note list', () => {
+    const src = readFileSync('src/App.tsx', 'utf8')
+    expect(src).toContain('userName: identity.name }), phoneFullIds),')
+    expect(src).not.toContain('userName: identity.name })), phoneFullIds')
   })
 })
