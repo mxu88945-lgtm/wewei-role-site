@@ -102,10 +102,11 @@ export function withReactionPromptNote(text: string, reactions: MessageReaction[
 }
 
 /** 她最近一条消息（不含系统小字）。 */
-export function latestUserMessageId<T extends { id: number; role: string; phoneNotice?: boolean }>(messages: T[]): number | null {
+export function latestUserMessageId<T extends { id: number; role: string; phoneNotice?: boolean; asAlt?: string }>(messages: T[]): number | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
-    if (message.role === 'user' && !message.phoneNotice) return message.id
+    // v489 她用「其他身份」发的不算她本人那条（提示词里说的是给她贴）。
+    if (message.role === 'user' && !message.phoneNotice && !message.asAlt) return message.id
   }
   return null
 }

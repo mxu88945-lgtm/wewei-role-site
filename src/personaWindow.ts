@@ -1,4 +1,5 @@
 import { tlParseExtractedDate } from './timeLabels'
+import { phoneAuthorName } from './phoneAlts'
 import { mergePersonaMemoryLists } from './memoryCleanup'
 import { agoLabel, lastPlayedAt } from './phoneTime'
 import type { MemoryVersion } from './memoryVersions'
@@ -767,7 +768,7 @@ function conversationExcerpt(conversation: Conversation, ids: readonly string[],
       return single || conversation.phone?.dm || ids.includes(message.characterId) || conversation.kind === 'group'
     })
     .slice(-PAST_LIFE_EXCERPT_LINES)
-    .map((message) => `${message.role === 'user' ? userName : nameOf(message)}：${clip(messageText(message.text), 220)}`)
+    .map((message) => `${message.role === 'user' ? phoneAuthorName(message, userName, undefined, { tag: true }) : nameOf(message)}：${clip(messageText(message.text), 220)}`)
     .filter((line) => !/：$/.test(line))
   return lines.join('\n')
 }
@@ -782,7 +783,7 @@ function cameoStintExcerpt(conversation: Conversation, ids: readonly string[], n
     if (index > 0) keep.add(index - 1)
     if (index + 1 < messages.length) keep.add(index + 1)
   })
-  const who = (message: { role: string; characterId?: string }) => message.role === 'user' ? userName : !message.characterId ? hostName : ids.includes(message.characterId) ? name : characters.find((item) => item.id === message.characterId)?.name || hostName
+  const who = (message: { role: string; characterId?: string; asAlt?: string; altName?: string }) => message.role === 'user' ? phoneAuthorName(message, userName, undefined, { tag: true }) : !message.characterId ? hostName : ids.includes(message.characterId) ? name : characters.find((item) => item.id === message.characterId)?.name || hostName
   return [...keep].sort((a, b) => a - b).slice(-16).map((index) => `${who(messages[index])}：${clip(messageText(messages[index].text), 220)}`).filter((line) => !/：$/.test(line)).join('\n')
 }
 
@@ -1141,7 +1142,7 @@ export function collectFreshFeed({ character, characters = [], conversations, bo
     .slice().sort((a, b) => (bound.has(b.id) ? 1 : 0) - (bound.has(a.id) ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))
     .slice(0, Math.max(FRESH_FEED_MAX_CONVERSATIONS, bound.size))
   const next: Record<string, number> = { ...cursor }
-  const nameOf = (message: { role: string; characterId?: string }) => message.role === 'user' ? userName
+  const nameOf = (message: { role: string; characterId?: string; asAlt?: string; altName?: string }) => message.role === 'user' ? phoneAuthorName(message, userName, undefined, { tag: true })
     : !message.characterId || ids.includes(message.characterId) ? character.name
       : characters.find((item) => item.id === message.characterId)?.name || '群友'
   const blocks: Array<{ head: string; lines: string[]; newest: number }> = []

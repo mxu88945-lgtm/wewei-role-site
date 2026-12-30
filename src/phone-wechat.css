@@ -593,3 +593,47 @@ html .phone-canvas .pwx-stage-castsheet .pwx-stage-castrow button, .pwx-stage-ca
 .pwx-stage-castsheet .pwx-stage-confirm-card button.pwx-stage-castrow:disabled { opacity: .45; }
 .pwx-stage-castempty { margin: 0 !important; font-size: 12.5px !important; }
 .pwx-stage-castsheet .pwx-stage-confirm-card > div:last-child { grid-template-columns: 1fr; }
+
+/* v489 我的其他身份（真人马甲） */
+.pwx-alt-group .pwx-held-empty { margin: 0; padding: 10px 16px 14px; font-size: 13px; color: #a0a0a0; line-height: 1.5; }
+.pwx-alt-group .pwx-alt-row { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: .5px solid #ececec; }
+.pwx-alt-group .pwx-alt-row img, .pwx-alt-group .pwx-alt-row > i { width: 38px; height: 38px; flex: none; border-radius: 6px; object-fit: cover; background: #b9c6d6; color: #fff; display: grid; place-items: center; font-style: normal; font-size: 16px; }
+.pwx-alt-group .pwx-alt-row > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pwx-alt-group .pwx-alt-row span { font-size: 15px; color: #191919; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwx-alt-group .pwx-alt-row small { font-size: 12px; color: #a0a0a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwx-alt-tag { margin-left: 5px; padding: 0 4px; border-radius: 3px; background: #eef1f5; color: #6b7a8c; font-size: 10px; font-style: normal; vertical-align: 2px; }
+.pwx-alt-tag.on { background: rgba(7, 193, 96, .12); color: #07a352; }
+html .phone-canvas .pwx-alt-group .pwx-alt-row button { flex: none; min-height: 0; padding: 5px 8px; border: 0; border-radius: 6px; background: #f2f2f2; color: #191919; box-shadow: none; font-size: 12px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-alt-group .pwx-alt-row button.danger { color: #e64340; }
+.pwx-alt-group > .pwx-alt-add { border-top: .5px solid #ececec !important; color: #576b95 !important; }
+.pwx-alt-card { max-height: min(86vh, 620px); overflow-y: auto; }
+.pwx-alt-avatar-row { display: flex; align-items: center; gap: 12px; }
+html .phone-canvas .pwx-alt-avatar { width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #b9c6d6; color: #fff; box-shadow: none; display: grid; place-items: center; }
+.pwx-alt-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pwx-alt-avatar i { font-style: normal; font-size: 22px; }
+.pwx-alt-avatar-row > div { display: grid; gap: 4px; font-size: 12px; color: #8a8a8a; }
+html .phone-canvas .pwx-alt-link { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: #576b95; font-size: 12px !important; text-align: left; }
+.pwx-alt-field { display: grid; gap: 6px; font-size: 13px; color: #8a8a8a; }
+.pwx-alt-field input, .pwx-alt-field textarea { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #e5e5e5; border-radius: 6px; background: #fff; color: #191919; font-size: 16px; font-family: inherit; resize: none; }
+.pwx-alt-error { color: #e64340; font-size: 12px; }
+
+/* 输入框左边的切换头像：跟 textarea 叠在同一格，textarea 左边让出位置（不动整个 grid）。 */
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer > .pwx-alt-switch { grid-area: input; justify-self: start; align-self: end; position: relative; z-index: 2; margin: 0 0 6px 5px; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-has-alt > textarea { padding-left: 42px !important; }
+html .phone-canvas .chat-page.phone-chat > .composer.pwx-composer.pwx-hold-mode > .pwx-alt-switch { display: none; }
+html .phone-canvas .pwx-alt-face { width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 6px; overflow: hidden; background: #c9d2dc; color: #fff; box-shadow: none; display: grid; place-items: center; }
+.pwx-alt-switch.is-alt .pwx-alt-face { outline: 2px solid #576b95; outline-offset: 1px; }
+.pwx-alt-face img, .pwx-alt-menu img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pwx-alt-face i { font-style: normal; font-size: 14px; }
+.pwx-alt-menu { position: absolute; left: -4px; bottom: calc(100% + 10px); width: min(260px, 78vw); max-height: 50vh; overflow-y: auto; padding: 6px; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); display: grid; gap: 2px; }
+.pwx-alt-menu > small { padding: 4px 8px 6px; font-size: 12px; color: #a0a0a0; }
+html .phone-canvas .pwx-alt-menu button { display: flex; align-items: center; gap: 10px; min-height: 0; padding: 7px 8px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: #191919; text-align: left; font-size: 15px !important; font-weight: 400 !important; }
+html .phone-canvas .pwx-alt-menu button.active { background: #f0f5ff; }
+.pwx-alt-menu button > img, .pwx-alt-menu button > i { width: 32px; height: 32px; flex: none; border-radius: 6px; overflow: hidden; background: #c9d2dc; color: #fff; display: grid; place-items: center; font-style: normal; }
+.pwx-alt-menu button > span { min-width: 0; display: grid; }
+.pwx-alt-menu button em { margin-left: 6px; font-size: 11px; font-style: normal; color: #8a8a8a; }
+.pwx-alt-menu button small { font-size: 11px; color: #a0a0a0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 她用其他身份发的消息：右边，名字小字在气泡上方。 */
+.pwx-msg.me.is-alt .pwx-name { text-align: right; color: #6b7a8c; }
+.pwx-msg.me.is-alt .pwx-bubble { background: #c9e7ff; }

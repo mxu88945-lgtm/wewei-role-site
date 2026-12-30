@@ -18,10 +18,10 @@ export function awayLabel(ms: number) {
 }
 
 /** 她在这里最后一次说话的时间（灰字、撤回不算）。 */
-export function lastUserTime(messages: Pick<Message, 'id' | 'role' | 'phoneNotice'>[], now = Date.now()) {
+export function lastUserTime(messages: Array<Pick<Message, 'id' | 'role' | 'phoneNotice'> & { asAlt?: string }>, now = Date.now()) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
-    if (message.role !== 'user' || message.phoneNotice) continue
+    if (message.role !== 'user' || message.phoneNotice || message.asAlt) continue   // v489 她用别的身份说的话不算她本人来过
     const at = messageTime(message, now)
     if (at !== undefined) return at
   }

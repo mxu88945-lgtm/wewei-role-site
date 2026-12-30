@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { ApiChannel } from './apiChannels'
 import { MemberApiBinding } from './MemberApiBinding'
 import type { PhoneModelRow, PhoneUniformModel } from './phoneChatModel'
@@ -11,7 +11,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 金币榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct, altSection }: {
   title: string
   dm: boolean
   members: Member[]
@@ -46,6 +46,8 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   onWishAct?: (wish: PhoneWish) => void
   onWishRemove?: (id: string) => void
   onWishRecheck?: () => Promise<string>
+  /** v489 「我的其他身份」（群才有）。 */
+  altSection?: ReactNode
 }) {
   const [wishBoard, setWishBoard] = useState<{ seenAt?: number } | null>(null)
   const wishList = readPhoneWishes(wishes)
@@ -76,6 +78,7 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
           {onPurge && <button type="button" className="danger" onClick={() => onPurge(item.id)}>彻底删除</button>}
         </div>)}
       </section>}
+      {!dm && altSection}
       {!dm && <section className="wx-info-group">
         <button onClick={onGroupSettings}><span>群聊名称</span><em>{title}</em><b>›</b></button>
         {onWishStatus && <button className="pwx-wish-entry" aria-label={`愿望板${wishNew ? '（有新愿望）' : ''}`} onClick={() => { setWishBoard({ seenAt: wishesSeenAt }); onWishesSeen?.() }}><span>愿望板</span>{wishNew && <i className="pwx-wish-dot" />}<em>{wishTodo ? `${wishTodo} 条待办` : ''}</em><b>›</b></button>}

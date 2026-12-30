@@ -35,7 +35,7 @@ describe('v416 只发 @（她 12-19 录屏：选人框 @谢聿衡 → 发送 →
     expect(isPhoneMentionOnly('', people)).toBe(false)
   })
   it('发送：只有 @ 时不建气泡，也不在 3 秒连发里等「还没人回的那串」（v414 在这里把 @ 丢了）', () => {
-    expect(app).toContain('const mentionOnly = Boolean(phoneAt && !phoneGame && !images.length && !stickerSend && isPhoneMentionOnly(text, participants))')
+    expect(app).toContain('const mentionOnly = Boolean(phoneAt && !phoneGame && !images.length && !stickerSend && !speakingAlt && !extraFields?.asAlt && isPhoneMentionOnly(text, participants))')   // v489 用其他身份只发 @ 时留气泡
     expect(app).toContain("const visibleText = mentionOnly ? '' :")
     expect(app).toContain('armPhoneBurst(conversation.id, atIds, quotedIds, Boolean(phoneAt?.everyone), true)')
     expect(app).toContain('const summonOnly = !unanswered && Boolean(summon) && (mentioned.length > 0 || Boolean(everyone))')
@@ -71,7 +71,7 @@ describe('v416 被 @ 的人不许 [不接话]', () => {
   it('被 @ 时不挂可以不接话的那句；回了 [不接话] 就再请一次，还不说就报错，不悄悄跳过', () => {
     expect(app).toContain('const allowSkip = freeFlow && !caller && free')   // v417：只有「接着聊」挑出来的人可以不接
     expect(app).toContain('if (requestOptions.explicitlyMentioned && phoneGroupSkipped()) {')
-    expect(app).toContain('phoneMentionRetryNudge(identity.name)')
+    expect(app).toContain('phoneMentionRetryNudge(conversation.phone && !conversation.phone.dm ? lastUserAuthor(nextMessages.slice(-12), identity.name, conversation.phone) : identity.name)')   // v489 被马甲 @ 时回马甲
     expect(phoneMentionRetryNudge('周惟惟')).not.toMatch(/不接话/)
   })
 })

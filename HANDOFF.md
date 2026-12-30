@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-30 CST，Hark 写）
-- 线上版本：**v488**（v470–v487 别处推的记录不全，看 git log）。v488 全量测试 1822 过（4 shard 共 242 文件），`npx tsc -b` / `npm run build` 过。v469 及以前的说明见下。
+- 线上版本：**v489**（v470–v487 别处推的记录不全，看 git log）。v489 全量测试 1840 过（4 shard 共 243 文件），`npx tsc -b` / `npm run build` 过。v469 及以前的说明见下。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v489. 🎭 小手机群「我的其他身份」（真人马甲，src/phoneAlts.ts 逻辑+提示词、src/PhoneAlts.tsx 界面；数据 conv.phone.alts / speakingAs / altsGone，消息 asAlt + altName）：••• 聊天信息 →「我的其他身份」新建（名字必填、头像可选压成 128 方图、性别 男/女/不填、简介）→ 输入框左边出现小头像，点开选「本人 / 某身份」，占位符变「以「XX」的身份说点什么……」。马甲消息在右边、浅蓝气泡、气泡上方小字名字。提示词：马甲那条署【XX｜群里另一位真人用户的发言】，system 加【群里的真人用户】段（名字、性别、简介，说是不同的真人、别把她的关系/记忆套过去、可以有真实情绪）；回谁 / 被 @ 重请用最后发言人的名字；记忆提炼、上下文压缩、私聊看群、长剧情戏外近况、人格窗口、撤回灰字、踢人/愿望/弹幕/锄大地闲聊都署马甲名（带「（真人群友）」）；表情回应、「离开多久」只认她本人那条。游戏 / 谁是卧底 / 外卖 / 拍一拍 / 小剧场窗口里说话都还是她本人。要她真机看：输入框左边头像会不会挡字、菜单向上弹位置；角色对男性朋友的反应自不自然、会不会叫错名字或猜出是她；删身份后历史名字头像还在。
   v488. ⚡ 小手机提速（她说点心声会延迟、画面有点卡）：消息列表改成 useMemo（App 里除 15 个列表外 UI 状态以外的全部 useState 当依赖，src/chatRowsMemoV488.test.ts 核对新加状态必须二选一登记）；滚动时 setChatJump 值不变不 set；桌宠溜达不再通知 App（拖动松手才存位置）+ Pet memo；countConversationStats 改循环；stripLeadingSpeakerLabels 正则缓存。无头 Chromium 4× 降速、5212 条/17 人群：点心声 23.5→8.9ms、关 24→6.4ms、每次 App 重画 ~14→~3ms、打字每键 37→21ms、滚动 40 步 App 重画 41→6 次、静置 10 秒 1→0 次。要她真机看：点心声是不是立刻出、滚动/打字顺不顺、新消息/流式/表情/回应/小剧场卡片还会不会正常刷新。
   v469. 🃏 小手机群聊「锄大地」（src/bigTwo.ts 规则+bot、PhoneBigTwo.tsx 牌桌、phone-bigtwo.css；状态存 conv.phone.bigTwo）：群聊「＋」→ 锄大地 → 挑 3 个群友 → 发牌开打。要她真机看：① 牌桌在 iPhone 竖屏上手牌 13 张叠放能不能点准、选中上移明不明显、四个按钮（理牌/提示/不要/出牌）够不够大；② 方块 3 先出（第一手不带会提示）、跟牌张数/大小判断对不对（A2345、23456 当最小顺子，10JQKA 最大普通顺子，JQKA2 不算顺子）；③ 群友出牌节奏（约 1–1.7 秒一手）、会不会乱出；④ 开局、有人出铁支/同花顺、带 2 的大牌、报单、清台闲聊、结束时群友会不会说一两句、说得像不像打牌，围观的有没有乱猜别人手牌，会不会太吵/太费钱；⑤「收起」回群聊后顶上横幅、点横幅回牌桌、刷新后能不能接着打；⑥ 打完群里灰字战报「谁赢、剩几张」+ 大家聊一句；「散局」要点两下；「再来一局」同一桌重发。
   v465. 她 v464 点上传在「正在整理数据…」被 iOS 杀（collectBackupData 整库快照 + 双份 stringify）。改流式：cloudSync.backupPieces 逐键读（localStorage → durableKeys/durableGet → App 内存同名优先 → 胶片图逐角色），jsonPieces 只拆到第 4 层、输出与 JSON.stringify 一致，ChunkWriter 满 3M 字就 PUT；本机导出 backupFileParts 同一流式进 Blob。恢复仍是整份拼回再 restoreBackupData（大数据恢复可能也吃内存，未改）。
@@ -68,6 +69,7 @@ v459 已推 main（lint 0 error、全量测试 8 shard 全过、build 过；没�
 **验证**：测试 src/phoneTheaterV459.test.tsx（场景卡顺序、ghostClick、弹幕节奏/解析/接线/小字）、V456/V453 已按新行为改；`npm run lint && npm test && npm run build`；组件截图 perf-wk/stage459（esbuild 打包 entry 到 out/ 再 `node run.mjs`）。她：设置 → 应用更新 → 强制刷新，看到「当前版本：v459」。
 
 ## 改动记录
+- 2026-12-30 v489：小手机群「我的其他身份」（真人马甲）。她要：在群里另开真人身份（比如扮成她的男性朋友），角色知道是真人、不知道是她，能随时切换。见「当前状态」v489。测试 src/phoneAltsV489.test.tsx（18 条）；phoneMentionV416 两条字符串断言随新写法更新。没做：马甲不参与游戏 / 小剧场窗口；头像描述（v482 avatarLooks）不含马甲头像；私聊里角色看到的群聊会出现「XX（真人群友）」但私聊规则没专门解释。
 - 2026-12-30 v488：小手机提速——消息列表 memo、滚动跳转按钮去重、桌宠溜达不再整页重画（详见当前状态 v488）。
 - 2026-12-28 v469：小手机群聊加「锄大地（大老二）」：本地裁判 + 代码 bot 出牌，关键时刻叫群友说一两句（详见上面交接）。
 - 2026-12-28 v468（别处推的）：小手机群聊红包/转账额度上限 10万→50万。

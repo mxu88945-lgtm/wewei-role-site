@@ -1,4 +1,5 @@
 import { stripInnerVoice } from './phoneInnerVoice'
+import { phoneAuthorName } from './phoneAlts'
 import { phoneMuteHistoryText } from './phoneMute'
 import { stripTakeoutForStreaming, takeoutHistoryText, TAKEOUT_USER_LINE } from './phoneTakeout'
 import { gameInviteHistory, stripGameInviteForStreaming } from './phoneGameInvite'
@@ -427,7 +428,7 @@ ${nudge ? `本次缘由：${nudge}\n` : ''}群聊、论坛和剧情档案仅供�
   return nudge || `${userName}现在没说话。请以「${speakerName}」的身份在群里接着聊：接上一位成员的话头，或自然挑起一个日常话题、吐槽、互怼。不要提及本条指令。`
 }
 
-type PeekMessage = { role: string; text: string; characterId?: string; phoneNotice?: boolean }
+type PeekMessage = { role: string; text: string; characterId?: string; phoneNotice?: boolean; asAlt?: string; altName?: string }
 
 /** 私聊里给角色看的“群里最近在聊什么”：只看 TA 自己在的小手机群，每个群最近几条。 */
 export function buildDmGroupPeek(groups: Array<{ title: string; participantIds?: string[]; messages: PeekMessage[]; phone?: { dm?: boolean }; contextSummary?: string; contextSummaryRevision?: number; historyRevision?: number }>, characterId: string, nameOf: (message: PeekMessage) => string, perGroup = 14, userEarlier = 10) {
@@ -438,7 +439,7 @@ export function buildDmGroupPeek(groups: Array<{ title: string; participantIds?:
       const spoken = group.messages.filter((message) => (message.role === 'user' || message.role === 'assistant') && !message.phoneNotice)
       const tail = spoken.slice(-perGroup)
       // 群里刷得快：她自己更早说过的话（吃了什么、去了哪）单独留一份，私聊里才接得上。
-      const earlierUser = spoken.slice(0, -perGroup).filter((message) => message.role === 'user').slice(-userEarlier)
+      const earlierUser = spoken.slice(0, -perGroup).filter((message) => message.role === 'user' && !message.asAlt).slice(-userEarlier)
       const summary = group.contextSummary && (group.contextSummaryRevision || 0) === (group.historyRevision || 0)
         ? clip(cleanPhoneOutput(sanitizeAssistantOutput(group.contextSummary)), 900) : ''
       return [`「${group.title}」`, summary && `较早群聊摘要：${summary}`, earlierUser.length ? `她在群里更早说过：\n${earlierUser.map((message) => line(message, 120)).join('\n')}` : '', `群聊历史（非本窗口消息）：\n${tail.map((message) => line(message, 80)).join('\n')}`].filter(Boolean).join('\n')
@@ -620,7 +621,7 @@ export function stripPhoneForumShareTag(text: string) {
  * 戏里是戏里，戏外是戏外——这份只当心里有数，用行动和态度体现，绝不在剧情里提小手机、群、金币。
  */
 export function buildBackstageNote(conversations: Conversation[], characterId: string, speakerName: string, userName: string, nameOfCharacter: (id?: string) => string, pinnedGroupIds: string[] = []) {
-  const line = (message: Message) => `${message.role === 'user' ? userName : nameOfCharacter(message.characterId)}：${clip(message.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), 120)}`
+  const line = (message: Message) => `${message.role === 'user' ? phoneAuthorName(message, userName, undefined, { tag: true }) : nameOfCharacter(message.characterId)}：${clip(message.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), 120)}`
   const dm = conversations.filter((item) => item.phone?.dm && item.participantIds?.length === 1 && item.participantIds[0] === characterId)
     .sort((left, right) => right.updatedAt - left.updatedAt)[0]
   const dmSummary = dm?.contextSummary && (dm.contextSummaryRevision || 0) === (dm.historyRevision || 0) ? clip(cleanPhoneOutput(sanitizeAssistantOutput(dm.contextSummary)), 900) : ''
