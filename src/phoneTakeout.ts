@@ -142,13 +142,13 @@ export function buildTakeoutNote(ctx: { speakerId: string; userName: string; poi
 你现在有 ${balance} 金币${balance < 50 ? '（不够也能点，会记成赊账、金币变负）' : ''}。${limited ? '这个会话 2 小时内已经点过一次外卖了，这次不要再点。' : ''}`
 }
 
-/** 她点给他的外卖已经送到、他还没反应过：只给收件人本人一句私下说明。 */
+/** 她点给他的外卖已经送到、他还没反应过：只给收件人本人一句私下说明。v495 用「其他身份」点的署那个身份名（fromName）。 */
 export function pendingDeliveredToMe(messages: Array<{ id: number; takeout?: TakeoutOrder }>, speakerId: string, now: number) {
   return messages.filter((message) => message.takeout && message.takeout.fromId === 'user' && message.takeout.toId === speakerId && !message.takeout.acked && takeoutProgress(message.takeout, now).delivered)
 }
 export function buildTakeoutDeliveredNote(orders: TakeoutOrder[], userName: string) {
   if (!orders.length) return ''
-  return `【外卖送到了·私下】${orders.map((order) => `你收到了${userName}给你点的「${order.shop}」${takeoutItemsText(order.items)}，已经送到你手上了${order.note ? `（她的备注：${order.note}）` : ''}`).join('；')}。这条回复里自然地道谢或反应一下（吃没吃、好不好吃、嘴硬都行），不用写系统字样。`
+  return `【外卖送到了·私下】${orders.map((order) => (order.fromName && order.fromName !== userName ? `你收到了${order.fromName}给你点的「${order.shop}」${takeoutItemsText(order.items)}，已经送到你手上了${order.note ? `（${order.fromName}的备注：${order.note}）` : ''}` : `你收到了${userName}给你点的「${order.shop}」${takeoutItemsText(order.items)}，已经送到你手上了${order.note ? `（她的备注：${order.note}）` : ''}`)).join('；')}。这条回复里自然地道谢或反应一下（吃没吃、好不好吃、嘴硬都行），不用写系统字样。`
 }
 
 /** 进模型记录的中性一行（群友都看得到群里的外卖）。 */

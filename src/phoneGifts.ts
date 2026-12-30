@@ -30,6 +30,8 @@ export type PhoneGiftRecord = {
   reaction?: string
   createdAt: number
   diy?: boolean
+  /** v495 她用小手机群里的「其他身份」送的：身份名。没有 = 她本人送的。 */
+  fromAlt?: string
 }
 
 export type PhoneGiftState = { records: PhoneGiftRecord[] }
@@ -106,6 +108,7 @@ export function normalizePhoneGiftState(value: unknown): PhoneGiftState {
       reaction: safeText(item.reaction, 600) || undefined,
       createdAt: Number(item.createdAt),
       diy: Boolean(item.diy) || undefined,
+      ...(safeText(item.fromAlt, 16) ? { fromAlt: safeText(item.fromAlt, 16) } : {}),
     }]
   })
   return { records: records.slice(-500) }
@@ -134,7 +137,7 @@ export function makeDiyGift(name: string, note: string, icon = '🎁'): PhoneGif
   }
 }
 
-export function addPhoneGift(state: PhoneGiftState, characterId: string, item: PhoneGiftItem, note: string, at = Date.now()): { state: PhoneGiftState; record: PhoneGiftRecord } {
+export function addPhoneGift(state: PhoneGiftState, characterId: string, item: PhoneGiftItem, note: string, at = Date.now(), fromAlt?: string): { state: PhoneGiftState; record: PhoneGiftRecord } {
   const record: PhoneGiftRecord = {
     id: `gift-${at}-${Math.random().toString(36).slice(2, 7)}`,
     characterId,
@@ -146,6 +149,7 @@ export function addPhoneGift(state: PhoneGiftState, characterId: string, item: P
     note: safeText(note, 240) || undefined,
     createdAt: at,
     diy: item.diy || undefined,
+    ...(fromAlt ? { fromAlt } : {}),
   }
   return { record, state: { records: [...state.records, record].slice(-500) } }
 }
@@ -161,14 +165,24 @@ export function phoneGiftMessage(userName: string, characterName: string, item: 
   return `🎁 礼物｜${userName}送给${characterName}「${item.name}」\n${item.subtitle}${note.trim() ? `\n附言：${note.trim().slice(0, 240)}` : ''}`
 }
 
-export function phoneGiftReactionPrompt(userName: string, item: PhoneGiftItem, note: string, publicGroup = false) {
+export function phoneGiftReactionPrompt(userName: string, item: PhoneGiftItem, note: string, publicGroup = false, fromAlt?: { name: string; gender?: '男' | '女' }) {
+  if (fromAlt) {
+    // v495 她用群里的「其他身份」送的：只说是那位真人群友送的，不提她本人。
+    const ta = fromAlt.gender === '男' ? '他' : fromAlt.gender === '女' ? '她' : 'TA'
+    return `群里的真人用户${fromAlt.name}刚刚当着群友的面送给你一份礼物「${item.name}」（${item.subtitle}）${note.trim() ? `，附言是“${note.trim().slice(0, 240)}”` : ''}。这是刚发生的真实小手机事件。先按你的人设、按你和${fromAlt.name}的关系自然接住礼物并回应${ta}（谢就谢${fromAlt.name}），可以嘴硬、惊喜、意外或认真，但不要像客服报商品信息，不要替${ta}补动作或心理；1—4 条像真人群聊的消息。其他人都看得见；本轮只说你自己的话。`
+  }
   return `${userName}刚刚主动送给你一份礼物「${item.name}」（${item.subtitle}）${note.trim() ? `，附言是“${note.trim().slice(0, 240)}”` : ''}。这是刚发生的真实小手机事件。先按你的人设自然接住礼物并回应她，可以嘴硬、惊喜、吃醋或认真，但不要像客服报商品信息，不要替她补动作或心理；1—4 条像真人${publicGroup ? '群聊' : '私聊'}的消息。${publicGroup ? '礼物是当着群友的面公开送给你的，其他人都看得见；你可以在意他们的目光，但本轮只说你自己的话。' : ''}`
 }
 
 export function buildPhoneGiftMemoryNote(state: PhoneGiftState, characterId: string, userName: string, max = 8) {
-  const rows = phoneGiftsFor(state, characterId).slice(0, max)
-  if (!rows.length) return ''
-  return `【你和${userName}的礼物记录｜只属于你】\n${rows.map((item) => `- ${new Date(item.createdAt).toLocaleDateString('zh-CN')}：${userName}送你${item.giftIcon}${item.giftName}${item.note ? `，附言“${item.note}”` : ''}`).join('\n')}\n这些是已经发生的共同经历。当前话题相关时可以自然记起，别逐条复述、别提“记录/系统/注入”。`
+  // v495 用「其他身份」送的不算她送的，单独列（署那位真人群友的名字）。
+  const all = phoneGiftsFor(state, characterId)
+  const rows = all.filter((item) => !item.fromAlt).slice(0, max)
+  const others = all.filter((item) => item.fromAlt).slice(0, 4)
+  const otherNote = others.length ? `【群里其他真人用户送你的礼物】\n${others.map((item) => `- ${new Date(item.createdAt).toLocaleDateString('zh-CN')}：${item.fromAlt}送你${item.giftIcon}${item.giftName}${item.note ? `，附言“${item.note}”` : ''}`).join('\n')}` : ''
+  if (!rows.length) return otherNote
+  const mine = `【你和${userName}的礼物记录｜只属于你】\n${rows.map((item) => `- ${new Date(item.createdAt).toLocaleDateString('zh-CN')}：${userName}送你${item.giftIcon}${item.giftName}${item.note ? `，附言“${item.note}”` : ''}`).join('\n')}\n这些是已经发生的共同经历。当前话题相关时可以自然记起，别逐条复述、别提“记录/系统/注入”。`
+  return [mine, otherNote].filter(Boolean).join('\n')
 }
 
 /** v439 聊天里的礼物消息变成礼物卡：解析「🎁 礼物｜A送给B「名」\n描述\n附言：…」整段。 */

@@ -176,6 +176,16 @@ export function parseRedPacketLine(text: string): RedPacketLineInfo | null {
   if (!match) return null
   return { line: match[0], fromName: match[1], total: Number(match[2]), count: Number(match[3]), note: (match[4] || '').trim() }
 }
+/**
+ * v495 撤回红包：还没人抢 = 整个拿掉（规则段里不再出现它的留言 / 发送人）；已经有人抢 = 到此为止（份数收成已抢的人数）。
+ */
+export function withdrawRedPacket(list: RedPacket[], packetId: string): RedPacket[] {
+  return list.flatMap((packet) => {
+    if (packet.id !== packetId) return [packet]
+    if (!packet.grabs.length) return []
+    return [{ ...packet, count: packet.grabs.length, shares: packet.shares.slice(0, packet.grabs.length) }]
+  })
+}
 /** 找到这条消息对应的红包（同群、同人、同金额，时间最接近）。 */
 export function findRedPacket(list: RedPacket[], conversationId: string, info: RedPacketLineInfo, near: number) {
   return list.filter((packet) => packet.conversationId === conversationId && packet.fromName === info.fromName && packet.total === info.total && packet.count === info.count && packet.note === info.note)
@@ -191,4 +201,5 @@ export function parseTransferLine(text: string): TransferLineInfo | null {
   if (!match) return null
   return { line: match[0], fromName: match[1], toName: match[2], amount: Number(match[3]), note: (match[4] || '').trim() }
 }
-export const TRANSFER_NOTE = (userName: string) => `【转账】看到「💸 ${userName} 转账给 某人：N 金币」就是她单独转给那一个人的金币，已经直接到账记进他的金币，别人没有份。被转的人先接住（收下、嘴硬、害羞都行，不用写“收款”）；其他人可以看见、可以酸，但不能说自己也收到了。`
+/** v495 群里有真人身份时（othersToo）不再说「就是她转的」：谁转的看那行开头的名字。没有身份 = 逐字照旧。 */
+export const TRANSFER_NOTE = (userName: string, othersToo = false) => othersToo ? `【转账】看到「💸 A 转账给 B：N 金币」就是 A 单独转给 B 的金币（A 可能是${userName}，也可能是群里别的真人用户，以那行开头的名字为准，谢的时候谢 A），已经直接到账记进 B 的金币，别人没有份。被转的人先接住（收下、嘴硬、害羞都行，不用写“收款”）；其他人可以看见、可以酸，但不能说自己也收到了。` : `【转账】看到「💸 ${userName} 转账给 某人：N 金币」就是她单独转给那一个人的金币，已经直接到账记进他的金币，别人没有份。被转的人先接住（收下、嘴硬、害羞都行，不用写“收款”）；其他人可以看见、可以酸，但不能说自己也收到了。`

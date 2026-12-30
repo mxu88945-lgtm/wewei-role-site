@@ -8,6 +8,9 @@
  * - 别人已经回过的话不动；别的消息里引用了这条的快照，改成「该消息已撤回」。
  */
 import type { Message } from './conversationLifecycle'
+import { parseRedPacketLine, parseTransferLine } from './phoneFun'
+import { parsePhoneGiftLine } from './phoneGifts'
+import { TAKEOUT_USER_LINE } from './phoneTakeout'
 
 export type PhoneRecallLine = { at: number; history: string }
 
@@ -67,4 +70,27 @@ export function carryPhoneRecalls<T extends Message>(local: T[], live: readonly 
     return message
   })
   return changed ? out : local
+}
+
+/**
+ * v495「重新编辑」回填什么：只回她自己写的那部分。
+ * 红包 / 转账 / 礼物 / 外卖那行是系统拼的（带发送人名字，比如「🧧 周惟惟 发了一个金币红包…」），去掉，只留祝福语 / 留言 / 附言 / 备注。
+ * 图片、表情不回填（返回空串 = 没有「重新编辑」）。
+ */
+export function phoneRecallEditableText(message: Pick<Message, 'text' | 'images' | 'sticker' | 'takeout'>): string {
+  if (message.images?.length || message.sticker) return ''
+  let text = message.text || ''
+  const extra: string[] = []
+  const packet = parseRedPacketLine(text)
+  if (packet) { text = text.replace(packet.line, ''); if (packet.note) extra.push(packet.note) }
+  const transfer = parseTransferLine(text)
+  if (transfer) { text = text.replace(transfer.line, '').replace(/^(?:[@＠][^\s@＠]+\s*)+/, ''); if (transfer.note) extra.push(transfer.note) }
+  const gift = parsePhoneGiftLine(text)
+  if (gift) { text = text.replace(gift.line, ''); if (gift.note) extra.push(gift.note) }
+  if (message.takeout) {
+    text = text.replace(TAKEOUT_USER_LINE, '').replace(/^(?:[@＠][^\s@＠]+\s*)+/, '')
+    if (message.takeout.note) extra.push(message.takeout.note)
+  }
+  const own = text.replace(/\n{2,}/g, '\n').trim()
+  return [...extra, own].filter((item) => item.trim()).join('\n')
 }

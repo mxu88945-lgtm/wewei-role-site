@@ -7,9 +7,10 @@ const history = app.slice(app.indexOf('const UPDATE_HISTORY'), app.indexOf('func
 
 describe('v494 应用更新卡片变短', () => {
   it('卡片只直接显示当前版本、最新提示和一句说明', () => {
-    expect(card).toContain('当前版本：v494 · 2026.12.30')
-    expect(card).toContain('📱 小手机私聊 ••• → 聊天信息 → 查 TA 的手机')
-    expect(card).toContain('更新说明变短了，旧的收进「更早的更新」')
+    // v495 起当前版本那几行每版都换，这里只认格式；具体文字见 phoneAltCardsV495 / wakePackage 测试。
+    expect(card).toMatch(/当前版本：v\d+ · \d{4}\.\d{2}\.\d{2}/)
+    expect(card).toContain('className="update-highlight"')
+    expect(card).toContain('className="update-latest"')
     expect(card).not.toContain('v492：')
   })
   it('更早的更新默认折叠（details 不带 open），每个版本一行', () => {
@@ -18,7 +19,7 @@ describe('v494 应用更新卡片变短', () => {
     expect(card).toContain('UPDATE_HISTORY.map(')
   })
   it('旧说明文字都还在（v493 到 v468）', () => {
-    for (let v = 468; v <= 493; v += 1) expect(history).toContain(`["v${v}", `)
+    for (let v = 468; v <= 494; v += 1) expect(history).toContain(`["v${v}", `)
     expect(history).toContain('私聊右上角 ••• → 聊天信息')
     expect(history).toContain('红包、转账额度上限 50 万金币')
   })

@@ -10,7 +10,7 @@ export type PhoneAlt = { id: string; name: string; avatar?: string; bio?: string
 /** 删掉的马甲：只留名字 / 头像 / 性别，历史消息照样显示、提示词照样署名。 */
 export type PhoneAltGone = Record<string, { name: string; avatar?: string; gender?: PhoneAltGender }>
 export type PhoneAltState = { alts?: PhoneAlt[]; speakingAs?: string; altsGone?: PhoneAltGone }
-type AltMessage = { role: string; asAlt?: string; altName?: string; phoneNotice?: boolean }
+type AltMessage = { role: string; asAlt?: string; altName?: string; altAvatar?: string; phoneNotice?: boolean }
 
 export const PHONE_ALT_MAX = 8
 export const PHONE_ALT_NAME_MAX = 16
@@ -86,8 +86,19 @@ export function removePhoneAlt(phone: PhoneAltState | undefined, id: string): Ph
 }
 
 /** 她这条用马甲发：消息上带的字段。 */
-export function phoneAltMessageFields(alt: PhoneAlt | undefined): { asAlt?: string; altName?: string } {
-  return alt ? { asAlt: alt.id, altName: alt.name } : {}
+export function phoneAltMessageFields(alt: PhoneAlt | undefined, options: { avatar?: boolean } = {}): { asAlt?: string; altName?: string; altAvatar?: string } {
+  if (!alt) return {}
+  return { asAlt: alt.id, altName: alt.name, ...(options.avatar && alt.avatar ? { altAvatar: alt.avatar } : {}) }
+}
+
+/**
+ * v495 红包 / 转账 / 礼物 / 外卖这类「＋」卡片：这个群里正用身份说话（浮动圆点蓝圈）就以身份名义发。
+ * 返回发送人名字 + 消息上要带的字段；本人 = 名字是她本人、字段为空。私聊没有身份。
+ * 金币照旧走她本人的钱包（fromId 'user' 的账），这里只管名字。
+ */
+export function phoneCardSender(phone: (PhoneAltState & { dm?: boolean }) | undefined, userName: string): { alt?: PhoneAlt; name: string; fields: { asAlt?: string; altName?: string; altAvatar?: string } } {
+  const alt = phone && !phone.dm ? currentPhoneAlt(phone) : undefined
+  return alt ? { alt, name: alt.name, fields: phoneAltMessageFields(alt, { avatar: true }) } : { name: userName, fields: {} }
 }
 
 /** 一条消息的马甲（现存的优先，删掉的从 altsGone 找，再不行只有存下的名字）。 */
@@ -97,7 +108,8 @@ export function phoneAltOf(message: AltMessage, phone: PhoneAltState | undefined
   if (live) return live
   const gone = phone?.altsGone?.[message.asAlt]
   const name = gone?.name || message.altName || '群友'
-  return { id: message.asAlt, name, ...(gone?.avatar ? { avatar: gone.avatar } : {}), ...(gone?.gender ? { gender: gone.gender } : {}) }
+  const avatar = gone?.avatar || message.altAvatar
+  return { id: message.asAlt, name, ...(avatar ? { avatar } : {}), ...(gone?.gender ? { gender: gone.gender } : {}) }
 }
 
 /** 记录里这一条是谁说的：她本人 = userName；马甲 = 马甲名（tag 时加「（真人群友）」）。 */

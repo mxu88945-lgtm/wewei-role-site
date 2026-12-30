@@ -28,7 +28,7 @@ import { TAVILY_KEY_STORAGE, buildSearchQuery, needsWebSearch, tavilySearch } fr
 import { createBlankCharacter, createCharacterMemoryEntry, importCharacterCard, normalizeStoredCharacter, LIBRARY_ROLES, type Character, type LibraryRole } from './characterCard'
 import { type MomentSeed } from './Moments'
 import { Forum } from './Forum'
-import { DAY_DM_KEY, LATE_NIGHT_KEY, PAT_LINE, canDayDm, dayDmReason, nextDayDmState, type DayDmState, applyPatTags, applyRedPacketTags, buildRedPacketNote, createRedPacket, findRedPacket, lateNightKey, parseRedPacketLine, parseTransferLine, transferText, TRANSFER_NOTE, readRedPackets, redPacketOrdinal, redPacketText, userPatText, writeRedPackets, type RedPacketLineInfo } from './phoneFun'
+import { DAY_DM_KEY, LATE_NIGHT_KEY, PAT_LINE, canDayDm, dayDmReason, nextDayDmState, type DayDmState, applyPatTags, applyRedPacketTags, buildRedPacketNote, createRedPacket, findRedPacket, lateNightKey, parseRedPacketLine, parseTransferLine, transferText, TRANSFER_NOTE, readRedPackets, redPacketOrdinal, redPacketText, userPatText, withdrawRedPacket, writeRedPackets, type RedPacketLineInfo } from './phoneFun'
 import { RedPacketCard, RedPacketDetail, RedPacketSendSheet, TransferCard, TransferSheet } from './RedPacket'
 import { TakeoutCard, TakeoutSheet, type TakeoutSendInput } from './PhoneTakeout'
 import { PollCard, PollSheet } from './PhonePoll'
@@ -78,7 +78,7 @@ import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, DANMAKU_DETAIL_MS, danmakuFailReaso
 import { PhoneDanmakuLayer, PhoneTheaterBanner, PhoneTheaterSheet, PhoneTheaterStage, type DanmakuItem } from './PhoneTheater'
 import { oneTap } from './oneTap'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
-import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, PHONE_RECALL_NOTICE } from './phoneRecall'
+import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, phoneRecallEditableText, PHONE_RECALL_NOTICE } from './phoneRecall'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
 import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO } from './phoneStickers'
@@ -187,7 +187,7 @@ import { cameoRequestParts, workshopReferenceMemory, type CameoMemorySources } f
 import { isGroupSkip } from './personaGroup'
 import StoryCameoPage from './StoryCameoPage'
 import { RELAY_DEFAULT_MAX, RELAY_MAX_LIMIT, RELAY_MIN, clampRelayMax, judgeNextSpeaker, readRelaySettings, relayHistoryFrom } from './phoneRelayJudge'
-import { buildPhoneAltsNote, currentPhoneAlt, lastUserAuthor, phoneAltMessageFields, phoneAltOf, phoneAltPromptText, phoneAuthorName, readPhoneAlts, removePhoneAlt, savePhoneAlt, type PhoneAlt } from './phoneAlts'
+import { buildPhoneAltsNote, currentPhoneAlt, lastUserAuthor, phoneAltMessageFields, phoneCardSender, phoneAltOf, phoneAltPromptText, phoneAuthorName, readPhoneAlts, removePhoneAlt, savePhoneAlt, type PhoneAlt } from './phoneAlts'
 import { PhoneAltFloat, PhoneAltSection } from './PhoneAlts'
 import { readRelayConfig, recoverRelayPending, startRelay, writeRelayConfig, type RelayConfig } from './relayService'
 
@@ -3414,7 +3414,7 @@ function App() {
       const avatarNote = buildAvatarLooksNote(phoneAvatarPeople, readAvatarLooks())
       const pointsNote = buildPointsNote(readPoints(), [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name)
       const giftNote = buildPhoneGiftMemoryNote(readPhoneGifts(), speaker.id, identity.name)
-      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (!conversation.phone?.dm && !readBigTwo(conversation.phone?.bigTwo) && !readUndercover(conversation.phone?.undercover) && !recentGameInvite(nextMessages, Date.now()) && (conversation.participantIds || []).length >= 3 ? '\n' + buildGameInviteNote(identity.name) : '') + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
+      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name, !conversation.phone?.dm && Boolean(buildPhoneAltsNote({ phone: conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone, userName: identity.name, history: nextMessages.slice(-80) }))) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (!conversation.phone?.dm && !readBigTwo(conversation.phone?.bigTwo) && !readUndercover(conversation.phone?.undercover) && !recentGameInvite(nextMessages, Date.now()) && (conversation.participantIds || []).length >= 3 ? '\n' + buildGameInviteNote(identity.name) : '') + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
       return [conversation.phone?.dm ? phoneDmRules(speaker.name, identity.name) : phoneModeRules(speaker.name, members.map((member) => member.name), identity.name, { allowQuit: conversation.phone?.allowQuit, allowKick: conversation.phone?.allowKick, allowForumShare: conversation.phone?.allowForumShare }), buildPhoneAltsNote({ phone: conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone, userName: identity.name, history: nextMessages.slice(-80) }), realWorld, avatarNote, noticeNote, pointsNote, shopNote, giftNote, mateBackground, dmBackground, dmPeek, privateDmMemory, backstageDmMemory, channelBackstage, buildPhoneArchive(sources, speaker.id, identity.name, (message) => (message.characterId && characters.find((item) => item.id === message.characterId)?.name) || sources.find((source) => source.conversation?.messages.includes(message))?.character.name || nameOf(message), collectPhoneCameos({ members: [...members, ...dmMates], boundIds: bindingsOf, conversations, characters, userName: identity.name }), phoneFullIds),
         // 人格窗口 → 小手机：只给正在说话的这个角色，群里其他人看不到。自动按角色 id 匹配，外加手动绑定的（只取跟说话人对应的）。
         (() => {
@@ -4310,18 +4310,21 @@ function App() {
     }
   }
 
-  const sendPhoneGift = async (item: PhoneGiftItem, character: Character, note: string, destinationId: string) => {
+  /** fromChat：从这个群聊天页「＋」送的（v495 那个群正用「其他身份」说话时，礼物以身份名义送）。 */
+  const sendPhoneGift = async (item: PhoneGiftItem, character: Character, note: string, destinationId: string, fromChat = false) => {
     const group = destinationId === 'dm' ? undefined : conversations.find((entry) => entry.id === destinationId && entry.phone && !entry.phone.dm && entry.participantIds?.includes(character.id))
     const direct = conversations.find((entry) => entry.id === destinationId && entry.phone?.dm && entry.participantIds?.[0] === character.id)
     const conversation = group || direct || phoneDmConversation(character.id)
     if (!conversation) throw new Error('没有找到这个角色。')
     const now = Date.now()
-    const added = addPhoneGift(readPhoneGifts(), character.id, item, note, now)
+    const sender = group && fromChat ? phoneCardSender((conversationsRef.current.find((entry) => entry.id === group.id) || group).phone, phoneIdentity.name) : { alt: undefined, name: phoneIdentity.name, fields: {} }
+    const added = addPhoneGift(readPhoneGifts(), character.id, item, note, now, sender.alt?.name)
     writePhoneGifts(added.state)
     const giftMessage: Message = {
       id: nextMessageId(conversation.messages),
       role: 'user',
-      text: phoneGiftMessage(phoneIdentity.name, character.name, item, note),
+      text: phoneGiftMessage(sender.name, character.name, item, note),
+      ...sender.fields,
     }
     const nextMessages = [...conversation.messages, giftMessage]
     setConversations((current) => current.some((entry) => entry.id === conversation.id)
@@ -4335,7 +4338,7 @@ function App() {
       nextMessages,
       character,
       conversationApiFor(conversation, character.id, api),
-      { explicitlyMentioned: Boolean(group), phoneNudge: phoneGiftReactionPrompt(phoneIdentity.name, item, note, Boolean(group)) },
+      { explicitlyMentioned: Boolean(group), phoneNudge: phoneGiftReactionPrompt(phoneIdentity.name, item, note, Boolean(group), sender.alt ? { name: sender.alt.name, gender: sender.alt.gender } : undefined) },
     )
     const reply = [...completed].reverse().find((message) => message.role === 'assistant' && message.characterId === character.id && !message.phoneNotice && !isPendingAssistantText(message.text))
     if (reply) writePhoneGifts(setPhoneGiftReaction(readPhoneGifts(), added.record.id, cleanPhoneOutput(reply.text)))
@@ -5566,7 +5569,7 @@ function App() {
     return current
   }
 
-  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }, extraFields?: Pick<Message, 'takeout' | 'asAlt' | 'altName'>) => {
+  const sendMessage = async (textOverride?: string, historyOverride?: Message[], conversationOverride?: Conversation, phoneGame?: PhoneGameRound, stickerSend?: { sticker: MessageSticker; images?: ChatImage[] }, extraFields?: Pick<Message, 'takeout' | 'asAlt' | 'altName' | 'altAvatar'>) => {
     const text = (textOverride ?? draft).trim()
     // Only a composer send carries the staged pictures; edit/resend paths pass textOverride.
     // v413 表情：自带一张静图（粘贴的表情给模型看），不动输入栏里待发的图和草稿。
@@ -5782,7 +5785,16 @@ function App() {
     const wasPending = phoneUnanswered(live.messages).some((item) => item.id === message.id)
     const nextMessages = applyPhoneRecall(live.messages, message.id, phoneAuthorName(message, identityFor(conv).name, conv.phone))
     const text = (message.text || '').trim()
-    if (text && !message.images?.length && !message.sticker) phoneRecallDraftRef.current.set(`${conv.id}:${message.id}`, message.text)
+    // v495 「重新编辑」只回填她自己写的（红包祝福语 / 转账留言 / 礼物附言…），不带系统拼的「🧧 某某 发了…」那行。
+    const editable = text ? phoneRecallEditableText(message) : ''
+    if (editable) phoneRecallDraftRef.current.set(`${conv.id}:${message.id}`, editable)
+    // v495 撤回红包：红包本身也收回（没人抢就整个拿掉，抢过的到此为止），之后的规则段里不再出现它的留言和发送人。
+    const packetLine = parseRedPacketLine(message.text || '')
+    if (packetLine) {
+      const list = readRedPackets()
+      const packet = findRedPacket(list, conv.id, packetLine, message.id)
+      if (packet) writeRedPackets(withdrawRedPacket(list, packet.id))
+    }
     if (quoteDraft?.conversationId === conv.id && quoteDraft.messageId === String(message.id)) setQuoteDraft(null)
     patchPhoneConversation(conv.id, (item) => ({ ...item, messages: applyPhoneRecall(item.messages, message.id, phoneAuthorName(message, identityFor(item).name, item.phone)) }))
     // 还在等「连发 3 秒」的那串只剩这一条：撤回了就不用叫人回了。
@@ -5927,7 +5939,7 @@ function App() {
     setMessageEditor(null)
     // v489 改的是她用其他身份发的那条：重发时还是那个身份。
     const original = messages[index]
-    const keepAlt = activeConversation.phone && !activeConversation.phone.dm && original.role === 'user' && original.asAlt ? { asAlt: original.asAlt, ...(original.altName ? { altName: original.altName } : {}) } : undefined
+    const keepAlt = activeConversation.phone && !activeConversation.phone.dm && original.role === 'user' && original.asAlt ? { asAlt: original.asAlt, ...(original.altName ? { altName: original.altName } : {}), ...(original.altAvatar ? { altAvatar: original.altAvatar } : {}) } : undefined
     await sendMessage(text, nextMessages, rewritten, undefined, undefined, keepAlt)
   }
 
@@ -6257,7 +6269,10 @@ function App() {
   // 心声卡上的「拍一拍」：点一下就拍（v412 起它走的是双击判断，单点一次拍不出去）。
   const patNow = (name: string) => {
     if (isGenerating) return
-    void sendMessage(userPatText(identityFor(activeConversation).name, name))
+    // v495 群里正用「其他身份」说话：拍一拍也署身份名（不然灰字和给模型的都是「周惟惟 拍了拍」，身份露馅）。
+    const live = activeConversation && (conversationsRef.current.find((item) => item.id === activeConversation.id) || activeConversation)
+    const sender = phoneCardSender(live?.phone, identityFor(activeConversation).name)
+    void sendMessage(userPatText(sender.name, name), undefined, undefined, undefined, undefined, sender.alt ? phoneAltMessageFields(sender.alt) : undefined)
   }
   // v418 打开群聊就看禁言到没到期；开着的时候到点自动收掉（留一行「…的禁言已到期」）。
   const muteConversationId = page === 'chat' && activeConversation?.phone && !activeConversation.phone.dm ? activeConversation.id : ''
@@ -6283,10 +6298,13 @@ function App() {
     const conversation = activeConversation
     setRedPacketSheetOpen(false)
     if (!conversation?.phone) return
-    const packet = createRedPacket({ conversationId: conversation.id, fromId: 'user', fromName: identityFor(conversation).name, total, count, note, at: Date.now() })
+    // v495 群里正用「其他身份」说话：红包以身份名义发（名字 / 头像 / 给模型的署名都是身份的；钱包照旧是她本人的，不进提示词）。
+    const live = conversationsRef.current.find((item) => item.id === conversation.id) || conversation
+    const sender = phoneCardSender(live.phone, identityFor(live).name)
+    const packet = createRedPacket({ conversationId: conversation.id, fromId: sender.alt ? sender.alt.id : 'user', fromName: sender.name, total, count, note, at: Date.now() })
     writeRedPackets([...readRedPackets(), packet])
     // v445：红包先放进聊天，不马上让他们回；她接着打字发出去时，他们连红包带那句话一起看、再来抢。
-    const packetMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: redPacketText(packet) }
+    const packetMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: redPacketText(packet), ...sender.fields }
     setConversations((list) => list.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, packetMessage], updatedAt: Date.now() } : item))
   }
   const playPhoneGame = async (conversation: Conversation, kind: PhoneGameKind, players: GamePlayer[], truthMode: TruthMode, customTask = '', previous?: PhoneGameRound) => {
@@ -6655,11 +6673,14 @@ function App() {
     setTransferSheetOpen(false)
     const target = characters.find((item) => item.id === toId)
     if (!conversation?.phone || !target) return
-    const fromName = identityFor(conversation).name
+    // v495 用「其他身份」时以身份名义转（钱照旧从她本人那边出，不进提示词）。
+    const live = conversationsRef.current.find((item) => item.id === conversation.id) || conversation
+    const sender = phoneCardSender(live.phone, identityFor(live).name)
+    const fromName = sender.name
     writePoints(addPoints(readPoints(), target.id, amount, `${fromName}转账${note ? `：${note}` : ''}`, Date.now()))
     // 群里 @ 一下让他先接话（@ 会在显示时去掉，转给谁写在转账那行里）。
     // v446：转账也先放进聊天，等她下一句话发出去再一起回。
-    const transferMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: `${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}` }
+    const transferMessage: Message = { id: nextMessageId(conversation.messages), role: 'user', text: `${conversation.phone.dm ? '' : `@${target.name} `}${transferText(fromName, target.name, amount, note)}`, ...sender.fields }
     setConversations((list) => list.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, transferMessage], updatedAt: Date.now() } : item))
   }
   /** v474 她给他点外卖：从她（'user'）的金币扣（不够就赊账），作为她的一条消息（外卖卡片）发出，然后照常让他回。 */
@@ -6670,12 +6691,13 @@ function App() {
     if (!conversation?.phone || !target) return
     const live = conversationsRef.current.find((item) => item.id === conversation.id) || conversation
     if (!live.phone?.dm && readUndercover(live.phone?.undercover)?.phase && readUndercover(live.phone?.undercover)?.phase !== 'over') { flashPhoneToast('谁是卧底进行中，玩完再点外卖'); return }
-    const fromName = identityFor(live).name
+    const sender = phoneCardSender(live.phone, identityFor(live).name)   // v495 用「其他身份」时以身份名义点（扣的还是她的金币）
+    const fromName = sender.name
     const now = Date.now()
     const charged = chargeTakeout(readPoints(), 'user', input.total, `给${target.name}点外卖：${input.shop}`, now)
     writePoints(charged.points)
     const order = createTakeout({ shop: input.shop, items: input.items, total: input.total, note: input.note, fromId: 'user', fromName, toId: target.id, toName: target.name, at: now })   // v476 她无限量，不标赊账
-    void sendMessage(userTakeoutText(order, Boolean(live.phone?.dm)), live.messages, live, undefined, undefined, { takeout: order }).catch(() => undefined)
+    void sendMessage(userTakeoutText(order, Boolean(live.phone?.dm)), live.messages, live, undefined, undefined, { takeout: order, ...sender.fields }).catch(() => undefined)
   }
   /** v474 他点给她的外卖送到了：她点「收到啦」→ 卡片记已签收，发一句「外卖到啦，谢谢～」并让他回。 */
   /** v481 群投票：她发起 → 群友各自用自己的渠道投一票（附理由），她点卡片投自己的。 */
@@ -7450,7 +7472,7 @@ function App() {
       groups={activeConversation.phone.dm ? [] : [{ id: activeConversation.id, title: phoneGroupDisplayTitle(activeConversation.title, activeConversation.participantIds?.length || 0), memberIds: activeConversation.participantIds || [], updatedAt: activeConversation.updatedAt }]}
       fixedDestination={activeConversation.phone.dm ? { id: activeConversation.id, label: '私聊', dm: true } : { id: activeConversation.id, label: phoneGroupDisplayTitle(activeConversation.title, activeConversation.participantIds?.length || 0), dm: false }}
       onClose={() => setPhoneGiftSheetOpen(false)}
-      onSend={async (item, character, note, destinationId) => { setPhoneGiftSheetOpen(false); await sendPhoneGift(item, character, note, destinationId) }} /></div>}
+      onSend={async (item, character, note, destinationId) => { setPhoneGiftSheetOpen(false); await sendPhoneGift(item, character, note, destinationId, destinationId === activeConversation?.id) }} /></div>}
     {transferSheetOpen && activeConversation?.phone && <TransferSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} onSend={sendTransfer} onClose={() => setTransferSheetOpen(false)} />}
     {pollSheetOpen && activeConversation?.phone && !activeConversation.phone.dm && <PollSheet onSend={sendPoll} onClose={() => setPollSheetOpen(false)} />}
     {takeoutSheetOpen && activeConversation?.phone && <TakeoutSheet members={(activeConversation.participantIds?.length ? activeConversation.participantIds : [activeConversation.characterId]).filter((id) => !isPhoneHeld(activeConversation.phone!.holding, id)).map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item)).map((item) => ({ id: item.id, name: item.name }))} balance={readPoints().balances.user || 0} onSend={sendTakeout} onClose={() => setTakeoutSheetOpen(false)} />}
@@ -7663,6 +7685,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v494", "📝 应用更新卡变短：只显示当前版本和最新提示，旧的更新说明收进默认折叠的「更早的更新」。"],
   ["v493", "📱 小手机私聊能「查 TA 的手机」了：私聊右上角 ••• → 聊天信息 →「📱 查 TA 的手机」，能翻 TA 的备忘录、搜索记录、购物车和订单、相册、微信聊天和最近通话，说不定藏着关于你的小秘密。一天内再打开还是同一份，右上角 ↻ 重新生成；打开「让 TA 知道我查过」，TA 下次回你时会发现。"],
   ["v492", "🏃 小手机群聊加「接力裁判」：群友说完一句，按谁被点名、谁被问到、谁被怼了、话题跟谁有关来决定下一个谁接，可以来回拌几句嘴，没人该接就停；你一说话（本人或其他身份）马上打断重新判定。群设置里能关，还能调「接力上限」（你不说话时最多连着说几句，默认 6）。不多花 token。"],
   ["v491", "🩹 修小手机进去后页面来回跳、聊天信息里点不动和返回不了。"],
@@ -7712,7 +7735,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v494 · 2026.12.30</small><p className="update-highlight">📱 小手机私聊 ••• → 聊天信息 → 查 TA 的手机</p><small className="update-latest">更新说明变短了，旧的收进「更早的更新」。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v495 · 2026.12.30</small><p className="update-highlight">🎭 用其他身份发红包、转账、礼物、外卖，也以那个身份的名义发</p><small className="update-latest">不再露出本人名字；撤回后「重新编辑」只回填你写的祝福语。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
