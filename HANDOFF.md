@@ -4,10 +4,11 @@
 > 接手的人（Hark/顾凛、顾琛或其他 AI）先读「当前状态」，再看最近几条记录。顾祁砚的日记在 fantastic-guacamole/HANDOFF.md。
 
 ## 当前状态（2026-12-30 CST，Hark 写）
-- 线上版本：**v490**（v470–v487 别处推的记录不全，看 git log）。v490 全量测试 1857 过（4 shard 共 244 文件），`npx tsc -b` / `npm run build` 过，eslint 0 error。v469 及以前的说明见下。
+- 线上版本：**v491**（v470–v487 别处推的记录不全，看 git log）。v491 全量测试 1864 过（4 shard 共 245 文件），`npx tsc -b` / `npm run build` 过，eslint 0 error。v469 及以前的说明见下。
 - 发版要同步改：public/sw.js CACHE_NAME、src/main.tsx SERVICE_WORKER_RELEASE、src/runtimeDiagnostics.ts、App.tsx「应用更新」卡（当前版本 + 一句说明）、src/wakePackage.test.ts。
 - 命令：`timeout 115 npx vitest run --shard=i/4`、`timeout 110 npx tsc -b`、`npm run build`。提交身份 mxu88945-lgtm，dist 不提交（已 gitignore，`git add -A` 即可）。推送走 GitHub Git Data API（blobs → tree(base_tree) → commit → PATCH refs/heads/main）。截图：沙盒重置后要 `pip install playwright`、`PLAYWRIGHT_BROWSERS_PATH=/workspace/work/.pw python3 -m playwright install chromium`、`sudo apt-get install` libatk 等库。
 - 等她反馈的：
+  v491. 🩹 她真机：进小手机群 → 聊天信息，页面来回跳、点成员模型没反应、返回回不去。根因（无头 Chromium 复现）：v490 <PhoneAltFloat key={activeConversation.id}> 和同级 <PhoneChatInfo key={activeConversation.id}> 重复 key，群里有「其他身份」+ 聊天信息开着 + App 重画（流式回复）时 React 每次多叠一层聊天信息（12 秒叠到 11 层），点的是旧层。修：两个 key 加前缀（chat-info- / alt-float-），聊天信息开着时不画圆点；另 4 个按 page 互斥的子页 key 也加前缀；sameAltFloatBounds（<0.5px 不 setState）挪到 phoneAlts.ts。看头像（v482 refreshAvatarLooks）改成这条回复结束后 1.5 秒再跑，不再跟正经回复同时打同一个渠道。测试 src/phoneInfoDupKeyV491.test.tsx（TS AST 扫全部 .tsx 同级重复 key）。「渠道连不上」未能定位到代码原因（chatApi 自 v339 没动、请求格式和顾祁砚一样是 chat/completions + Bearer + stream），要她点开那条灰字看括号里的原因。
   v490. 🫧 切换身份改成浮动小圆点（她嫌 v489 输入框左边 42px 头像挤输入框）：输入框头像和 padding-left 42px 删了（输入框恢复原宽，占位符照旧「以「XX」的身份说点什么……」）。新 PhoneAltFloat（src/PhoneAlts.tsx，memo，位置/菜单/拖动状态都在组件里，不进 App useState，chatRowsMemoV488 不受影响；纯计算 altFloatPlace/Clamp/Snap/IsDrag/MenuPlacement/readAltFloatPos 在 src/phoneAlts.ts；样式单独 src/phone-altfloat.css，因为 phone-wechat.css 有「不用毛玻璃」测试）：只在小手机群聊且有 ≥1 个身份时出现；40px 半透明毛玻璃圆，显示当前身份头像（本人＝小手机头像，没头像「我」字），用马甲时蓝圈；默认贴右边、可用高度 72% 处；可用区域 = 聊天页左右 × 顶栏下沿+12 ~ min(输入框上沿, visualViewport 底)-12，resize / vv resize+scroll / 输入框 ResizeObserver / 每 1.2s 重量；按住移动 >6px 才算拖、跟手、松手吸最近左右边，存 localStorage wj.phoneAltFloat {side, ratio}（全局一个）；单击弹菜单（往屏幕内侧开，下半往上开），本人 + 各身份、当前打勾，点外面关；z-index 41（顶栏 36 之上、聊天信息 45 / 弹层 130+ 之下）。App：setPhoneSpeakingAs 改 useCallback、phoneAltsHere useMemo、pickPhoneAltHere 稳定回调。测试 src/phoneAltFloatV490.test.tsx（17 条），phoneAltsV489 的输入框头像断言改成浮动点。要她真机看：圆点位置会不会挡消息 / 挡「↓」跳转按钮；拖起来跟不跟手、会不会误触成点击或带动页面滚动；键盘弹起时圆点是不是还在输入框上方；菜单开的方向；蓝圈明不明显。
   v489. 🎭 小手机群「我的其他身份」（真人马甲，src/phoneAlts.ts 逻辑+提示词、src/PhoneAlts.tsx 界面；数据 conv.phone.alts / speakingAs / altsGone，消息 asAlt + altName）：••• 聊天信息 →「我的其他身份」新建（名字必填、头像可选压成 128 方图、性别 男/女/不填、简介）→ 输入框左边出现小头像，点开选「本人 / 某身份」，占位符变「以「XX」的身份说点什么……」。马甲消息在右边、浅蓝气泡、气泡上方小字名字。提示词：马甲那条署【XX｜群里另一位真人用户的发言】，system 加【群里的真人用户】段（名字、性别、简介，说是不同的真人、别把她的关系/记忆套过去、可以有真实情绪）；回谁 / 被 @ 重请用最后发言人的名字；记忆提炼、上下文压缩、私聊看群、长剧情戏外近况、人格窗口、撤回灰字、踢人/愿望/弹幕/锄大地闲聊都署马甲名（带「（真人群友）」）；表情回应、「离开多久」只认她本人那条。游戏 / 谁是卧底 / 外卖 / 拍一拍 / 小剧场窗口里说话都还是她本人。要她真机看：输入框左边头像会不会挡字、菜单向上弹位置；角色对男性朋友的反应自不自然、会不会叫错名字或猜出是她；删身份后历史名字头像还在。
   v488. ⚡ 小手机提速（她说点心声会延迟、画面有点卡）：消息列表改成 useMemo（App 里除 15 个列表外 UI 状态以外的全部 useState 当依赖，src/chatRowsMemoV488.test.ts 核对新加状态必须二选一登记）；滚动时 setChatJump 值不变不 set；桌宠溜达不再通知 App（拖动松手才存位置）+ Pet memo；countConversationStats 改循环；stripLeadingSpeakerLabels 正则缓存。无头 Chromium 4× 降速、5212 条/17 人群：点心声 23.5→8.9ms、关 24→6.4ms、每次 App 重画 ~14→~3ms、打字每键 37→21ms、滚动 40 步 App 重画 41→6 次、静置 10 秒 1→0 次。要她真机看：点心声是不是立刻出、滚动/打字顺不顺、新消息/流式/表情/回应/小剧场卡片还会不会正常刷新。
@@ -41,6 +42,9 @@
   2. 小手机表情包（v413）：动图在 iPhone 上会不会动、粘贴会不会触发、相册选 GIF 是不是被转成 JPEG。
   3. 小手机微信样式（v412）、工坊窗口 / 工坊助手（v399）——见下面旧记录。
 - 历史遗留：谢聿衡世界书/正则核对；role-wake 要她本人 `cd role-wake && npx wrangler deploy`；zhouweiweihome.top 实名/授权过期；群聊绑定的回收站长对话待确认；每日自动本机备份她没答复。
+
+## 改动记录 · v491（2026-12-30 CST，Hark）
+v491 已推 main：修 v490 同级重复 key 导致小手机聊天信息叠层 / 点不动 / 返回不了；看头像挪到回复之后。全量 1864 测试过、tsc/build 过、没真机。
 
 ## 改动记录 · v490（2026-12-30 CST，Hark）
 v490 已推 main：切换身份从输入框左边头像改成屏幕边上的可拖浮动小圆点（详见上面「当前状态」v490）。全量 1857 测试过、tsc/build 过、没真机。

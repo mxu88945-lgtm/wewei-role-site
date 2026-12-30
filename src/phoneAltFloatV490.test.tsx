@@ -123,7 +123,7 @@ describe('v490 接线', () => {
     expect(css).not.toContain('.pwx-alt-switch')
   })
   it('只在小手机群聊、有身份时渲染浮动点；用稳定回调切换', () => {
-    expect(app).toContain('{activeConversation?.phone && !activeConversation.phone.dm && phoneAltsHere.length > 0 && <PhoneAltFloat key={activeConversation.id} alts={phoneAltsHere} currentId={phoneAltNow?.id}')
+    expect(app).toContain('{activeConversation?.phone && !activeConversation.phone.dm && phoneAltsHere.length > 0 && !phoneModesOpen && <PhoneAltFloat key={`alt-float-${activeConversation.id}`} alts={phoneAltsHere} currentId={phoneAltNow?.id}')
     expect(app).toContain('onPick={pickPhoneAltHere} />')
     expect(app).toContain('const setPhoneSpeakingAs = useCallback(')
     expect(app).toContain('const phoneAltsHere = useMemo(')

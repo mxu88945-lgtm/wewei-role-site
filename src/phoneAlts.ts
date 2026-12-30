@@ -225,3 +225,8 @@ export function altFloatSnap(point: { x: number; y: number }, bounds: AltFloatBo
 
 /** 菜单往屏幕里面开；圆点在下半就往上开。 */
 export const altFloatMenuPlacement = (pos: AltFloatPos) => ({ toward: pos.side === 'right' ? 'left' as const : 'right' as const, up: pos.ratio > 0.45 })
+
+/** v491 量出来跟上次一样（差不到半像素）就不 setState：每 1.2 秒补量 / 键盘滚动时不让圆点白白重画。 */
+export function sameAltFloatBounds(old: AltFloatBounds | null, next: AltFloatBounds) {
+  return Boolean(old) && Math.abs(old!.left - next.left) < 0.5 && Math.abs(old!.right - next.right) < 0.5 && Math.abs(old!.top - next.top) < 0.5 && Math.abs(old!.bottom - next.bottom) < 0.5
+}

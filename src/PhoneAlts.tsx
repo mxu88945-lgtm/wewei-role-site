@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import './phone-altfloat.css'
-import { ALT_FLOAT_DEFAULT, ALT_FLOAT_KEY, altFloatClamp, altFloatIsDrag, altFloatMenuPlacement, altFloatPlace, ALT_FLOAT_SIZE, altFloatSnap, readAltFloatPos, type AltFloatBounds, type AltFloatPos, compressPhoneAltAvatar, newPhoneAltId, phoneAltNameError, PHONE_ALT_BIO_MAX, PHONE_ALT_MAX, PHONE_ALT_NAME_MAX, type PhoneAlt, type PhoneAltGender } from './phoneAlts'
+import { sameAltFloatBounds, ALT_FLOAT_DEFAULT, ALT_FLOAT_KEY, altFloatClamp, altFloatIsDrag, altFloatMenuPlacement, altFloatPlace, ALT_FLOAT_SIZE, altFloatSnap, readAltFloatPos, type AltFloatBounds, type AltFloatPos, compressPhoneAltAvatar, newPhoneAltId, phoneAltNameError, PHONE_ALT_BIO_MAX, PHONE_ALT_MAX, PHONE_ALT_NAME_MAX, type PhoneAlt, type PhoneAltGender } from './phoneAlts'
 
 /* ---------- v490 浮动小圆点：贴屏幕左/右边，可拖，点一下弹菜单切换身份（替代 v489 输入框左边的头像） ---------- */
 
@@ -63,7 +63,7 @@ export const PhoneAltFloat = memo(function PhoneAltFloat({ alts, currentId, self
   useBrowserLayoutEffect(() => {
     const remeasure = () => setBounds((old) => {
       const next = measureAltFloatBounds(box.current)
-      return old && old.left === next.left && old.right === next.right && old.top === next.top && old.bottom === next.bottom ? old : next
+      return sameAltFloatBounds(old, next) ? old : next
     })
     remeasure()
     const vv = window.visualViewport
