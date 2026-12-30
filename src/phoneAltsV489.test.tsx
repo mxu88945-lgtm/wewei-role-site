@@ -6,7 +6,7 @@ import type { Message } from './conversationLifecycle'
 import { latestUserMessageId } from './messageReactions'
 import { lastUserTime } from './phoneAway'
 import { buildDmGroupPeek, buildBackstageNote } from './phoneGroup'
-import { PhoneAltSection, PhoneAltSwitch } from './PhoneAlts'
+import { PhoneAltFloat, PhoneAltSection } from './PhoneAlts'
 import { buildPhoneAltsNote, currentPhoneAlt, lastUserAuthor, phoneAltMessageFields, phoneAltNameError, phoneAltOf, phoneAltPromptText, phoneAuthorName, readPhoneAlts, removePhoneAlt, savePhoneAlt, type PhoneAlt } from './phoneAlts'
 import { buildChatPrompt } from './promptBuilder'
 
@@ -124,11 +124,11 @@ describe('v489 其他身份：提示词不泄露她本人', () => {
 })
 
 describe('v489 其他身份：界面', () => {
-  it('切换按钮：没有马甲不出现；有就列本人 + 各身份', () => {
-    expect(renderToStaticMarkup(<PhoneAltSwitch alts={[]} selfName={USER} onPick={() => undefined} />)).toBe('')
-    const html = renderToStaticMarkup(<PhoneAltSwitch alts={[linzi]} current={linzi} selfName={USER} onPick={() => undefined} />)
+  it('切换（v490 起是浮动小圆点）：没有马甲不出现；有就出现，用马甲时带 is-alt', () => {
+    expect(renderToStaticMarkup(<PhoneAltFloat alts={[]} selfName={USER} onPick={() => undefined} />)).toBe('')
+    const html = renderToStaticMarkup(<PhoneAltFloat alts={[linzi]} currentId="alt-a" selfName={USER} onPick={() => undefined} />)
     expect(html).toContain('现在以「林子」的身份说话')
-    expect(html).toContain('pwx-alt-switch is-alt')
+    expect(html).toContain('pwx-altf is-alt')
   })
   it('聊天信息：「我的其他身份」新建入口和每个身份一行', () => {
     const html = renderToStaticMarkup(<PhoneAltSection alts={[linzi]} selfName={USER} takenNames={[USER]} speakingAs="alt-a" onSave={() => undefined} onRemove={() => undefined} onSpeakAs={() => undefined} />)

@@ -172,3 +172,56 @@ export async function compressPhoneAltAvatar(file: Blob, size = PHONE_ALT_AVATAR
   context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size)
   return canvas.toDataURL('image/jpeg', 0.82)
 }
+
+/* ---------- v490 浮动小圆点（PhoneAltFloat）的纯计算：位置、拖动阈值、吸边、菜单朝向 ---------- */
+
+export const ALT_FLOAT_SIZE = 40
+/** 手指移动超过这么多像素算拖动，不算点。 */
+export const ALT_FLOAT_DRAG_PX = 6
+export const ALT_FLOAT_KEY = 'wj.phoneAltFloat'
+const ALT_FLOAT_EDGE = 6
+export type AltFloatSide = 'left' | 'right'
+/** 存的是「贴哪边 + 在可用高度里的比例」，换屏幕 / 键盘弹起都还在差不多的位置。 */
+export type AltFloatPos = { side: AltFloatSide; ratio: number }
+export type AltFloatBounds = { left: number; right: number; top: number; bottom: number }
+export const ALT_FLOAT_DEFAULT: AltFloatPos = { side: 'right', ratio: 0.72 }
+
+const clamp01 = (value: number) => Math.max(0, Math.min(1, value))
+
+export function readAltFloatPos(raw: string | null | undefined): AltFloatPos {
+  if (!raw) return ALT_FLOAT_DEFAULT
+  try {
+    const value = JSON.parse(raw) as Partial<AltFloatPos>
+    const side = value?.side === 'left' || value?.side === 'right' ? value.side : ALT_FLOAT_DEFAULT.side
+    const ratio = typeof value?.ratio === 'number' && Number.isFinite(value.ratio) ? clamp01(value.ratio) : ALT_FLOAT_DEFAULT.ratio
+    return { side, ratio }
+  } catch { return ALT_FLOAT_DEFAULT }
+}
+
+export const altFloatIsDrag = (dx: number, dy: number) => Math.hypot(dx, dy) > ALT_FLOAT_DRAG_PX
+
+/** 圆点左上角坐标（像素）。可用范围太窄（键盘 + 横屏）时贴着 top。 */
+export function altFloatPlace(pos: AltFloatPos, bounds: AltFloatBounds, size = ALT_FLOAT_SIZE) {
+  const x = pos.side === 'left' ? bounds.left + ALT_FLOAT_EDGE : bounds.right - ALT_FLOAT_EDGE - size
+  const span = Math.max(0, bounds.bottom - bounds.top - size)
+  return { x, y: bounds.top + span * clamp01(pos.ratio) }
+}
+
+/** 拖动中跟手：夹在可用区域里。 */
+export function altFloatClamp(point: { x: number; y: number }, bounds: AltFloatBounds, size = ALT_FLOAT_SIZE) {
+  return {
+    x: Math.max(bounds.left, Math.min(bounds.right - size, point.x)),
+    y: Math.max(bounds.top, Math.min(Math.max(bounds.top, bounds.bottom - size), point.y)),
+  }
+}
+
+/** 松手：吸到近的那一边，y 记成比例。 */
+export function altFloatSnap(point: { x: number; y: number }, bounds: AltFloatBounds, size = ALT_FLOAT_SIZE): AltFloatPos {
+  const center = point.x + size / 2
+  const side: AltFloatSide = center < (bounds.left + bounds.right) / 2 ? 'left' : 'right'
+  const span = bounds.bottom - bounds.top - size
+  return { side, ratio: span > 0 ? clamp01((point.y - bounds.top) / span) : 0 }
+}
+
+/** 菜单往屏幕里面开；圆点在下半就往上开。 */
+export const altFloatMenuPlacement = (pos: AltFloatPos) => ({ toward: pos.side === 'right' ? 'left' as const : 'right' as const, up: pos.ratio > 0.45 })
