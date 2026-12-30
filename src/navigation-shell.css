@@ -190,6 +190,18 @@
 .update-card p { margin: 0; color: #8f8993; font-size: 13px; line-height: 1.55; }
 .update-card button { width: max-content; border: 0; border-radius: 16px; padding: 13px 18px; color: white; font-weight: 800; background: linear-gradient(135deg, var(--theme-accent-strong), var(--theme-accent-end)); box-shadow: 0 10px 24px var(--theme-accent-shadow); }
 .update-card button:disabled { opacity: .6; }
+.update-notes { display: grid; gap: 6px; margin: -4px 0 0; }
+.update-notes small { display: block; color: #9b8fa1; font-size: 11px; line-height: 1.5; }
+.update-notes .update-current { color: #6f6575; font-weight: 700; }
+.update-notes .update-highlight { margin: 0; padding: 8px 11px; border-radius: 12px; color: #2f2933; font-size: 13px; font-weight: 800; line-height: 1.45; background: rgba(255,255,255,.72); }
+.update-history { font-size: 11px; color: #9b8fa1; }
+.update-history > summary { cursor: pointer; list-style: none; width: max-content; padding: 2px 0; color: #7d7283; font-weight: 700; }
+.update-history > summary::-webkit-details-marker { display: none; }
+.update-history > summary::after { content: ' ▸'; }
+.update-history[open] > summary::after { content: ' ▾'; }
+.update-history ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.update-history li { line-height: 1.5; }
+.update-history li b { margin-right: 4px; color: #6f6575; }
 
 .backup-card { padding: 20px; border-radius: 26px; display: grid; gap: 13px; background: #efedf0; }
 .backup-card > input { display: none; }
