@@ -10,7 +10,7 @@ const appEnd = app.indexOf('\nfunction PetSettings(', appStart)
 const appBody = app.slice(appStart, appEnd)
 
 /** 这些状态变了不重画消息列表（列表本身不读它们）。 */
-const CHAT_ROWS_SKIP = ['phoneVoice', 'chatJump', 'phoneEmojiOpen', 'phoneHoldTalk', 'phoneToast', 'composerExpanded', 'composerToolsOpen', 'phoneModesOpen', 'petPosition', 'phoneMenu', 'quoteDraft', 'viewerImage', 'mentionPickerOpen', 'danmaku', 'messageMenuId']
+const CHAT_ROWS_SKIP = ['phoneVoice', 'chatJump', 'phoneEmojiOpen', 'phoneHoldTalk', 'phoneToast', 'composerExpanded', 'composerToolsOpen', 'phoneModesOpen', 'petPosition', 'phoneMenu', 'quoteDraft', 'viewerImage', 'mentionPickerOpen', 'danmaku', 'messageMenuId', 'phonePeekFor']
 
 const appStates = [...appBody.matchAll(/^ {2}const \[([A-Za-z0-9_]+), set[A-Za-z0-9_]+\] = useState/gm)].map((match) => match[1])
 const depsSource = appBody.slice(appBody.indexOf('const chatRowsDeps: unknown[] = ['), appBody.indexOf('const chatRows = useMemo'))

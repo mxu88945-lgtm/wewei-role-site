@@ -11,7 +11,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 金币榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct, altSection }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct, altSection, onPeek }: {
   title: string
   dm: boolean
   members: Member[]
@@ -48,6 +48,8 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   onWishRecheck?: () => Promise<string>
   /** v489 「我的其他身份」（群才有）。 */
   altSection?: ReactNode
+  /** v493 查 TA 的手机（私聊才有）。 */
+  onPeek?: () => void
 }) {
   const [wishBoard, setWishBoard] = useState<{ seenAt?: number } | null>(null)
   const wishList = readPhoneWishes(wishes)
@@ -92,6 +94,9 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
           <div className="wx-info-chips">{NOTICE_DURATIONS.map((item) => <button key={item.hours} className={hours === item.hours ? 'active' : ''} onClick={() => setHours(item.hours)}>{item.label}</button>)}</div>
           <div className="wx-info-notice-actions"><button onClick={() => setEditing(false)}>取消</button>{notice?.text && <button onClick={() => { onSaveNotice('', 0); setText(''); setEditing(false) }}>撤下</button>}<button className="primary" onClick={() => { onSaveNotice(text.trim(), hours); setEditing(false) }}>发布</button></div>
         </div>}
+      </section>}
+      {dm && onPeek && <section className="wx-info-group pwx-peek-group">
+        <button type="button" className="pwx-peek-entry" onClick={onPeek}><span>📱 查 {members[0]?.name || 'TA'} 的手机</span><em>备忘录、搜索、相册…</em><b>›</b></button>
       </section>}
       {models && models.rows.length > 0 && (dm ? <section className="wx-info-group pwx-model-group">
         <ModelRow label="模型" row={models.rows[0]} onClick={() => setModelEdit({ kind: 'member', id: models.rows[0].id })} />
