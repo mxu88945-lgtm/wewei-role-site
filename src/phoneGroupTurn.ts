@@ -123,9 +123,10 @@ export function stripPhoneSkipTag(text: string) {
 }
 
 /** 每个人这一次请求挂的一句（只进这次请求，不进存储）。 */
-export function phoneTurnNudge(input: { userName: string; allowSkip: boolean; banter: boolean }) {
+export function phoneTurnNudge(input: { userName: string; allowSkip: boolean; banter: boolean; /** v492 接力裁判给的本轮背景（为什么轮到他） */ relay?: string }) {
   const lines: string[] = []
-  if (input.banter) lines.push(`接着群里别人刚说的话聊一两句，也可以顺带回${input.userName}。`)
+  if (input.relay) lines.push(input.relay)
+  else if (input.banter) lines.push(`接着群里别人刚说的话聊一两句，也可以顺带回${input.userName}。`)
   if (input.allowSkip) lines.push(`这轮没什么想说的，就只回一行 ${PHONE_GROUP_SKIP}。`)
   return lines.join('\n')
 }

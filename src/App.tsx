@@ -184,6 +184,7 @@ import { addCameos, cameoActive, cameoAuthorId, cameoCharacterCard, cameoMemoryE
 import { cameoRequestParts, workshopReferenceMemory, type CameoMemorySources } from './storyCameoMemory'
 import { isGroupSkip } from './personaGroup'
 import StoryCameoPage from './StoryCameoPage'
+import { RELAY_DEFAULT_MAX, RELAY_MAX_LIMIT, RELAY_MIN, clampRelayMax, judgeNextSpeaker, readRelaySettings, relayHistoryFrom } from './phoneRelayJudge'
 import { buildPhoneAltsNote, currentPhoneAlt, lastUserAuthor, phoneAltMessageFields, phoneAltOf, phoneAltPromptText, phoneAuthorName, readPhoneAlts, removePhoneAlt, savePhoneAlt, type PhoneAlt } from './phoneAlts'
 import { PhoneAltFloat, PhoneAltSection } from './PhoneAlts'
 import { readRelayConfig, recoverRelayPending, startRelay, writeRelayConfig, type RelayConfig } from './relayService'
@@ -756,7 +757,7 @@ function App() {
   const [phoneTab, setPhoneTab] = useState<'groups' | 'dms' | 'moments' | 'gifts' | 'shop'>('groups')
   const [momentSeed, setMomentSeed] = useState<MomentSeed | null>(null)
   const clearMomentSeed = useCallback(() => setMomentSeed(null), [])
-  const [phoneDraft, setPhoneDraft] = useState<{ editingId?: string; title: string; memberIds: string[]; bindings: Record<string, string>; moreBindings?: Record<string, string[]>; avatar?: string; avatarCollage?: boolean; noticeText?: string; noticeHours?: number; allowQuit?: boolean; allowKick?: boolean; allowForumShare?: boolean; admins?: string[] } | null>(null)
+  const [phoneDraft, setPhoneDraft] = useState<{ editingId?: string; title: string; memberIds: string[]; bindings: Record<string, string>; moreBindings?: Record<string, string[]>; avatar?: string; avatarCollage?: boolean; noticeText?: string; noticeHours?: number; allowQuit?: boolean; allowKick?: boolean; allowForumShare?: boolean; admins?: string[]; /** v492 接力裁判：true = 关 */ relayOff?: boolean; relayMax?: number } | null>(null)
   const [collapsedChatGroups, setCollapsedChatGroups] = useState<string[]>(() => read<string[]>('weijing.chatCollapsed', []))
   const [chatGroupSheet, setChatGroupSheet] = useState<{ id: string; group: string } | null>(null)
   const [chatGroupEditor, setChatGroupEditor] = useState<{ original: string; name: string; memberIds: string[] } | null>(null)
@@ -2680,7 +2681,7 @@ function App() {
   }, [savedCollageKey])
   const phoneMembersPool = characters.filter((item) => item.creator !== '惟境内置导演模板' && !item.directorTemplateConfig)
   const openPhonePage = (editing?: Conversation) => {
-    setPhoneDraft(editing ? { editingId: editing.id, title: editing.title, memberIds: [...(editing.participantIds || [])], bindings: { ...(editing.phone?.bindings || {}) }, moreBindings: Object.fromEntries(Object.entries(editing.phone?.moreBindings || {}).map(([id, list]) => [id, [...list]])), avatar: editing.phone?.avatar, avatarCollage: Boolean(editing.phone?.avatar && editing.phone?.avatarCollage), noticeText: activeNotice(editing.phone?.notice)?.text || '', noticeHours: -1, allowQuit: editing.phone?.allowQuit !== false, allowKick: editing.phone?.allowKick !== false, allowForumShare: editing.phone?.allowForumShare !== false, admins: [...(editing.phone?.admins || [])] } : null)
+    setPhoneDraft(editing ? { editingId: editing.id, title: editing.title, memberIds: [...(editing.participantIds || [])], bindings: { ...(editing.phone?.bindings || {}) }, moreBindings: Object.fromEntries(Object.entries(editing.phone?.moreBindings || {}).map(([id, list]) => [id, [...list]])), avatar: editing.phone?.avatar, avatarCollage: Boolean(editing.phone?.avatar && editing.phone?.avatarCollage), noticeText: activeNotice(editing.phone?.notice)?.text || '', noticeHours: -1, allowQuit: editing.phone?.allowQuit !== false, allowKick: editing.phone?.allowKick !== false, allowForumShare: editing.phone?.allowForumShare !== false, admins: [...(editing.phone?.admins || [])], relayOff: readRelaySettings(editing.phone).enabled ? undefined : true, relayMax: readRelaySettings(editing.phone).max } : null)
     navigate('phone')
   }
   const togglePhoneMember = (id: string) => setPhoneDraft((current) => {
@@ -2743,7 +2744,7 @@ function App() {
           ...item, title, characterId: members[0].id, participantIds: members.map((member) => member.id),
           participantApiIds: { ...apiIds, ...Object.fromEntries(Object.entries(item.participantApiIds || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
           participantModelNames: { ...modelNames, ...Object.fromEntries(Object.entries(item.participantModelNames || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
-          phone: { ...item.phone, holding: holdingNext, bindings: heldBindings, moreBindings: heldMore, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, admins: draftAdmins.length ? draftAdmins : undefined, storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, heldBindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
+          phone: { ...item.phone, holding: holdingNext, bindings: heldBindings, moreBindings: heldMore, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, admins: draftAdmins.length ? draftAdmins : undefined, relayOff: phoneDraft.relayOff ? true : undefined, relayMax: phoneDraft.relayMax === undefined ? undefined : clampRelayMax(phoneDraft.relayMax), storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, heldBindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
           theaterWorldBackground: sameMembers && item.theaterWorldBackground?.trim() ? item.theaterWorldBackground : buildPhoneGroupBackground(members),
           updatedAt: now,
         }
@@ -2758,7 +2759,7 @@ function App() {
       participantIds: members.map((member) => member.id),
       participantApiIds: apiIds, participantModelNames: modelNames,
       title, messages: [], createdAt: now, updatedAt: now,
-      phone: { bindings, moreBindings, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, ...(draftAdmins.length ? { admins: draftAdmins } : {}), readId: now },
+      phone: { bindings, moreBindings, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, ...(draftAdmins.length ? { admins: draftAdmins } : {}), ...(phoneDraft.relayOff ? { relayOff: true } : {}), ...(phoneDraft.relayMax !== undefined ? { relayMax: clampRelayMax(phoneDraft.relayMax) } : {}), readId: now },
       theaterWorldBackground: buildPhoneGroupBackground(members),
     }
     setConversations((current) => [...current, conversation])
@@ -4815,6 +4816,7 @@ function App() {
     const declined: string[] = []
     const spoken: Record<string, number> = {}
     const freePicks = new Map<string, boolean>()   // v417 接着聊挑出来的人 → 这次挂不挂「接别人的话」
+    const relayNotes = new Map<string, string>()   // v492 接力裁判挑出来的人 → 本轮背景（为什么轮到他）
     const userNamedIds = [...new Set([...mentionedIds, ...quotedIds, ...findNamedParticipantIds(turnText, present)])]
     const freeFlow = !dm && !options.order
     const summonedBy = new Map<string, string>()
@@ -4827,12 +4829,24 @@ function App() {
         // v417 没有排好的人了：像群里那样，看还有没有人想接（连着两个人不接 / 掷出来没人接 → 这轮结束）。
         if (!freeFlow || declines >= PHONE_GROUP_DECLINES_TO_END) break
         const stillHere = present.filter((item) => !phoneQuitRef.current.has(`${conversation.id}:${item.id}`) && !mutedNow(item.id))
-        const lastText = groupMessages[groupMessages.length - 1]?.role === 'assistant' ? groupMessages[groupMessages.length - 1]?.text || '' : ''
-        const pick = pickNextPhoneSpeaker({ speakers: stillHere, messages: groupMessages, lastSpeakerId, replies, declinedIds: declined, lastNamedIds: lastText ? findNamedParticipantIds(cleanPhoneOutput(lastText), stillHere).filter((id) => id !== lastSpeakerId) : [], userNamedIds, spoken })
-        if (!pick) break
-        speakerId = pick.id
+        // v492 接力裁判（群设置里开关，默认开；小剧场里照旧用 v417 的挑法）：按上一条点名 / 问句 / 怼人 / 话题定下一个，纯规则、不多发请求。
+        const livePhone = conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone
+        const relaySettings = readRelaySettings(livePhone)
+        if (relaySettings.enabled && !liveTheater(conversation.id)) {
+          const verdict = judgeNextSpeaker({ speakers: stillHere, history: relayHistoryFrom(groupMessages, (text) => cleanPhoneOutput(sanitizeAssistantOutput(text))), userName: identity.name, userNames: readPhoneAlts(livePhone?.alts).map((alt) => alt.name), replies, max: relaySettings.max, userNamedIds, spoken, declinedIds: declined })
+          if (!verdict.id) break
+          speakerId = verdict.id
+          freePicks.set(speakerId, verdict.style !== 'answer')
+          relayNotes.set(speakerId, verdict.note)
+        } else {
+          const lastText = groupMessages[groupMessages.length - 1]?.role === 'assistant' ? groupMessages[groupMessages.length - 1]?.text || '' : ''
+          const pick = pickNextPhoneSpeaker({ speakers: stillHere, messages: groupMessages, lastSpeakerId, replies, declinedIds: declined, lastNamedIds: lastText ? findNamedParticipantIds(cleanPhoneOutput(lastText), stillHere).filter((id) => id !== lastSpeakerId) : [], userNamedIds, spoken })
+          if (!pick) break
+          speakerId = pick.id
+          relayNotes.delete(speakerId)
+          freePicks.set(speakerId, pick.banter)
+        }
         free = true
-        freePicks.set(speakerId, pick.banter)
         queue = [...queue, speakerId]
         index = queue.length
       }
@@ -4854,7 +4868,7 @@ function App() {
       const inTheater = Boolean(stageNow)
       // v461 小剧场里她 @ 了演员：被 @ 的先接她这段（仍是小说番外写法，不用「接着聊天回她」那句）；中途上场还没开过口的先入场。
       const calledInTheater = inTheater && !free && !caller && atIds.includes(speakerId)
-      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : inTheater ? phoneTheaterNudge({ userName: identity.name, open: Boolean(options.theaterOpen) && calls === 1, allowSkip, called: calledInTheater, joined: theaterJustJoined(stageNow, speakerId, groupMessages) }) : summoned ? phoneSummonNudge(identity.name) : phoneTurnNudge({ userName: dm ? identity.name : lastUserAuthor(unanswered.length ? unanswered : groupMessages.slice(-12), identity.name, conversation.phone), allowSkip, banter })
+      const extra = caller ? `${caller}刚在群里 @ 了你，先回他那条。` : inTheater ? phoneTheaterNudge({ userName: identity.name, open: Boolean(options.theaterOpen) && calls === 1, allowSkip, called: calledInTheater, joined: theaterJustJoined(stageNow, speakerId, groupMessages) }) : summoned ? phoneSummonNudge(identity.name) : phoneTurnNudge({ userName: dm ? identity.name : lastUserAuthor(unanswered.length ? unanswered : groupMessages.slice(-12), identity.name, conversation.phone), allowSkip, banter, relay: free && !caller ? relayNotes.get(speakerId) : undefined })
       const nudge = options.nudge && !caller ? options.nudge : options.continueWithoutUser && extra && !caller && !inTheater ? `${phoneDeliveryInstruction(speaker.name, identity.name, dm, true)}\n${extra}` : extra
       phoneSkipRef.current = null
       phoneAdminRef.current = null
@@ -5493,7 +5507,7 @@ function App() {
       await phoneChatterRound(activeConversation); return
     }
     // v414（顾祁砚 1.0.121）：他们还在回时她又发 → 先收住这一轮（后面排着的人不再接），她这条排在后面。
-    if (activeConversation?.phone && !undercoverActive && (isGenerating || phoneTurnRunningRef.current.has(activeConversation.id)) && textOverride === undefined && (text || images.length) && (!conversationOverride || conversationOverride.id === activeConversation.id)) abortConversation(activeConversation.id)
+    if (activeConversation?.phone && !undercoverActive && (isGenerating || phoneTurnRunningRef.current.has(activeConversation.id)) && (textOverride === undefined || stickerSend) && (text || images.length) && (!conversationOverride || conversationOverride.id === activeConversation.id)) abortConversation(activeConversation.id)
     if (!text && !images.length) return
     if (imageBusy && textOverride === undefined) return
     if (images.length && !stickerSend) setPendingImages([])
@@ -7095,6 +7109,8 @@ function App() {
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许角色退群</strong><small>关掉后角色不会被告知能退群，写了【退群】也不生效</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowQuit !== false} aria-label="允许角色退群" className={`switch ${phoneDraft.allowQuit !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowQuit: phoneDraft.allowQuit === false })}><span /></button></div>
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许投票踢人</strong><small>关掉后不会发起踢人投票，【踢人】标签直接隐藏</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowKick !== false} aria-label="允许投票踢人" className={`switch ${phoneDraft.allowKick !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowKick: phoneDraft.allowKick === false })}><span /></button></div>
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许角色转发论坛</strong><small>角色可以把论坛帖子或楼层转进群里当证据，关掉后【转发论坛】标签直接隐藏</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowForumShare !== false} aria-label="允许角色转发论坛" className={`switch ${phoneDraft.allowForumShare !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowForumShare: phoneDraft.allowForumShare === false })}><span /></button></div>
+        <div className="settings-group toggle-row phone-group-toggle"><div><strong>接力裁判</strong><small>群友说完一句，按点名、问句、互怼、话题决定下一个谁接；可以来回拌几句，没人该接就停。你一说话就打断重新判定。关掉回到以前的随机接话</small></div><button type="button" role="switch" aria-checked={!phoneDraft.relayOff} aria-label="接力裁判" className={`switch ${!phoneDraft.relayOff ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, relayOff: !phoneDraft.relayOff })}><span /></button></div>
+        {!phoneDraft.relayOff && <div className="settings-group toggle-row phone-group-toggle phone-relay-max"><div><strong>接力上限</strong><small>你不说话时，群友最多连着说几句（{RELAY_MIN}–{RELAY_MAX_LIMIT}）；@ 到的人不受限</small></div><div className="phone-relay-stepper"><button type="button" className="soft-button" aria-label="接力上限减一" disabled={(phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) <= RELAY_MIN} onClick={() => setPhoneDraft({ ...phoneDraft, relayMax: clampRelayMax((phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) - 1) })}>－</button><b aria-label="接力上限">{phoneDraft.relayMax ?? RELAY_DEFAULT_MAX}</b><button type="button" className="soft-button" aria-label="接力上限加一" disabled={(phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) >= RELAY_MAX_LIMIT} onClick={() => setPhoneDraft({ ...phoneDraft, relayMax: clampRelayMax((phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) + 1) })}>＋</button></div></div>}
         <div className="privacy-note">选至少两张角色卡。每张卡可以绑定最多三段自己演过的对话，他的剧情摘要和记忆会带进群里（绑得越多，每轮发给模型的字越多）；所有成员的人设与世界观会自动拼进这个群的综合世界观，之后可在聊天设置里修改。</div>
         <div className="phone-member-list">{phoneMembersPool.map((character) => {
           const selected = phoneDraft.memberIds.includes(character.id)
@@ -7592,7 +7608,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v491 · 2026.12.30 🩹 修小手机进去后页面来回跳、聊天信息里点不动和返回不了。v490：🫧 切换身份改成屏幕边上的浮动小圆点，能拖到左右两边，点一下就切；输入框不再被挤。v489：🎭 小手机群能用「其他身份」说话了：群里点右上角 ••• →「我的其他身份」新建一个（名字、头像、性别、简介），回到群里点输入框左边的小头像就能切换用谁说话，大家会把 TA 当成另一个真人群友、不知道是你。v488：⚡ 小手机提速：点心声、打字、滚动时不再把整页几十条消息重算一遍，桌宠溜达也不再隔几秒卡一下。v487：↩️ 小手机看完「模型发送内容」点返回直接回聊天，不再卡在设置页。v486：🪶 修好：剧情档案也按「提到谁才推全份」瘦身了（v485 只瘦了人设）。v485：🪶 小手机瘦身：群友的完整人设和剧情档案不再每条都带，平时只带一句简介，最近几条里提到谁才推谁的全份，省 token 也不再像背书。v484：🖼️ 独立窗口点＋直接选图，不再多弹一层（礼物在设置抽屉「礼物架」）；平铺版图片单独一个气泡；📊 小手机「聊天信息」里能看模型发送内容，各块占多少字一目了然。v483：🪙 小手机里的「积分」全部改叫「金币」，排行榜也成了金币榜；之前攒的数照旧。v482：🖼️ 小手机里大家知道彼此头像长啥样了（包括你的）：每张头像只看一次记成一句话，换头像他们也会发现。v481：🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用金币付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 金币。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加金币（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；金币里多了「我的金币」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万金币（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><small>当前版本：v492 · 2026.12.30 🏃 小手机群聊加「接力裁判」：群友说完一句，按谁被点名、谁被问到、谁被怼了、话题跟谁有关来决定下一个谁接，可以来回拌几句嘴，没人该接就停；你一说话（本人或其他身份）马上打断重新判定。群设置里能关，还能调「接力上限」（你不说话时最多连着说几句，默认 6）。不多花 token。v491：🩹 修小手机进去后页面来回跳、聊天信息里点不动和返回不了。v490：🫧 切换身份改成屏幕边上的浮动小圆点，能拖到左右两边，点一下就切；输入框不再被挤。v489：🎭 小手机群能用「其他身份」说话了：群里点右上角 ••• →「我的其他身份」新建一个（名字、头像、性别、简介），回到群里点输入框左边的小头像就能切换用谁说话，大家会把 TA 当成另一个真人群友、不知道是你。v488：⚡ 小手机提速：点心声、打字、滚动时不再把整页几十条消息重算一遍，桌宠溜达也不再隔几秒卡一下。v487：↩️ 小手机看完「模型发送内容」点返回直接回聊天，不再卡在设置页。v486：🪶 修好：剧情档案也按「提到谁才推全份」瘦身了（v485 只瘦了人设）。v485：🪶 小手机瘦身：群友的完整人设和剧情档案不再每条都带，平时只带一句简介，最近几条里提到谁才推谁的全份，省 token 也不再像背书。v484：🖼️ 独立窗口点＋直接选图，不再多弹一层（礼物在设置抽屉「礼物架」）；平铺版图片单独一个气泡；📊 小手机「聊天信息」里能看模型发送内容，各块占多少字一目了然。v483：🪙 小手机里的「积分」全部改叫「金币」，排行榜也成了金币榜；之前攒的数照旧。v482：🖼️ 小手机里大家知道彼此头像长啥样了（包括你的）：每张头像只看一次记成一句话，换头像他们也会发现。v481：🗳️ 群里能发起投票了：「＋」→ 投票，群友按性格投一票还会说句理由，你点卡片投自己的。只是投票，结果不会自动执行。v480：🕵️ 谁是卧底词库从 78 组扩到 557 组。v479：🃏 群友闲着时偶尔会张罗开局（锄大地 / 谁是卧底），群里出邀请卡，你点「来！」就开，同一个群 3 小时最多一次。v478：💬 锄大地、谁是卧底面板上方多了群聊小窗，不用收起也能看大家说话。v477：之前点的外卖也不再被群友当成赊账。v476：🛵 你点的外卖不再标「赊账」，进度字改短不再挤在一起。v475：⌨️ 点外卖时备注框不再被键盘压住。v474：🛵 小手机新加外卖：他会在你饿了、熬夜、下雨时给你点，你也能点「＋」→ 外卖给他点，用金币付，进度自己走到送达。v473：2026.12.28 🕵️ 小手机群聊新加「谁是卧底」：点「＋」→ 谁是卧底，挑 3–7 个群友（你默认也上桌，可以勾掉只当主持），程序私下发词，每轮按顺序一人一句描述，轮到你就直接在群里发一句；描述完在面板上投票，平票加赛一次；结束公布双方的词，赢家每人 +5、输家 −5 金币。群友只知道自己的词，围观的谁的词都不知道。v472：⏳ 离开 20 分钟以上再回小手机说话，会先弹一条「离开了多久」；这段时间去过谁的独立窗口，只有他本人私下知道；窗口里的他也知道你刚从哪个群过来。长剧情右侧设置新增「戏里也记得戏外」（默认开）。v471：🎯 锄大地输家二选一：赢家出惩罚（你赢了自己写，群友赢了由他用自己的口吻出），输家选扣分或认罚照做；认罚的不扣分。v470：锄大地打完真扣真加金币（按剩牌算，剩 10 张以上翻倍、13 张翻三倍）；金币里多了「我的金币」可以自己设。v469：小手机群聊新加「锄大地」：点输入框左边「＋」→ 锄大地，挑 3 个群友上桌，方块 3 先出、2 最大，群友边打边说话，没上桌的在旁边起哄；可以收起回群聊，点顶上横幅回牌桌。🧧 红包、转账额度上限 50 万金币（v468）。</small><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

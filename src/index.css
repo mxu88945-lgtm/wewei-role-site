@@ -1462,3 +1462,7 @@ html[data-kb] .phone-canvas.theme-pearl .composer:not(.copilot-composer) textare
 .request-breakdown ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 3px; }
 .request-breakdown li span { display: inline-block; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .request-breakdown li b { float: right; font-weight: 500; opacity: .75; }
+/* v492 群设置「接力上限」步进器 */
+.phone-relay-stepper { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.phone-relay-stepper .soft-button { min-width: 34px; min-height: 30px; padding: 0 8px; }
+.phone-relay-stepper b { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
