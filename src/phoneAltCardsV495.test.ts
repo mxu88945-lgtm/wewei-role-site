@@ -164,13 +164,11 @@ describe('v495 撤回', () => {
 })
 
 describe('v495 更新卡', () => {
-  it('当前版本 v495，一两句说明；v494 的说明进了 UPDATE_HISTORY 最前面', () => {
+  it('v496 起 v495 的说明进了 UPDATE_HISTORY 最前面', () => {
     const app = readFileSync('src/App.tsx', 'utf8')
-    const card = app.slice(app.indexOf('function UpdateCard()'), app.indexOf('</section>', app.indexOf('function UpdateCard()')))
-    expect(card).toContain('当前版本：v495 · 2026.12.30')
-    expect(card).toContain('用其他身份发红包')
     const history = app.slice(app.indexOf('const UPDATE_HISTORY'), app.indexOf('function UpdateCard()'))
-    expect(history.indexOf('["v494", ')).toBeGreaterThan(0)
-    expect(history.indexOf('["v494", ')).toBeLessThan(history.indexOf('["v493", '))
+    expect(history.indexOf('["v495", ')).toBeGreaterThan(0)
+    expect(history.indexOf('["v495", ')).toBeLessThan(history.indexOf('["v494", '))
+    expect(history).toContain('用其他身份发红包')
   })
 })

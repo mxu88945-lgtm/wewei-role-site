@@ -8,7 +8,7 @@
  * - 别人已经回过的话不动；别的消息里引用了这条的快照，改成「该消息已撤回」。
  */
 import type { Message } from './conversationLifecycle'
-import { parseRedPacketLine, parseTransferLine } from './phoneFun'
+import { parseRedPacketLine, parseTransferLine, withdrawRedPacket, type RedPacket } from './phoneFun'
 import { parsePhoneGiftLine } from './phoneGifts'
 import { TAKEOUT_USER_LINE } from './phoneTakeout'
 
@@ -93,4 +93,45 @@ export function phoneRecallEditableText(message: Pick<Message, 'text' | 'images'
   }
   const own = text.replace(/\n{2,}/g, '\n').trim()
   return [...extra, own].filter((item) => item.trim()).join('\n')
+}
+
+/** 红包是不是她本人 / 她的「其他身份」发的（角色发的红包她撤回不了）。 */
+const userPacketSender = (fromId: string) => fromId === 'user' || fromId.startsWith('alt-')
+const packetKey = (fromName: string, total: number, count: number, note: string) => `${fromName}\u0000${total}\u0000${count}\u0000${note}`
+
+/**
+ * v496 迁移清理：v495 之前撤回的红包消息，红包本身没跟着收回，还挂在群里（规则段里带着发送人和祝福语）。
+ * 打开 App / 进群聊时扫一遍：她发的红包在聊天里已经找不到对应的消息（那条撤回了，而且撤回时间不早于发红包），
+ * 就按 v495 撤回逻辑处理（withdrawRedPacket：没人抢的整个删掉，抢过的标记结束）。
+ * 只看给到的聊天；同样内容的红包按「聊天里还剩几条」配对，多出来的才收（先收早的）。
+ */
+export function sweepRecalledRedPackets(list: RedPacket[], conversations: ReadonlyArray<{ id: string; messages: readonly Message[] }>): { list: RedPacket[]; changed: boolean } {
+  let out = list
+  for (const conversation of conversations) {
+    const recallTimes = conversation.messages.flatMap((message) => message.phoneRecall ? [Number(message.phoneRecall.at) || 0] : [])
+    if (!recallTimes.length) continue
+    const latestRecall = Math.max(...recallTimes)
+    const mine = out.filter((packet) => packet.conversationId === conversation.id && userPacketSender(packet.fromId))
+    if (!mine.length) continue
+    const liveCount = new Map<string, number>()
+    for (const message of conversation.messages) {
+      if (message.role !== 'user' || message.phoneRecall) continue
+      const info = parseRedPacketLine(message.text || '')
+      if (!info) continue
+      const key = packetKey(info.fromName, info.total, info.count, info.note)
+      liveCount.set(key, (liveCount.get(key) || 0) + 1)
+    }
+    const groups = new Map<string, RedPacket[]>()
+    for (const packet of mine) {
+      const key = packetKey(packet.fromName, packet.total, packet.count, packet.note)
+      groups.set(key, [...(groups.get(key) || []), packet])
+    }
+    for (const [key, packets] of groups) {
+      const surplus = packets.length - (liveCount.get(key) || 0)
+      if (surplus <= 0) continue
+      const orphans = packets.filter((packet) => packet.at <= latestRecall).sort((a, b) => a.at - b.at).slice(0, surplus)
+      for (const packet of orphans) out = withdrawRedPacket(out, packet.id)
+    }
+  }
+  return { list: out, changed: out !== list && JSON.stringify(out) !== JSON.stringify(list) }
 }

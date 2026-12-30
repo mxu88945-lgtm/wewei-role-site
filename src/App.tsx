@@ -78,7 +78,7 @@ import { DANMAKU_MAX_ITEMS, DANMAKU_NOTE_MS, DANMAKU_DETAIL_MS, danmakuFailReaso
 import { PhoneDanmakuLayer, PhoneTheaterBanner, PhoneTheaterSheet, PhoneTheaterStage, type DanmakuItem } from './PhoneTheater'
 import { oneTap } from './oneTap'
 import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMessage, resolvePhoneAdminAction, takePhoneAdminTag, type PhoneAdminAction } from './phoneAdmin'
-import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, phoneRecallEditableText, PHONE_RECALL_NOTICE } from './phoneRecall'
+import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, phoneRecallEditableText, sweepRecalledRedPackets, PHONE_RECALL_NOTICE } from './phoneRecall'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhonePasteSheet, PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
 import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO } from './phoneStickers'
@@ -6274,6 +6274,16 @@ function App() {
     const sender = phoneCardSender(live?.phone, identityFor(activeConversation).name)
     void sendMessage(userPatText(sender.name, name), undefined, undefined, undefined, undefined, sender.alt ? phoneAltMessageFields(sender.alt) : undefined)
   }
+  // v496 迁移清理：v495 之前撤回的红包，红包本身没跟着收回。App 启动扫全部小手机聊天，之后每次进小手机聊天再扫这一个。
+  const recallSweepConversationId = page === 'chat' && activeConversation?.phone ? activeConversation.id : ''
+  const recallSweepAllDone = useRef(false)
+  useEffect(() => {
+    const all = conversationsRef.current.filter((item) => item.phone)
+    const scope = recallSweepConversationId && recallSweepAllDone.current ? all.filter((item) => item.id === recallSweepConversationId) : all
+    const swept = sweepRecalledRedPackets(readRedPackets(), scope)
+    recallSweepAllDone.current = true
+    if (swept.changed) writeRedPackets(swept.list)
+  }, [recallSweepConversationId])
   // v418 打开群聊就看禁言到没到期；开着的时候到点自动收掉（留一行「…的禁言已到期」）。
   const muteConversationId = page === 'chat' && activeConversation?.phone && !activeConversation.phone.dm ? activeConversation.id : ''
   const muteNextExpiry = muteConversationId ? nextMuteExpiry(activeConversation?.phone?.mutes) : null
@@ -7685,6 +7695,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v495", "🎭 小手机群用其他身份发红包、转账、礼物、外卖、拍一拍，都以那个身份的名义发，不再露出本人名字；撤回红包连红包一起收回，「重新编辑」只回填你写的祝福语。"],
   ["v494", "📝 应用更新卡变短：只显示当前版本和最新提示，旧的更新说明收进默认折叠的「更早的更新」。"],
   ["v493", "📱 小手机私聊能「查 TA 的手机」了：私聊右上角 ••• → 聊天信息 →「📱 查 TA 的手机」，能翻 TA 的备忘录、搜索记录、购物车和订单、相册、微信聊天和最近通话，说不定藏着关于你的小秘密。一天内再打开还是同一份，右上角 ↻ 重新生成；打开「让 TA 知道我查过」，TA 下次回你时会发现。"],
   ["v492", "🏃 小手机群聊加「接力裁判」：群友说完一句，按谁被点名、谁被问到、谁被怼了、话题跟谁有关来决定下一个谁接，可以来回拌几句嘴，没人该接就停；你一说话（本人或其他身份）马上打断重新判定。群设置里能关，还能调「接力上限」（你不说话时最多连着说几句，默认 6）。不多花 token。"],
@@ -7735,7 +7746,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v495 · 2026.12.30</small><p className="update-highlight">🎭 用其他身份发红包、转账、礼物、外卖，也以那个身份的名义发</p><small className="update-latest">不再露出本人名字；撤回后「重新编辑」只回填你写的祝福语。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v496 · 2026.12.30</small><p className="update-highlight">🧧 以前撤回的红包也收回了</p><small className="update-latest">v495 之前撤回的红包不再挂在群里，群友也不会再看到它的发送人和祝福语。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
