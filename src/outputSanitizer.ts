@@ -347,12 +347,24 @@ export function hasGroupIdentityLeak(value: string, speakerName: string, otherNa
   })
 }
 
+// v488 小手机每条消息都要按同一批名字剥一次，正则按名字缓存，不再每条现拼一个。
+const speakerHeadingCache = new Map<string, RegExp>()
+function speakerHeadingRegex(alternatives: string) {
+  let heading = speakerHeadingCache.get(alternatives)
+  if (!heading) {
+    heading = new RegExp(`^\\s*(?:【\\s*(?:${alternatives})\\s*】|\\[\\s*(?:${alternatives})\\s*\\]|［\\s*(?:${alternatives})\\s*］)\\s*(?:[·•・:：—-]\\s*)?`, 'i')
+    if (speakerHeadingCache.size > 64) speakerHeadingCache.clear()
+    speakerHeadingCache.set(alternatives, heading)
+  }
+  return heading
+}
+
 /** Remove repeated model-authored speaker headings when the UI already shows an author. */
 export function stripLeadingSpeakerLabels(value: string, speakerNames: string[]) {
   const names = Array.from(new Set(speakerNames.map((name) => name.trim()).filter(Boolean)))
   if (!names.length) return value
   const alternatives = names.map(escapeRegex).join('|')
-  const heading = new RegExp(`^\\s*(?:【\\s*(?:${alternatives})\\s*】|\\[\\s*(?:${alternatives})\\s*\\]|［\\s*(?:${alternatives})\\s*］)\\s*(?:[·•・:：—-]\\s*)?`, 'i')
+  const heading = speakerHeadingRegex(alternatives)
   let output = value
   for (let index = 0; index < 6; index += 1) {
     const next = output.replace(heading, '')

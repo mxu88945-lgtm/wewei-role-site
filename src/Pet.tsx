@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import PetCritter, { type PetVariant } from './PetCritter'
 
 type PetPosition = { x: number; y: number }
@@ -7,7 +7,7 @@ const HEARTS = ['💕', '✨', '❤️', '💗', '🌸']
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 const randomItem = <T,>(items: T[]) => items[Math.floor(Math.random() * items.length)]
 
-export default function Pet({ enabled, variant, position, onPositionChange, containerRef, messageCount }: { enabled: boolean; variant: PetVariant; position: PetPosition; onPositionChange: (position: PetPosition) => void; containerRef: RefObject<HTMLElement>; messageCount: number }) {
+function Pet({ enabled, variant, position, onPositionChange, containerRef, messageCount }: { enabled: boolean; variant: PetVariant; position: PetPosition; onPositionChange: (position: PetPosition) => void; containerRef: RefObject<HTMLElement>; messageCount: number }) {
   const [localPosition, setLocalPosition] = useState(position)
   const positionRef = useRef(position)
   const [walking, setWalking] = useState(false)
@@ -60,8 +60,9 @@ export default function Pet({ enabled, variant, position, onPositionChange, cont
         setFacing(next.x >= positionRef.current.x ? 1 : -1)
         setMoveDuration(duration)
         setWalking(true)
+        // v488 自己溜达只改桌宠自己的位置：以前每 5~12 秒通知一次 App（存 localStorage + 整个 App 连消息列表重画一遍），
+        // 小手机里就是隔几秒卡一下。拖动松手才记下位置（onPointerUp）。
         commit(next)
-        onPositionChange(next)
         stopTimer = setTimeout(() => active && setWalking(false), duration * 1000)
         wander()
       }, 5200 + Math.random() * 6500)
@@ -114,3 +115,6 @@ export default function Pet({ enabled, variant, position, onPositionChange, cont
     <button className="weijing-pet-button" type="button" aria-label="惟境桌宠，按住可拖动" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} style={{ transform: `scaleX(${facing})` }}><PetCritter variant={variant} walking={walking} className={hop ? 'pet-hop' : 'pet-idle'} /></button>
   </div>
 }
+
+// v488 App 每次重画（打字、点心声…）桌宠都跟着重画，而它画的时候要读一次容器位置（强制排版）；props 没变就不重画。
+export default memo(Pet)
