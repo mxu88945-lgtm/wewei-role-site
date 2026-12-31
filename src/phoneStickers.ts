@@ -239,3 +239,43 @@ export async function stickerFromFile(file: File, count: number): Promise<{ item
   if (!dataUrl.startsWith('data:image/')) throw new Error('不是图片')
   return { item: { id: `stk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name: stickerNameFromFile(file, count), dataUrl, ts: Date.now() }, flattened: isMaybeAnimated(file) && !keep }
 }
+
+// ---------- v498：像微信一样，粘贴直接当表情发；长按聊天里的表情 →「添加」 ----------
+
+/** 粘贴 / 输入法塞进来的图片：clipboardData / beforeinput 的 dataTransfer，files 和 items 都看（同一张不重复）。 */
+export function imageFilesFromTransfer(data: Pick<DataTransfer, 'files' | 'items'> | null | undefined): File[] {
+  if (!data) return []
+  const files = Array.from(data.files || []).filter(looksLikeImage)
+  if (!files.length && data.items) for (const item of Array.from(data.items)) if (item.kind === 'file' && /^image\//.test(item.type || '')) { const file = item.getAsFile(); if (file) files.push(file) }
+  return files
+}
+
+/** 粘贴进来的 HTML 里内嵌的图（输入法 / 网页插的 <img src="data:… / blob:…">）；http 外链不取（跨域读不出来）。 */
+export function pastedImageSources(html: string | null | undefined): string[] {
+  const out: string[] = []
+  const re = /<img\b[^>]*?\bsrc\s*=\s*(["'])((?:data:image\/|blob:)[^"']+)\1/gi
+  let hit: RegExpExecArray | null
+  while ((hit = re.exec(String(html || '')))) if (!out.includes(hit[2])) out.push(hit[2])
+  return out.slice(0, 9)
+}
+
+type CollectableMessage = { role: string; text?: string; sticker?: MessageSticker; images?: ReadonlyArray<{ dataUrl: string }> }
+/** 长按这条消息能不能「添加到表情」：saved = 已经在收藏里；dataUrl = 要存的那张（动图优先）；null = 不是表情 / 内置表情 / 读不到图。 */
+export function stickerToCollect(message: CollectableMessage, favs: readonly PhoneStickerItem[]): { saved: true } | { saved: false; dataUrl: string } | null {
+  const sticker = message.sticker
+  if (sticker) {
+    if (sticker.favId && favs.some((item) => item.id === sticker.favId)) return { saved: true }
+    const src = sticker.anim || message.images?.[0]?.dataUrl || ''
+    if (!src.startsWith('data:image/')) return null
+    if (favs.some((item) => item.dataUrl === src)) return { saved: true }
+    return { saved: false, dataUrl: src }
+  }
+  if (message.role !== 'assistant' || !message.text) return null
+  const picked = splitStickerSegments(message.text).filter((segment) => segment.kind === 'sticker').map((segment) => pickSticker((segment as { name: string }).name, favs))
+  return picked.some((item) => item.favId) ? { saved: true } : null
+}
+
+/** 从聊天里收一张表情进库（名字按库里第几个起，跟「＋」加的一样，长按表情面板里能改名）。 */
+export function collectedSticker(dataUrl: string, count: number): PhoneStickerItem {
+  return { id: `stk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, name: `表情${count + 1}`, dataUrl, ts: Date.now() }
+}

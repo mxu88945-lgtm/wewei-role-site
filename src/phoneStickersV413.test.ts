@@ -63,10 +63,10 @@ describe('v413 她的表情库', () => {
 })
 
 describe('v413 接线', () => {
-  it('😊 面板是表情库；粘贴进输入框会弹「当表情发 / 当照片发」；每轮带表情提示', () => {
+  it('😊 面板是表情库；粘贴进输入框直接当表情发（v498 起不再弹选择单）；每轮带表情提示', () => {
     expect(app).toContain('<PhoneStickerPanel')
     expect(app).toContain('onPaste={onPhoneComposerPaste}')
-    expect(app).toContain('<PhonePasteSheet')
+    expect(app).not.toContain('<PhonePasteSheet')
     expect(app).toContain('phoneStickerNote(phoneStickerLoad.current.list)')
     expect(app).toContain('...stickerField')
     expect(app).toContain('splitStickerSegments(displayText)')
