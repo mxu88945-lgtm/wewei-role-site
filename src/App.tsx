@@ -37,7 +37,8 @@ import { applyGameInviteTag, buildGameInviteNote, GAME_INVITE_LABEL, inviteLineu
 import { applyTakeoutTag, buildTakeoutDeliveredNote, buildTakeoutNote, chargeTakeout, createTakeout, pendingDeliveredToMe, TAKEOUT_THANKS, TAKEOUT_USER_LINE, userTakeoutText, type TakeoutOrder } from './phoneTakeout'
 import { messageTime, phoneTimeLabel, showPhoneTimeDivider } from './phoneTime'
 import { latestMessageId, phoneUnreadCount, unreadLabel } from './phoneUnread'
-import { FORUM_USER, buildForumRecapNote, findForumThread, forumShareText, threadsFromMoments, type ForumThread } from './forum'
+import { forumAltChoices, buildForumLiveNote, forumFreshThreadIds, forumMemoryChunks, forumNoticeTargets, forumPostNoticeText, renderForumRecall, FORUM_MEMORY_NAMESPACE } from './forumSync'
+import { FORUM_USER, findForumThread, forumShareText, threadsFromMoments, type ForumThread } from './forum'
 import PhoneAutoSettingsCard from './PhoneAutoSettings'
 import PhonePointsCard from './PhonePointsCard'
 import { fixStageMentions, phoneStageNameNote } from './phoneStageName'
@@ -761,7 +762,7 @@ function App() {
   const [phoneTab, setPhoneTab] = useState<'groups' | 'dms' | 'moments' | 'gifts' | 'shop'>('groups')
   const [momentSeed, setMomentSeed] = useState<MomentSeed | null>(null)
   const clearMomentSeed = useCallback(() => setMomentSeed(null), [])
-  const [phoneDraft, setPhoneDraft] = useState<{ editingId?: string; title: string; memberIds: string[]; bindings: Record<string, string>; moreBindings?: Record<string, string[]>; avatar?: string; avatarCollage?: boolean; noticeText?: string; noticeHours?: number; allowQuit?: boolean; allowKick?: boolean; allowForumShare?: boolean; admins?: string[]; /** v492 接力裁判：true = 关 */ relayOff?: boolean; relayMax?: number } | null>(null)
+  const [phoneDraft, setPhoneDraft] = useState<{ editingId?: string; title: string; memberIds: string[]; bindings: Record<string, string>; moreBindings?: Record<string, string[]>; avatar?: string; avatarCollage?: boolean; noticeText?: string; noticeHours?: number; allowQuit?: boolean; allowKick?: boolean; allowForumShare?: boolean; forumSync?: boolean; admins?: string[]; /** v492 接力裁判：true = 关 */ relayOff?: boolean; relayMax?: number } | null>(null)
   const [collapsedChatGroups, setCollapsedChatGroups] = useState<string[]>(() => read<string[]>('weijing.chatCollapsed', []))
   const [chatGroupSheet, setChatGroupSheet] = useState<{ id: string; group: string } | null>(null)
   const [chatGroupEditor, setChatGroupEditor] = useState<{ original: string; name: string; memberIds: string[] } | null>(null)
@@ -2688,7 +2689,7 @@ function App() {
   }, [savedCollageKey])
   const phoneMembersPool = characters.filter((item) => item.creator !== '惟境内置导演模板' && !item.directorTemplateConfig)
   const openPhonePage = (editing?: Conversation) => {
-    setPhoneDraft(editing ? { editingId: editing.id, title: editing.title, memberIds: [...(editing.participantIds || [])], bindings: { ...(editing.phone?.bindings || {}) }, moreBindings: Object.fromEntries(Object.entries(editing.phone?.moreBindings || {}).map(([id, list]) => [id, [...list]])), avatar: editing.phone?.avatar, avatarCollage: Boolean(editing.phone?.avatar && editing.phone?.avatarCollage), noticeText: activeNotice(editing.phone?.notice)?.text || '', noticeHours: -1, allowQuit: editing.phone?.allowQuit !== false, allowKick: editing.phone?.allowKick !== false, allowForumShare: editing.phone?.allowForumShare !== false, admins: [...(editing.phone?.admins || [])], relayOff: readRelaySettings(editing.phone).enabled ? undefined : true, relayMax: readRelaySettings(editing.phone).max } : null)
+    setPhoneDraft(editing ? { editingId: editing.id, title: editing.title, memberIds: [...(editing.participantIds || [])], bindings: { ...(editing.phone?.bindings || {}) }, moreBindings: Object.fromEntries(Object.entries(editing.phone?.moreBindings || {}).map(([id, list]) => [id, [...list]])), avatar: editing.phone?.avatar, avatarCollage: Boolean(editing.phone?.avatar && editing.phone?.avatarCollage), noticeText: activeNotice(editing.phone?.notice)?.text || '', noticeHours: -1, allowQuit: editing.phone?.allowQuit !== false, allowKick: editing.phone?.allowKick !== false, allowForumShare: editing.phone?.allowForumShare !== false, forumSync: !editing.phone?.forumSyncOff, admins: [...(editing.phone?.admins || [])], relayOff: readRelaySettings(editing.phone).enabled ? undefined : true, relayMax: readRelaySettings(editing.phone).max } : null)
     navigate('phone')
   }
   const togglePhoneMember = (id: string) => setPhoneDraft((current) => {
@@ -2751,7 +2752,7 @@ function App() {
           ...item, title, characterId: members[0].id, participantIds: members.map((member) => member.id),
           participantApiIds: { ...apiIds, ...Object.fromEntries(Object.entries(item.participantApiIds || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
           participantModelNames: { ...modelNames, ...Object.fromEntries(Object.entries(item.participantModelNames || {}).filter(([id]) => phoneDraft.memberIds.includes(id) || keepHeld.includes(id))) },
-          phone: { ...item.phone, holding: holdingNext, bindings: heldBindings, moreBindings: heldMore, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, admins: draftAdmins.length ? draftAdmins : undefined, relayOff: phoneDraft.relayOff ? true : undefined, relayMax: phoneDraft.relayMax === undefined ? undefined : clampRelayMax(phoneDraft.relayMax), storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, heldBindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
+          phone: { ...item.phone, holding: holdingNext, bindings: heldBindings, moreBindings: heldMore, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, forumSyncOff: phoneDraft.forumSync === false ? true : undefined, admins: draftAdmins.length ? draftAdmins : undefined, relayOff: phoneDraft.relayOff ? true : undefined, relayMax: phoneDraft.relayMax === undefined ? undefined : clampRelayMax(phoneDraft.relayMax), storySeen: resetStorySeenForBindingChanges(item.phone?.storySeen, item.phone?.bindings || {}, heldBindings), left: Object.fromEntries(Object.entries(item.phone?.left || {}).filter(([id]) => !phoneDraft.memberIds.includes(id))) },
           theaterWorldBackground: sameMembers && item.theaterWorldBackground?.trim() ? item.theaterWorldBackground : buildPhoneGroupBackground(members),
           updatedAt: now,
         }
@@ -2766,7 +2767,7 @@ function App() {
       participantIds: members.map((member) => member.id),
       participantApiIds: apiIds, participantModelNames: modelNames,
       title, messages: [], createdAt: now, updatedAt: now,
-      phone: { bindings, moreBindings, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, ...(draftAdmins.length ? { admins: draftAdmins } : {}), ...(phoneDraft.relayOff ? { relayOff: true } : {}), ...(phoneDraft.relayMax !== undefined ? { relayMax: clampRelayMax(phoneDraft.relayMax) } : {}), readId: now },
+      phone: { bindings, moreBindings, avatar: phoneDraft.avatar, avatarCollage: Boolean(phoneDraft.avatar && phoneDraft.avatarCollage), notice, allowQuit: phoneDraft.allowQuit !== false, allowKick: phoneDraft.allowKick !== false, allowForumShare: phoneDraft.allowForumShare !== false, ...(phoneDraft.forumSync === false ? { forumSyncOff: true } : {}), ...(draftAdmins.length ? { admins: draftAdmins } : {}), ...(phoneDraft.relayOff ? { relayOff: true } : {}), ...(phoneDraft.relayMax !== undefined ? { relayMax: clampRelayMax(phoneDraft.relayMax) } : {}), readId: now },
       theaterWorldBackground: buildPhoneGroupBackground(members),
     }
     setConversations((current) => [...current, conversation])
@@ -3387,7 +3388,7 @@ function App() {
       const phoneFullIds = recentlyMentionedIds([...members, ...dmMates].filter((member) => member.id !== speaker.id), nextMessages.slice(-8).map((message) => message.text || ''))
       const phoneFullNames = new Set([...members, ...dmMates].filter((member) => phoneFullIds.has(member.id)).map((member) => member.name))
       const slimBg = (text: string) => slimPhoneGroupBackground(text, [...members, ...dmMates].map((member) => member.name), phoneFullNames)
-      const realWorld = [(() => { try { return buildPhoneRealWorldNote(new Date(), JSON.parse(localStorage.getItem('weijing.phoneWeather') || 'null')) } catch { return buildPhoneRealWorldNote(new Date()) } })(), (() => { const web = phoneWebNoteRef.current; return web && web.conversationId === conversation.id && Date.now() - web.at < 5 * 60 * 1000 ? web.note : '' })(), buildForumRecapNote(forumThreadsRef.current, members.map((member) => member.id), (id) => id === 'user' ? identity.name : characters.find((item) => item.id === id)?.name || '已离开的角色', identity.name), (() => { try { return buildPhoneLockBreachNote(JSON.parse(localStorage.getItem('weijing.phoneLockBreach') || 'null'), Date.now(), identity.name) } catch { return '' } })()].filter(Boolean).join('\n')
+      const realWorld = [(() => { try { return buildPhoneRealWorldNote(new Date(), JSON.parse(localStorage.getItem('weijing.phoneWeather') || 'null')) } catch { return buildPhoneRealWorldNote(new Date()) } })(), (() => { const web = phoneWebNoteRef.current; return web && web.conversationId === conversation.id && Date.now() - web.at < 5 * 60 * 1000 ? web.note : '' })(), (conversation.phone?.forumSyncOff ? '' : buildForumLiveNote({ threads: forumThreadsRef.current, memberIds: members.map((member) => member.id), speakerId: speaker.id, nameOf: (id) => id === 'user' ? identity.name : characters.find((item) => item.id === id)?.name || '已离开的角色', fresh: conversation.phone?.dm ? undefined : forumFreshThreadIds(nextMessages) })), (() => { try { return buildPhoneLockBreachNote(JSON.parse(localStorage.getItem('weijing.phoneLockBreach') || 'null'), Date.now(), identity.name) } catch { return '' } })()].filter(Boolean).join('\n')
       // 群世界观是建群时生成的；后来加进来的人，现场补上他的人设，免得别人不认识。
       const missingMates = conversation.phone?.dm ? [] : members.filter((member) => !(conversation.theaterWorldBackground || '').includes(`【${member.name}`))
       const mateBackground = missingMates.length ? `【补充成员人设】\n${slimBg(buildPhoneGroupBackground(missingMates)).split('\n\n').slice(1).join('\n\n')}` : ''
@@ -3849,12 +3850,18 @@ function App() {
       // v252：一轮只嵌她最新一句；滑出窗口那段（最多 300 条）交给混合召回（用这里的原始分），
       // 旧原文块只补更深处的，不和滑出窗口的召回重复；核心记忆较早条目的小段也一起打分（向量算一次就存库）。
       const recallWindowStart = storyHistoryWindow(nextMessages, { compressedUntil: conversation.compressedUntil, hasSummary: Boolean(conversation.contextSummary && (conversation.contextSummaryRevision || 0) === (conversation.historyRevision || 0)), memoryLength, tokenBudget: historyTokenBudget }).start
-      const semantic = isDirectorSpeaker ? null : await semanticRecallForConversation({
+      const forumRecallOn = Boolean(conversation.phone && !conversation.phone.forumSyncOff)
+      const forumNameOf = (id: string) => id === FORUM_USER ? identity.name : characters.find((item) => item.id === id)?.name || '已离开的角色'
+      const semanticRaw = isDirectorSpeaker ? null : await semanticRecallForConversation({
         conversation: { id: conversationId, messages: nextMessages },
         inContextIds: new Set(nextMessages.slice(Math.max(0, recallWindowStart - EVICTED_POOL_MAX)).map((message) => message.id)),
         speakerName: (message) => message.role === 'user' ? identity.name : messageCharacterName(message as Message, conversation),
+        // v497：超过 24 小时的论坛旧帖 / 评论也交给语义召回（只在小手机群聊 / 私聊，同一次查询、同一个超时）。
+        ...(forumRecallOn ? { extraChunks: [{ namespace: FORUM_MEMORY_NAMESPACE, items: forumMemoryChunks(forumThreadsRef.current, forumNameOf) }] } : {}),
         chunks: { namespace: `core:${conversationId}:${speaker.id}`, items: [...coreMemoryChunks({ ...speaker, characterMemory: memoriesForConversationCharacter(conversation, speaker) }, conversation.contextSummary && (conversation.contextSummaryRevision || 0) === (conversation.historyRevision || 0) ? stripUiOnlyStatusBlocks(conversation.contextSummary) || undefined : undefined), ...(loreIndex ? storyLoreChunks(speaker.characterBook, speaker.name) : [])] },
       })
+      const forumRecall = forumRecallOn && semanticRaw ? renderForumRecall(forumThreadsRef.current, semanticRaw.chunkScores, { speakerId: speaker.id, nameOf: forumNameOf }) : ''
+      const semantic = semanticRaw && forumRecall ? { ...semanticRaw, text: [semanticRaw.text, forumRecall].filter(Boolean).join('\n\n') } : semanticRaw
       const semanticOptions = semantic && (semantic.text || semantic.messageScores.size || semantic.chunkScores.size) ? { ...requestOptions, ...(semantic.text ? { semanticRecall: semantic.text } : {}), semanticScores: { messages: semantic.messageScores, core: semantic.chunkScores } } : requestOptions
       const prepared = prepareAssistantRequest(conversation, nextMessages, speaker, semanticOptions)
       const { promptStats, capturedCharacter, capturedMemoryConfig, isGroup, isDirector, statusTag, requiresCharacterStatus, groupNames, storedRelationshipStage } = prepared
@@ -4401,6 +4408,13 @@ function App() {
   const patchPhoneConversation = (conversationId: string, fn: (item: Conversation) => Conversation) => {
     conversationsRef.current = conversationsRef.current.map((item) => item.id === conversationId && item.phone ? fn(item) : item)
     setConversations((current) => current.map((item) => item.id === conversationId && item.phone ? { ...fn(item), updatedAt: Date.now() } : item))
+  }
+  /** v497 她在论坛发了新帖：对应群聊插一条灰字（不发请求），下一次群里正常回复时动态段把它标成 🆕。 */
+  const noticeForumPost = (thread: ForumThread) => {
+    const text = forumPostNoticeText(thread, phoneIdentity.name)
+    for (const id of forumNoticeTargets(conversationsRef.current, thread)) {
+      patchPhoneConversation(id, (item) => item.messages.some((message) => message.phoneForumPost?.threadId === thread.id) ? item : { ...item, messages: [...item.messages, { id: nextMessageId(item.messages), role: 'assistant', text, phoneNotice: true, phoneForumPost: { threadId: thread.id } }] })
+    }
   }
   /** v489 小手机群「我的其他身份」：存 / 删 / 切换。切换不改 updatedAt（不把群顶到列表最上面）。 */
   const savePhoneAltFor = (conversationId: string, alt: PhoneAlt) => patchPhoneConversation(conversationId, (item) => item.phone && !item.phone.dm ? { ...item, phone: { ...item.phone, ...savePhoneAlt(item.phone, alt) } } : item)
@@ -7172,7 +7186,7 @@ function App() {
       {!phoneDraft && <div className="phone-tabs" role="tablist"><button role="tab" aria-selected={phoneTab === 'groups'} className={phoneTab === 'groups' ? 'active' : ''} onClick={() => setPhoneTab('groups')}>群聊{phoneUnread.groups > 0 && <b className="phone-unread inline">{unreadLabel(phoneUnread.groups)}</b>}</button><button role="tab" aria-selected={phoneTab === 'dms'} className={phoneTab === 'dms' ? 'active' : ''} onClick={() => setPhoneTab('dms')}>私聊{phoneUnread.dms > 0 && <b className="phone-unread inline">{unreadLabel(phoneUnread.dms)}</b>}</button><button role="tab" aria-selected={phoneTab === 'moments'} className={phoneTab === 'moments' ? 'active' : ''} onClick={() => setPhoneTab('moments')}>论坛</button><button role="tab" aria-selected={phoneTab === 'gifts'} className={phoneTab === 'gifts' ? 'active' : ''} onClick={() => setPhoneTab('gifts')}>🎁 礼物</button><button role="tab" aria-selected={phoneTab === 'shop'} className={phoneTab === 'shop' ? 'active' : ''} onClick={() => setPhoneTab('shop')}>🏪 商店</button></div>}
       {!phoneDraft && phoneTab === 'gifts' && <PhoneGifts groups={conversations.filter((item) => item.phone && !item.phone.dm).map((item) => ({ id: item.id, title: phoneGroupDisplayTitle(item.title, item.participantIds?.length || 0), memberIds: item.participantIds || [], updatedAt: item.updatedAt }))} members={[...new Set(conversations.filter((item) => item.phone && !item.phone.dm).flatMap((item) => item.participantIds || []))].map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item))} onSend={sendPhoneGift} />}
       {!phoneDraft && phoneTab === 'shop' && <PhoneShop userName={phoneIdentity.name} onGranted={(order) => setCharacters((current) => current.map((item) => item.id === order.buyerId ? addWishPoolLine(item, grantedWishLine(order, phoneIdentity.name), phoneIdentity.name) : item))} members={[...new Set(conversations.filter((item) => item.phone && !item.phone.dm).flatMap((item) => item.participantIds || []))].map((id) => characters.find((item) => item.id === id)).filter((item): item is Character => Boolean(item))} />}
-      {!phoneDraft && phoneTab === 'moments' && <Forum characters={characters} conversations={conversations} userName={phoneIdentity.name} userAvatar={phoneIdentity.avatar} api={api} seed={momentSeed} onSeedUsed={clearMomentSeed} onSaveToMemory={saveMomentToMemory} onThreadsChange={handleForumChange} onShare={shareForumToChat} />}
+      {!phoneDraft && phoneTab === 'moments' && <Forum characters={characters} conversations={conversations} userName={phoneIdentity.name} userAvatar={phoneIdentity.avatar} api={api} seed={momentSeed} onSeedUsed={clearMomentSeed} onSaveToMemory={saveMomentToMemory} onThreadsChange={handleForumChange} onShare={shareForumToChat} onUserPost={noticeForumPost} altChoices={forumAltChoices(conversations)} />}
       {!phoneDraft && phoneTab === 'dms' && <>
         <div className="privacy-note">一对一私聊：TA 看得到自己所在群最近的聊天和论坛，可以私下跟你吐槽；群里的人看不到私聊。</div>
         {(() => {
@@ -7215,6 +7229,7 @@ function App() {
         {(phoneDraft.noticeText || '').trim() && <div className="phone-notice-hours">{(phoneDraft.noticeHours ?? -1) < 0 && phoneDraft.editingId && activeNotice(conversations.find((item) => item.id === phoneDraft.editingId)?.phone?.notice)?.text === (phoneDraft.noticeText || '').trim() ? <small>{noticeRemaining(activeNotice(conversations.find((item) => item.id === phoneDraft.editingId)?.phone?.notice)?.until)} · 重选时长会重新计时</small> : <small>挂多久</small>}<div>{NOTICE_DURATIONS.map((option) => <button key={option.hours} type="button" className={((phoneDraft.noticeHours ?? -1) < 0 ? (phoneDraft.editingId && activeNotice(conversations.find((item) => item.id === phoneDraft.editingId)?.phone?.notice)?.text === (phoneDraft.noticeText || '').trim() ? -1 : 24) : phoneDraft.noticeHours) === option.hours ? 'active' : ''} onClick={() => setPhoneDraft({ ...phoneDraft, noticeHours: option.hours })}>{option.label}</button>)}</div></div>}
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许角色退群</strong><small>关掉后角色不会被告知能退群，写了【退群】也不生效</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowQuit !== false} aria-label="允许角色退群" className={`switch ${phoneDraft.allowQuit !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowQuit: phoneDraft.allowQuit === false })}><span /></button></div>
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许投票踢人</strong><small>关掉后不会发起踢人投票，【踢人】标签直接隐藏</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowKick !== false} aria-label="允许投票踢人" className={`switch ${phoneDraft.allowKick !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowKick: phoneDraft.allowKick === false })}><span /></button></div>
+        <div className="settings-group toggle-row phone-group-toggle"><div><strong>论坛动态同步</strong><small>你在论坛发新帖时群里出一行提醒；群友回话时知道最近 24 小时论坛上谁说了什么（更早的帖子靠语义召回想起来）</small></div><button type="button" role="switch" aria-checked={phoneDraft.forumSync !== false} aria-label="论坛动态同步" className={`switch ${phoneDraft.forumSync !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, forumSync: phoneDraft.forumSync === false })}><span /></button></div>
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>允许角色转发论坛</strong><small>角色可以把论坛帖子或楼层转进群里当证据，关掉后【转发论坛】标签直接隐藏</small></div><button type="button" role="switch" aria-checked={phoneDraft.allowForumShare !== false} aria-label="允许角色转发论坛" className={`switch ${phoneDraft.allowForumShare !== false ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, allowForumShare: phoneDraft.allowForumShare === false })}><span /></button></div>
         <div className="settings-group toggle-row phone-group-toggle"><div><strong>接力裁判</strong><small>群友说完一句，按点名、问句、互怼、话题决定下一个谁接；可以来回拌几句，没人该接就停。你一说话就打断重新判定。关掉回到以前的随机接话</small></div><button type="button" role="switch" aria-checked={!phoneDraft.relayOff} aria-label="接力裁判" className={`switch ${!phoneDraft.relayOff ? 'on' : ''}`} onClick={() => setPhoneDraft({ ...phoneDraft, relayOff: !phoneDraft.relayOff })}><span /></button></div>
         {!phoneDraft.relayOff && <div className="settings-group toggle-row phone-group-toggle phone-relay-max"><div><strong>接力上限</strong><small>你不说话时，群友最多连着说几句（{RELAY_MIN}–{RELAY_MAX_LIMIT}）；@ 到的人不受限</small></div><div className="phone-relay-stepper"><button type="button" className="soft-button" aria-label="接力上限减一" disabled={(phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) <= RELAY_MIN} onClick={() => setPhoneDraft({ ...phoneDraft, relayMax: clampRelayMax((phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) - 1) })}>－</button><b aria-label="接力上限">{phoneDraft.relayMax ?? RELAY_DEFAULT_MAX}</b><button type="button" className="soft-button" aria-label="接力上限加一" disabled={(phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) >= RELAY_MAX_LIMIT} onClick={() => setPhoneDraft({ ...phoneDraft, relayMax: clampRelayMax((phoneDraft.relayMax ?? RELAY_DEFAULT_MAX) + 1) })}>＋</button></div></div>}
@@ -7695,6 +7710,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v496", "🧧 以前撤回的红包也收回了：v495 之前撤回的红包不再挂在群里，群友也不会再看到它的发送人和祝福语。"],
   ["v495", "🎭 小手机群用其他身份发红包、转账、礼物、外卖、拍一拍，都以那个身份的名义发，不再露出本人名字；撤回红包连红包一起收回，「重新编辑」只回填你写的祝福语。"],
   ["v494", "📝 应用更新卡变短：只显示当前版本和最新提示，旧的更新说明收进默认折叠的「更早的更新」。"],
   ["v493", "📱 小手机私聊能「查 TA 的手机」了：私聊右上角 ••• → 聊天信息 →「📱 查 TA 的手机」，能翻 TA 的备忘录、搜索记录、购物车和订单、相册、微信聊天和最近通话，说不定藏着关于你的小秘密。一天内再打开还是同一份，右上角 ↻ 重新生成；打开「让 TA 知道我查过」，TA 下次回你时会发现。"],
@@ -7746,7 +7762,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v496 · 2026.12.30</small><p className="update-highlight">🧧 以前撤回的红包也收回了</p><small className="update-latest">v495 之前撤回的红包不再挂在群里，群友也不会再看到它的发送人和祝福语。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v497 · 2026.12.31</small><p className="update-highlight">📢 论坛和群聊打通了</p><small className="update-latest">你在论坛发新帖，群里会出一行提醒；群友聊天时知道最近 24 小时论坛上谁评论了什么，更早的帖子聊到时也能想起来。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

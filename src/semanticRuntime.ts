@@ -171,6 +171,8 @@ export type ConversationRecallInput = {
   now?: number
   /** v252：要打分的召回小段（如本会话角色核心记忆的较早条目），按 namespace 缓存向量。 */
   chunks?: { namespace: string; items: Array<{ key: string; text: string }> }
+  /** v497：另外几组要打分的小段（如超过 24 小时的论坛旧帖，namespace 'forum' 全局共用一份向量）；分数并进 chunkScores。 */
+  extraChunks?: Array<{ namespace: string; items: Array<{ key: string; text: string }> }>
 }
 
 /** v252：长剧情一轮的语义结果：深处旧原文块（滑出窗口那段之外）+ 每条消息的原始分（给滑出窗口的混合召回）+ 小段分。 */
@@ -223,7 +225,8 @@ async function semanticRecallForConversationInner(input: ConversationRecallInput
     const list = [...records]
     const hits = mergeSemanticHits(vectors.map((q) => topSemantic(q, list, { conversationId: input.conversation.id, topK: SEMANTIC_CANDIDATES })), SEMANTIC_CANDIDATES)
     const selected = selectTurnHits(hits, input.conversation, input.inContextIds, SEMANTIC_TOP_K)
-    const chunkScores = input.chunks ? mergeChunkScoreMaps(await Promise.all(vectors.map((q) => scoreChunks(channel, model, input.chunks!.namespace, input.chunks!.items, q)))) : new Map<string, number>()
+    const groups = [...(input.chunks ? [input.chunks] : []), ...(input.extraChunks || []).filter((group) => group.items.length)]
+    const chunkScores = groups.length ? mergeChunkScoreMaps(await Promise.all(groups.flatMap((group) => vectors.map((q) => scoreChunks(channel, model, group.namespace, group.items, q))))) : new Map<string, number>()
     return { text: renderSemanticRecall(selected, input.conversation, input.inContextIds, input.speakerName), messageScores: mergeScoreMaps(vectors.map((q) => messageScores(q, list, input.conversation))), chunkScores }
   } catch {
     return EMPTY_CONVERSATION_SEMANTIC

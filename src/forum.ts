@@ -37,6 +37,17 @@ export type ForumThread = {
   reports?: ForumReport[]
   sourceConversationId?: string
   sourceExcerpt?: string
+  /** v497：她用小手机群里的「其他身份」发的帖：authorId 仍是 FORUM_USER，显示 / 提示词一律用身份名。 */
+  altId?: string
+  altName?: string
+  altAvatar?: string
+}
+
+/** v497 楼主显示名：匿名 → 匿名；用身份发的 → 身份名（不露出本人）；否则按 id 取名。 */
+export function forumOpName(thread: Pick<ForumThread, 'authorId' | 'anonymous' | 'altName'>, nameOf: (id: string) => string, anonymousLabel = '匿名') {
+  if (thread.anonymous) return anonymousLabel
+  if (thread.authorId === FORUM_USER && thread.altName) return thread.altName
+  return nameOf(thread.authorId)
 }
 
 const clip = (value: string | undefined, max: number) => {
@@ -61,7 +72,7 @@ export function sortThreads(threads: ForumThread[], mode: 'new' | 'hot', now = D
 export const floorNumber = (index: number) => index + 2
 
 export function forumThreadLine(thread: ForumThread, nameOf: (id: string) => string) {
-  return `[${thread.board}]《${clip(thread.title, 30)}》${thread.anonymous ? '匿名' : nameOf(thread.authorId)}（${thread.floors.length} 回复）`
+  return `[${thread.board}]《${clip(thread.title, 30)}》${forumOpName(thread, nameOf)}（${thread.floors.length} 回复）`
 }
 
 export function floorsText(thread: ForumThread, nameOf: (id: string) => string, limit = 30) {
@@ -93,10 +104,11 @@ export function buildFloorsPrompt(input: { pixels?: ChatImage[]; thread: ForumTh
   const { thread, nameOf } = input
   const source = thread.sourceExcerpt ? `\n这个帖子关联原剧情片段（只有原剧情里的人清楚来龙去脉）：${clip(thread.sourceExcerpt, 400)}` : ''
   const nextFloor = floorNumber(thread.floors.length)
+  const altOpNote = !thread.anonymous && thread.authorId === FORUM_USER && thread.altName ? `\n（楼主「${thread.altName}」是论坛里另一位真人网友，不是${input.userName}，也不是角色卡；按陌生网友对待，别猜成别人。楼里写“楼主”或“${thread.altName}”称呼。）` : ''
   const opImages = thread.images?.length ? `\n（楼主贴了 ${thread.images.length} 张图${input.pixels?.length ? '，图片附在后面，回帖可以针对图片内容' : ''}）` : thread.imageNote ? `\n（楼主配图：${clip(thread.imageNote, 80)}）` : ''
   const messages: Array<{ role: 'system' | 'user'; content: string | ChatApiContentPart[] }> = [
     { role: 'system' as const, content: `${FORUM_RULES(input.userName)}\n\n逛论坛的角色：\n${input.briefs.join('\n')}${input.recent.length ? `\n\n论坛里其他帖子：\n${input.recent.join('\n')}` : ''}` },
-    { role: 'user' as const, content: `帖子｜[${thread.board}]《${thread.title}》\n1楼 ${thread.anonymous ? '匿名' : nameOf(thread.authorId)}（楼主）：${thread.body}${opImages}${source}\n\n已有回帖：\n${floorsText(thread, nameOf) || '（还没有）'}\n\n${input.trigger}\n可以回帖的角色只有：${input.candidateNames.join('、')}。${input.mentionedNames.length ? `被点名的：${input.mentionedNames.join('、')}，他们必须出现。` : ''}
+    { role: 'user' as const, content: `帖子｜[${thread.board}]《${thread.title}》\n1楼 ${forumOpName(thread, nameOf)}（楼主）：${thread.body}${opImages}${source}${altOpNote}\n\n已有回帖：\n${floorsText(thread, nameOf) || '（还没有）'}\n\n${input.trigger}\n可以回帖的角色只有：${input.candidateNames.join('、')}。${input.mentionedNames.length ? `被点名的：${input.mentionedNames.join('、')}，他们必须出现。` : ''}
 新回帖从 ${nextFloor} 楼开始编号。2—6 条，按时间顺序；可以回复某一楼（reply_to_floor 写楼号，不回复就写 0），允许连环互怼、楼主回复；每条不超过 60 字。
 只输出 JSON：{"likes":["给楼主点赞的角色名"],"floors":[{"author":"角色名","reply_to_floor":0,"text":"回帖","anonymous":false}]}` },
   ]
@@ -261,10 +273,10 @@ export function buildForumRecapNote(threads: ForumThread[], memberIds: string[],
   if (!recent.length) return ''
   const involved = (thread: ForumThread) => [thread.authorId, ...thread.floors.map((floor) => floor.authorId)].some((id) => id === FORUM_USER || memberIds.includes(id))
   const picked = [...recent].sort((a, b) => Number(involved(b)) - Number(involved(a)) || b.updatedAt - a.updatedAt).slice(0, maxThreads)
-  const who = (id: string, anonymous?: boolean) => anonymous ? (id === FORUM_USER ? `匿名（其实是${userName}，大家不确定）` : '匿名') : nameOf(id)
+  const who = (id: string, anonymous?: boolean, altName?: string) => anonymous ? (id === FORUM_USER ? `匿名（其实是${userName}，大家不确定）` : '匿名') : id === FORUM_USER && altName ? altName : nameOf(id)
   const blocks = picked.map((thread) => {
     const floors = thread.floors.slice(-4).map((floor) => `  ${who(floor.authorId, floor.anonymous)}：${floor.images?.length ? '[图] ' : ''}${clip(floor.text, 50)}`).join('\n')
-    return `· [${thread.board}]《${clip(thread.title, 30)}》楼主 ${who(thread.authorId, thread.anonymous)}：${thread.images?.length ? `[${thread.images.length}张图] ` : ''}${clip(thread.body, 80)}（${thread.floors.length} 回复）${floors ? `\n${floors}` : ''}`
+    return `· [${thread.board}]《${clip(thread.title, 30)}》楼主 ${who(thread.authorId, thread.anonymous, thread.altName)}：${thread.images?.length ? `[${thread.images.length}张图] ` : ''}${clip(thread.body, 80)}（${thread.floors.length} 回复）${floors ? `\n${floors}` : ''}`
   })
   return `【论坛近况】大家都逛过戏外论坛，下面是最近几天的帖子。群聊里可以自然提起、接着吵、翻旧帖，但别逐字复述，也别每句都扯论坛。论坛帖是大家用戏内身份发的调侃；群里你是戏外的 AI 本人，提起时当作“戏里那个身份发的帖”来聊，别混淆。\n${blocks.join('\n')}`
 }
@@ -273,7 +285,7 @@ export function buildForumRecapNote(threads: ForumThread[], memberIds: string[],
 export function forumShareText(thread: ForumThread, floor: number, nameOf: (id: string) => string) {
   const item = floor > 1 ? thread.floors[floor - 2] : undefined
   if (item) return `【分享论坛楼层】《${thread.title}》${floor}楼 ${item.anonymous ? '匿名用户' : nameOf(item.authorId)}：${item.text.slice(0, 200)}`
-  const who = thread.anonymous ? '匿名用户' : nameOf(thread.authorId)
+  const who = forumOpName(thread, nameOf, '匿名用户')
   return `【分享论坛帖子】《${thread.title}》（${thread.board}·${who}）\n${thread.body.slice(0, 200)}${thread.body.length > 200 ? '…' : ''}${thread.floors.length ? `\n已有 ${thread.floors.length} 层回复` : ''}`
 }
 

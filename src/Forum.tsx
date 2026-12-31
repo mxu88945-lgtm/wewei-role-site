@@ -9,7 +9,7 @@ import { characterBrief, communityMemberIds, findMentionIds } from './moments'
 import {
   FORUM_BOARDS, FORUM_FLOOR_IMAGE_LIMIT, FORUM_REPORT_REASONS, FORUM_SYSTEM, FORUM_THREAD_IMAGE_LIMIT, FORUM_USER, forumPromptPixels, buildFloorsPrompt, buildThreadPrompt, floorNumber, floorsText, forumThreadLine, parseFloors, parseThreadDraft,
   pickForumReaders, sortThreads, type ForumBoard, type ForumFloor, type ForumThread,
-  matchForumAuthor, forumShareText,
+  matchForumAuthor, forumShareText, forumOpName,
 } from './forum'
 import type { MomentSeed } from './Moments'
 import { addPoints, readPoints, writePoints } from './phonePoints'
@@ -25,7 +25,12 @@ type Props = {
   onSaveToMemory: (groupIds: string[], title: string, content: string) => void
   onThreadsChange?: (threads: ForumThread[]) => void
   onShare?: (conversationId: string, text: string) => void
+  /** v497：她（本人或其他身份）发了新帖 → App 往对应群聊插提醒灰字。 */
+  onUserPost?: (thread: ForumThread) => void
+  /** v497：小手机群里的「其他身份」，发帖时可选。 */
+  altChoices?: Array<{ id: string; name: string; avatar?: string }>
 }
+const ALT_PREFIX = 'alt:'
 
 const STORE_KEY = 'weijing.forum'
 const MAX_THREADS = 300
@@ -45,7 +50,7 @@ const timeLabel = (at: number) => {
   return `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
-export function Forum({ characters, conversations, userName, userAvatar, api, seed, onSeedUsed, onSaveToMemory, onThreadsChange, onShare }: Props) {
+export function Forum({ characters, conversations, userName, userAvatar, api, seed, onSeedUsed, onSaveToMemory, onThreadsChange, onShare, onUserPost, altChoices = [] }: Props) {
   const [threads, setThreads] = useState<ForumThread[]>([])
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState('')
@@ -204,10 +209,12 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     }
   }
 
+  const isMineCompose = composeAuthor === FORUM_USER || composeAuthor.startsWith(ALT_PREFIX)
   const resetCompose = () => { setComposeImages([]); setComposeOpen(false); setComposeTitle(''); setComposeBody(''); setComposeSource(null); setComposeAuthor(FORUM_USER); setComposeAnonymous(false) }
 
   const publish = async (randomAuthor = false) => {
-    let authorId = composeAuthor
+    const alt = composeAuthor.startsWith(ALT_PREFIX) ? altChoices.find((item) => item.id === composeAuthor.slice(ALT_PREFIX.length)) : undefined
+    let authorId = alt ? FORUM_USER : composeAuthor.startsWith(ALT_PREFIX) ? FORUM_USER : composeAuthor
     let title = composeTitle.trim()
     let body = composeBody.trim()
     let threadBoard = composeBoard
@@ -239,11 +246,12 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     }
     if (!title || (!body && !images.length)) return
     const now = Date.now()
-    const thread: ForumThread = { id: uid(), board: threadBoard, title, authorId, anonymous: anonymous || undefined, body, ...(images.length ? { images } : {}), ...(imageNote ? { imageNote } : {}), createdAt: now, updatedAt: now, floors: [], likes: [], ...(!randomAuthor && composeSource ? { sourceConversationId: composeSource.conversationId, sourceExcerpt: composeSource.excerpt } : {}) }
+    const thread: ForumThread = { id: uid(), board: threadBoard, title, authorId, anonymous: anonymous || undefined, body, ...(images.length ? { images } : {}), ...(imageNote ? { imageNote } : {}), createdAt: now, updatedAt: now, floors: [], likes: [], ...(!randomAuthor && alt ? { altId: alt.id, altName: alt.name, ...(alt.avatar ? { altAvatar: alt.avatar } : {}) } : {}), ...(!randomAuthor && composeSource ? { sourceConversationId: composeSource.conversationId, sourceExcerpt: composeSource.excerpt } : {}) }
     threadsRef.current = [thread, ...threadsRef.current]
     setThreads(threadsRef.current)
     resetCompose()
     setOpenId(thread.id)
+    if (authorId === FORUM_USER) onUserPost?.(thread)
     await gatherFloors(thread.id, '帖子刚发出来，逛论坛的角色自然地来回帖、抢沙发、互相接话（不是每个人都必须说话）。', findMentionIds(`${title} ${body}`, people))
   }
 
@@ -263,7 +271,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
   /** floor: 1 = 楼主，2+ = 楼层号 */
   const targetOf = (thread: ForumThread, floor: number) => {
     const item = floor <= 1 ? null : thread.floors[floor - 2]
-    return { authorId: item ? item.authorId : thread.authorId, anonymous: item ? item.anonymous : thread.anonymous, text: item ? item.text : `《${thread.title}》${thread.body}` }
+    return { authorId: item ? item.authorId : thread.authorId, anonymous: item ? item.anonymous : thread.anonymous, altName: item ? undefined : thread.authorId === FORUM_USER ? thread.altName : undefined, text: item ? item.text : `《${thread.title}》${thread.body}` }
   }
 
   const report = async (thread: ForumThread, floor: number, reason: string) => {
@@ -272,7 +280,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     const now = Date.now()
     const penalized = target.authorId !== FORUM_USER && target.authorId !== FORUM_SYSTEM
     if (penalized) writePoints(addPoints(readPoints(), target.authorId, -5, `被举报：${reason}`, now))
-    const who = target.anonymous ? '匿名用户' : nameOf(target.authorId)
+    const who = target.anonymous ? '匿名用户' : target.altName || nameOf(target.authorId)
     const notice: ForumFloor = { id: uid(), authorId: FORUM_SYSTEM, text: `⚠️ ${floor}楼（${who}）被举报：${reason}。${penalized ? `已扣 5 金币${target.anonymous ? '，管理处知道你是谁' : ''}。` : '经核实为造物主本人，举报驳回。'}`, replyToFloor: floor, createdAt: now }
     update(thread.id, (item) => floor <= 1
       ? { ...item, reports: [...(item.reports || []), { reason, at: now }], floors: [...item.floors, notice], updatedAt: now }
@@ -285,7 +293,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     if (!text) return
     setSheet(null); setComplaint('')
     const target = targetOf(thread, floor)
-    const who = target.anonymous ? '匿名用户' : nameOf(target.authorId)
+    const who = target.anonymous ? '匿名用户' : target.altName || nameOf(target.authorId)
     const now = Date.now()
     const created: ForumThread = { id: uid(), board: '投诉信箱', title: `【投诉】${who}${floor > 1 ? `在《${thread.title.slice(0, 16)}》${floor}楼` : `发帖《${thread.title.slice(0, 16)}》`}`, authorId: FORUM_USER, anonymous: true, body: `${text}\n\n被投诉内容：“${target.text.slice(0, 120)}${target.text.length > 120 ? '…' : ''}”`, createdAt: now, updatedAt: now, floors: [], likes: [] }
     threadsRef.current = [created, ...threadsRef.current]
@@ -316,13 +324,18 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
   const saveToMemory = (thread: ForumThread) => {
     const groupIds = phoneGroups.filter((group) => thread.authorId === FORUM_USER || group.participantIds?.includes(thread.authorId)).map((group) => group.id)
     const floors = floorsText(thread, nameOf, 12)
-    onSaveToMemory(groupIds, `论坛｜${thread.title}`, `${thread.anonymous ? '有人匿名' : nameOf(thread.authorId)}在论坛「${thread.board}」版发帖《${thread.title}》：“${thread.body}”${floors ? `\n楼里：\n${floors}` : ''}`)
+    onSaveToMemory(groupIds, `论坛｜${thread.title}`, `${thread.anonymous ? '有人匿名' : forumOpName(thread, nameOf)}在论坛「${thread.board}」版发帖《${thread.title}》：“${thread.body}”${floors ? `\n楼里：\n${floors}` : ''}`)
     update(thread.id, (item) => ({ ...item, savedToMemory: true }))
     setMenuOpen(false)
   }
 
   if (!members.length) return <div className="privacy-note">先建一个小手机群，群里的角色就会住进论坛，可以开帖、盖楼、互怼。</div>
 
+  const opAvatarNode = (thread: ForumThread) => {
+    if (thread.anonymous || !thread.altName || thread.authorId !== FORUM_USER) return avatarNode(thread.authorId, thread.anonymous)
+    const avatar = altChoices.find((item) => item.id === thread.altId)?.avatar || thread.altAvatar
+    return avatar ? <img className="forum-avatar" src={avatar} alt="" /> : <span className="forum-avatar">{thread.altName.slice(-1)}</span>
+  }
   const avatarNode = (id: string, anonymous?: boolean) => {
     if (anonymous) return <span className="forum-avatar anonymous">匿</span>
     const avatar = avatarOf(id)
@@ -355,7 +368,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
       </section></div>}
       <article className="forum-op">
         <h3>{thread.pinned ? '📌 ' : ''}{thread.title}</h3>
-        <header>{avatarNode(thread.authorId, thread.anonymous)}<div><strong>{thread.anonymous ? '匿名用户' : nameOf(thread.authorId)} <em>楼主</em></strong><small>1楼 · {timeLabel(thread.createdAt)}</small></div></header>
+        <header>{opAvatarNode(thread)}<div><strong>{forumOpName(thread, nameOf, '匿名用户')} <em>楼主</em></strong><small>1楼 · {timeLabel(thread.createdAt)}</small></div></header>
         {thread.body && <p className="moment-text">{thread.body}</p>}
         {imageGrid(thread.images)}
         {thread.imageNote && <div className="moment-image">📷 {thread.imageNote}</div>}
@@ -366,8 +379,8 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
       </article>
       {thread.floors.map((floor, index) => {
         const number = floorNumber(index)
-        const target = floor.replyToFloor ? (floor.replyToFloor === 1 ? { name: thread.anonymous ? '匿名用户' : nameOf(thread.authorId), text: thread.body } : thread.floors[floor.replyToFloor - 2] ? { name: thread.floors[floor.replyToFloor - 2].anonymous ? '匿名用户' : nameOf(thread.floors[floor.replyToFloor - 2].authorId), text: thread.floors[floor.replyToFloor - 2].text } : null) : null
-        const isOp = !floor.anonymous && !thread.anonymous && floor.authorId === thread.authorId
+        const target = floor.replyToFloor ? (floor.replyToFloor === 1 ? { name: forumOpName(thread, nameOf, '匿名用户'), text: thread.body } : thread.floors[floor.replyToFloor - 2] ? { name: thread.floors[floor.replyToFloor - 2].anonymous ? '匿名用户' : nameOf(thread.floors[floor.replyToFloor - 2].authorId), text: thread.floors[floor.replyToFloor - 2].text } : null) : null
+        const isOp = !floor.anonymous && !thread.anonymous && !thread.altName && floor.authorId === thread.authorId
         return <article key={floor.id} className="forum-floor">
           <header>{avatarNode(floor.authorId, floor.anonymous)}<div><strong>{floor.anonymous ? '匿名用户' : nameOf(floor.authorId)}{isOp && <em>楼主</em>}</strong><small>{number}楼 · {timeLabel(floor.createdAt)}</small></div>{!thread.locked && <button className="forum-reply-button" onClick={() => startReply(number)}>回复</button>}</header>
           {target && <blockquote className="forum-quote">回复 {floor.replyToFloor}楼 {target.name}：{target.text.slice(0, 40)}{target.text.length > 40 ? '…' : ''}</blockquote>}
@@ -396,15 +409,15 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
     </div>
     {status}
     {composeOpen && <article className="moment-compose">
-      <label>谁来发<select value={composeAuthor} onChange={(event) => setComposeAuthor(event.target.value)}><option value={FORUM_USER}>{userName}（我）</option>{members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>谁来发<select value={composeAuthor} onChange={(event) => setComposeAuthor(event.target.value)}><option value={FORUM_USER}>{userName}（我）</option>{altChoices.map((item) => <option key={`alt-${item.id}`} value={`${ALT_PREFIX}${item.id}`}>{item.name}（我的其他身份）</option>)}{members.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>版块<select value={composeBoard} onChange={(event) => setComposeBoard(event.target.value as ForumBoard)}>{FORUM_BOARDS.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-      <input className="forum-title-input" onFocus={revealOnFocus} value={composeTitle} onChange={(event) => setComposeTitle(event.target.value)} maxLength={40} placeholder={composeAuthor === FORUM_USER ? '标题' : '标题（留空让 TA 自己起）'} />
-      <textarea onFocus={revealOnFocus} value={composeBody} onChange={(event) => setComposeBody(event.target.value)} rows={4} placeholder={composeAuthor === FORUM_USER ? '正文……可以 @角色' : '留空就让 TA 自己写；写一句话就是给 TA 的主题方向'} />
+      <input className="forum-title-input" onFocus={revealOnFocus} value={composeTitle} onChange={(event) => setComposeTitle(event.target.value)} maxLength={40} placeholder={isMineCompose ? '标题' : '标题（留空让 TA 自己起）'} />
+      <textarea onFocus={revealOnFocus} value={composeBody} onChange={(event) => setComposeBody(event.target.value)} rows={4} placeholder={isMineCompose ? '正文……可以 @角色' : '留空就让 TA 自己写；写一句话就是给 TA 的主题方向'} />
       {mentionPicker(composeBody, setComposeBody)}
       {imagePicker(composeImages, FORUM_THREAD_IMAGE_LIMIT, setComposeImages)}
       {composeSource && <div className="moment-source-chip">关联原剧情：{composeSource.excerpt.slice(0, 40)}…<button onClick={() => setComposeSource(null)}>×</button></div>}
-      {composeAuthor === FORUM_USER && <label className="forum-anon"><input type="checkbox" checked={composeAnonymous} onChange={(event) => setComposeAnonymous(event.target.checked)} />匿名发帖</label>}
-      <div className="moment-compose-actions"><button onClick={resetCompose}>取消</button><button className="primary" disabled={Boolean(busy) || (composeAuthor === FORUM_USER && (!composeTitle.trim() || (!composeBody.trim() && !composeImages.length)))} onClick={() => void publish()}>发布</button></div>
+      {isMineCompose && <label className="forum-anon"><input type="checkbox" checked={composeAnonymous} onChange={(event) => setComposeAnonymous(event.target.checked)} />匿名发帖</label>}
+      <div className="moment-compose-actions"><button onClick={resetCompose}>取消</button><button className="primary" disabled={Boolean(busy) || (isMineCompose && (!composeTitle.trim() || (!composeBody.trim() && !composeImages.length)))} onClick={() => void publish()}>发布</button></div>
     </article>}
     <div className="forum-boards" role="tablist">{(['all', ...FORUM_BOARDS] as const).map((item) => <button key={item} role="tab" aria-selected={board === item} className={board === item ? 'active' : ''} onClick={() => setBoard(item)}>{item === 'all' ? '全部' : item}</button>)}</div>
     <div className="forum-sort"><button className={sortMode === 'new' ? 'active' : ''} onClick={() => setSortMode('new')}>最新回复</button><button className={sortMode === 'hot' ? 'active' : ''} onClick={() => setSortMode('hot')}>最热</button></div>
@@ -415,7 +428,7 @@ export function Forum({ characters, conversations, userName, userAvatar, api, se
         <strong>{thread.pinned && <span className="forum-pin">置顶</span>}<span className="forum-board-tag">{thread.board}</span>{thread.title}</strong>
         <span className="forum-row-body">{thread.body.slice(0, 50) || (thread.images?.length ? '[图片]' : '')}</span>
         {thread.images?.length ? <span className="forum-row-thumbs">{thread.images.slice(0, 3).map((image) => <img key={image.id} src={image.dataUrl} alt="" loading="lazy" />)}{thread.images.length > 3 && <em>+{thread.images.length - 3}</em>}</span> : null}
-        <small>{thread.anonymous ? '匿名用户' : nameOf(thread.authorId)} · 💬 {thread.floors.length} · ♡ {thread.likes.length}{thread.locked ? ' · 已锁' : ''} · {last ? `${last.anonymous ? '匿名' : nameOf(last.authorId)} ${timeLabel(last.createdAt)}回复` : timeLabel(thread.createdAt)}</small>
+        <small>{forumOpName(thread, nameOf, '匿名用户')} · 💬 {thread.floors.length} · ♡ {thread.likes.length}{thread.locked ? ' · 已锁' : ''} · {last ? `${last.anonymous ? '匿名' : nameOf(last.authorId)} ${timeLabel(last.createdAt)}回复` : timeLabel(thread.createdAt)}</small>
       </button>
     })}
   </div>

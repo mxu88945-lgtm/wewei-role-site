@@ -122,10 +122,10 @@ export function phoneMuteHistoryText(line: PhoneMuteLine) {
  * 一轮进行中她点了禁言 / 到期了：存储里多了一条灰字，这一轮自己手里的消息列表里没有。
  * 下一位开口前把它接到末尾，免得被这一轮覆盖掉。
  */
-export function mergeMuteLines<T extends { id: number; phoneMute?: unknown; phoneKickApply?: unknown }>(local: T[], live: T[] | undefined) {
+export function mergeMuteLines<T extends { id: number; phoneMute?: unknown; phoneKickApply?: unknown; phoneForumPost?: unknown }>(local: T[], live: T[] | undefined) {
   if (!live?.length) return local
   const have = new Set(local.map((message) => message.id))
-  const extra = live.filter((message) => (message.phoneMute || message.phoneKickApply) && !have.has(message.id))
+  const extra = live.filter((message) => (message.phoneMute || message.phoneKickApply || message.phoneForumPost) && !have.has(message.id))
   if (!extra.length) return local
   return [...local, ...extra]
 }
