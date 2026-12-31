@@ -86,8 +86,8 @@ describe('接线（静态）', () => {
     expect(runtime).toContain("part[0] === 'memory-turn' || part[0] === 'people'")
     expect(page).toContain('buildWakePackage({ system: plan.wake.system, memory: plan.wake.memory')
     expect(push).toContain("wake: ctx.wake.pkg")
-    expect(push).toContain("proactiveSource: 'role-wake'")
-    expect(push).toContain("proactiveSource: 'push'")
+    expect(push).toContain("source: 'role-wake', wakeId: item.id")
+    expect(push).toContain("source: 'push'")
     expect(push).toContain('WAKE_PUSH_RULE')
   })
   it('长剧情：生成时记快照、同步带 wake', () => {
@@ -95,8 +95,8 @@ describe('接线（静态）', () => {
     expect(app).toContain('getStoryWakeSnapshot(conversation.id)?.system || personaSummary')
   })
   it('版本号三处', () => {
-    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v498'")
-    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v498')
-    expect(app).toContain('当前版本：v498')
+    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v499'")
+    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v499')
+    expect(app).toContain('当前版本：v499')
   })
 })

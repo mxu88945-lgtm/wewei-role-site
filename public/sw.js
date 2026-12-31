@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weijing-shell-v498'
+const CACHE_NAME = 'weijing-shell-v499'
 const APP_ROOT = '/wewei-role-site/'
 // v218：布丁来信的两张布丁狗图，安装时先放进缓存，离线也能显示。
 // v239：谢聿衡 Q 版立绘 9 张表情也先缓存，换表情离线也不白。
@@ -88,8 +88,36 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { data = { body: event.data ? event.data.text() : '' } }
-  event.waitUntil(self.registration.showNotification(data.title || '惟境', { body: data.body || '', tag: data.tag || undefined, data: { url: data.url || APP_ROOT }, icon: `${APP_ROOT}apple-touch-icon.png`, badge: `${APP_ROOT}apple-touch-icon.png` }))
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(data.title || '惟境', { body: data.body || '', tag: data.tag || undefined, data: { url: data.url || APP_ROOT }, icon: `${APP_ROOT}apple-touch-icon.png`, badge: `${APP_ROOT}apple-touch-icon.png` }),
+    rememberPush(data),
+  ]))
 })
+
+// v499：推送弹到锁屏的同时记一份（IndexedDB weijing-sw/pushLog），App 打开时补进对应独立窗口正文——不点通知也不会丢。
+function openPushDb() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('weijing-sw', 1)
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('pushLog')) req.result.createObjectStore('pushLog', { keyPath: 'key' }) }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => resolve(null)
+    } catch { resolve(null) }
+  })
+}
+async function rememberPush(data) {
+  try {
+    const body = String(data.body || '').trim()
+    if (!body) return
+    const ts = Date.now()
+    const entry = { key: `${ts}-${Math.random().toString(36).slice(2, 8)}`, title: String(data.title || ''), body: body.slice(0, 4000), ts }
+    const db = await openPushDb()
+    if (db) await new Promise((resolve) => { try { const tx = db.transaction('pushLog', 'readwrite'); tx.objectStore('pushLog').put(entry); tx.oncomplete = resolve; tx.onerror = resolve; tx.onabort = resolve } catch { resolve() } })
+    if (db) db.close()
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of list) client.postMessage({ type: 'weijing-push' })
+  } catch { /* 记不下也不影响通知 */ }
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()

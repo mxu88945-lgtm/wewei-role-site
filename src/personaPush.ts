@@ -1,8 +1,8 @@
-import { getPersonaState, setPersonaState } from './personaWindowStore'
-import { nextPersonaMessageId, updatePersonaThread, type PersonaMessage } from './personaWindow'
+import { getPersonaState, hydratePersonaStore, setPersonaState } from './personaWindowStore'
 import { taskIsActive } from './personaTasks'
 import { stripGuardTags } from './personaGate'
-import { isWakeSkipText, pullRoleWakeInbox, readRoleWakeConfig, roleWakeReady, syncRoleWake, WAKE_PUSH_RULE, type WakePackage } from './roleWake'
+import { fetchRoleWakeInbox, isWakeSkipText, markRoleWakeSeen, readRoleWakeConfig, roleWakeReachable, roleWakeReady, roleWakeSeen, setRoleWakeProactive, syncRoleWake, WAKE_PUSH_RULE, type WakePackage } from './roleWake'
+import { deletePushLog, deliverProactive, personaWakeRoleIds, pushLogTarget, queuePendingWakes, readPendingWakes, readPushLog, writePendingWakes } from './wakeDelivery'
 
 /**
  * v297 手机推送（人格窗口）：到点提醒和「TA 主动来找你」都交给 Cloudflare 上的小服务器（和顾祁砚共用一台）。
@@ -68,7 +68,7 @@ export async function enablePush(): Promise<string> {
   return '🔔 手机通知开好了'
 }
 
-export function setPushProactive(perDay: number) { storage()?.setItem(PROACTIVE_KEY, String(Math.max(0, Math.min(6, Math.round(perDay) || 0)))); syncPushContext() }
+export function setPushProactive(perDay: number) { storage()?.setItem(PROACTIVE_KEY, String(Math.max(0, Math.min(6, Math.round(perDay) || 0)))); syncPushContext(); void syncRoleWakeProactive(true) }
 
 const personaName = () => contextBuilder?.()?.name || ''
 
@@ -113,19 +113,18 @@ export async function pullPushInbox() {
   try {
     const { messages } = await post<{ messages?: Array<{ id: string; conv: string; text: string; ts: number }> }>('/inbox', {})
     if (!messages?.length) return
+    await hydratePersonaStore()
     const done: string[] = []
     setPersonaState((state) => {
       let next = state
       for (const item of messages) {
         const [personaId, threadId] = String(item.conv || '').split('|')
-        const persona = next.personas.find((p) => p.id === personaId)
-        const thread = persona?.threads.find((t) => t.id === threadId)
         const text = stripGuardTags(String(item.text || '')).trim()
         if (isWakeSkipText(text)) { done.push(item.id); continue }
-        if (!persona || !thread || !text) continue
-        const id = Math.max(nextPersonaMessageId(thread.messages), (thread.messageSequence || 0) + 1)
-        const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now(), proactiveSource: 'push' }
-        next = updatePersonaThread(next, personaId, threadId, (t) => ({ ...t, messages: [...t.messages, message], messageSequence: id, updatedAt: Math.max(t.updatedAt, message.createdAt) }))
+        // v499：sw 兜底已经写过同一段话就不重复（按正文去重）
+        const result = deliverProactive(next, { personaId, threadId, text, ts: item.ts || Date.now(), source: 'push', wakeId: `push:${item.id}` })
+        if (result.status === 'missing') continue
+        next = result.state
         done.push(item.id)
       }
       return next
@@ -155,47 +154,118 @@ export function syncPersonaRoleWake() {
   if (!thread || !last || last.role !== 'assistant') return
   const lastUser = [...thread.messages].reverse().find((m) => m.role === 'user')
   const roleId = wakeRoleId(ctx.personaId, ctx.threadId)
-  const key = `${roleId}#${last.id}`
+  const proactive = pushProactivePerDay() > 0
+  const key = `${roleId}#${last.id}#${proactive ? 1 : 0}`
   if (key === lastWakeKey) return
   lastWakeKey = key
   const deviceId = pushOn() ? device() : ''
-  void syncRoleWake({ roleId, roleName: ctx.name, personaSummary: ctx.system, recentSummary: ctx.recent, lastChatAt: lastUser?.createdAt || last.createdAt || Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: APP_URL() } : {}), ...(ctx.wake ? { wake: ctx.wake.pkg, ...(ctx.wake.lastUserAt ? { lastUserAt: ctx.wake.lastUserAt } : {}) } : {}) }, config)
+  void syncRoleWake({ roleId, roleName: ctx.name, personaSummary: ctx.system, recentSummary: ctx.recent, lastChatAt: lastUser?.createdAt || last.createdAt || Date.now(), proactive, ...(deviceId ? { pushDevice: deviceId, pushUrl: APP_URL() } : {}), ...(ctx.wake ? { wake: ctx.wake.pkg, ...(ctx.wake.lastUserAt ? { lastUserAt: ctx.wake.lastUserAt } : {}) } : {}) }, config)
     .then((ok) => {
       if (!ok) { lastWakeKey = ''; return }
       const roles = readWakeRoles().filter((id) => id !== roleId)
       try { storage()?.setItem(WAKE_ROLES_KEY, JSON.stringify([...roles, roleId].slice(-6))) } catch { /* ignore */ }
     })
 }
+/** v499：「TA 会主动来找你」关着就让 role-wake 别再自己发（本机记过的窗口都告诉一遍；同一个值本次打开只发一次）。 */
+let proactiveSentKey = ''
+export async function syncRoleWakeProactive(force = false) {
+  const config = readRoleWakeConfig()
+  if (!roleWakeReachable(config)) return
+  const on = pushProactivePerDay() > 0
+  const roles = readWakeRoles()
+  const key = `${on ? 1 : 0}|${roles.join(',')}`
+  if (!roles.length || (!force && key === proactiveSentKey)) return
+  proactiveSentKey = key
+  const results = await Promise.all(roles.map((roleId) => setRoleWakeProactive(roleId, on, config)))
+  if (results.some((ok) => !ok)) proactiveSentKey = ''
+}
+
+/** v499：把待写队列写进正文；写进去（或已经有了）才出队。窗口暂时找不到的留着下次再试。 */
+function flushPendingWakes() {
+  const pending = readPendingWakes()
+  if (!pending.length) return 0
+  const left: typeof pending = []
+  const written: string[] = []
+  setPersonaState((state) => {
+    let next = state
+    for (const item of pending) {
+      const [, personaId, threadId] = item.roleId.split('|')
+      const text = stripGuardTags(item.text).trim()
+      if (isWakeSkipText(text)) { written.push(item.id); continue }
+      const result = deliverProactive(next, { personaId, threadId, text, ts: item.ts, source: 'role-wake', wakeId: item.id })
+      if (result.status === 'missing') { left.push(item); continue }
+      next = result.state
+      written.push(item.id)
+    }
+    return next
+  })
+  writePendingWakes(left)
+  markRoleWakeSeen(written)
+  return written.length
+}
+
 let wakePulling = false
+/** 回到前台 / 启动：去 role-wake 取每扇窗口的消息。只要地址和密钥在就取，不看「启用唤醒」开关。 */
 export async function pullPersonaRoleWake() {
   const config = readRoleWakeConfig()
-  if (!roleWakeReady(config) || wakePulling) return
+  if (wakePulling) return
   wakePulling = true
   try {
-    for (const roleId of readWakeRoles()) {
-      const [, personaId, threadId] = roleId.split('|')
-      const incoming = await pullRoleWakeInbox(roleId, config)
-      if (!incoming.length) continue
-      setPersonaState((state) => {
-        let next = state
-        for (const item of incoming) {
-          const thread = next.personas.find((p) => p.id === personaId)?.threads.find((t) => t.id === threadId)
-          const text = stripGuardTags(item.text).trim()
-          if (!thread || !text) continue
-          const id = Math.max(nextPersonaMessageId(thread.messages), (thread.messageSequence || 0) + 1)
-          const message: PersonaMessage = { id, role: 'assistant', text, createdAt: item.ts || Date.now(), proactiveSource: 'role-wake' }
-          next = updatePersonaThread(next, personaId, threadId, (t) => ({ ...t, messages: [...t.messages, message], messageSequence: id, updatedAt: Math.max(t.updatedAt, message.createdAt) }))
-        }
-        return next
-      })
+    await hydratePersonaStore()
+    if (roleWakeReachable(config)) {
+      for (const roleId of personaWakeRoleIds(getPersonaState(), readWakeRoles())) {
+        const incoming = await fetchRoleWakeInbox(roleId, config)
+        if (!incoming?.length) continue
+        queuePendingWakes(roleId, incoming.filter((item) => !roleWakeSeen(item.id)))
+        if (!readWakeRoles().includes(roleId)) { try { storage()?.setItem(WAKE_ROLES_KEY, JSON.stringify([...readWakeRoles(), roleId].slice(-6))) } catch { /* ignore */ } }
+      }
     }
+    flushPendingWakes()
   } catch (error) { console.warn('小心思收件失败', error) }
   finally { wakePulling = false }
 }
 
+/** v499：sw 收到推送时记下的那份（标题=他的名字）。别的路取不到时（没填唤醒密钥、服务端已清空）也能补进正文。 */
+let namesProvider: (() => Array<[string, string]>) | null = null
+let pushLogBusy = false
+export async function applyPushLog() {
+  if (pushLogBusy) return
+  pushLogBusy = true
+  try {
+    await hydratePersonaStore()
+    const entries = await readPushLog()
+    if (!entries.length) return
+    const names = new Map<string, string>([...namesById, ...(namesProvider?.() || [])])
+    const done: string[] = []
+    const now = Date.now()
+    setPersonaState((state) => {
+      let next = state
+      for (const entry of [...entries].sort((a, b) => a.ts - b.ts)) {
+        const target = pushLogTarget(next, entry, (id) => names.get(id) || '', readWakeRoles())
+        const text = stripGuardTags(String(entry.body || '')).trim()
+        if (!target || !text || isWakeSkipText(text)) { if (!target && now - entry.ts < 7 * 86400000 && !/·\s*提醒$/.test(entry.title)) continue; done.push(entry.key); continue }
+        const result = deliverProactive(next, { ...target, text, ts: entry.ts, source: 'push' })
+        if (result.status === 'missing') continue
+        next = result.state
+        done.push(entry.key)
+      }
+      return next
+    })
+    await deletePushLog(done)
+  } catch (error) { console.warn('推送记录补写失败', error) }
+  finally { pushLogBusy = false }
+}
+
+/** 先走带编号的两条路（role-wake / 推送收件箱），最后用 sw 记录兜底（按正文去重，不会重复）。 */
+export async function collectProactiveMessages() {
+  await Promise.all([pullPushInbox(), pullPersonaRoleWake()])
+  await applyPushLog()
+}
+
 let started = false
 /** App 启动时调一次：状态变了就同步任务，切到后台时同步上下文，回到前台收消息。 */
-export function startPersonaPush(subscribe: (listener: () => void) => () => void) {
+export function startPersonaPush(subscribe: (listener: () => void) => () => void, names?: () => Array<[string, string]>) {
+  if (names) namesProvider = names
   if (started || typeof document === 'undefined') return
   started = true
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -204,7 +274,10 @@ export function startPersonaPush(subscribe: (listener: () => void) => () => void
     if (timer) clearTimeout(timer); timer = setTimeout(() => syncPushTasks(), 1500)
     if (wakeTimer) clearTimeout(wakeTimer); wakeTimer = setTimeout(() => syncPersonaRoleWake(), 4000)
   })
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { syncPushTasks(); syncPushContext(); syncPersonaRoleWake() } else { void pullPushInbox(); void pullPersonaRoleWake() } })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { syncPushTasks(); syncPushContext(); syncPersonaRoleWake() } else { void collectProactiveMessages() } })
   window.addEventListener('pagehide', () => { syncPushContext(); syncPersonaRoleWake() })
-  setTimeout(() => { syncPushTasks(true); void pullPushInbox(); void pullPersonaRoleWake() }, 9000)
+  // v499：sw 收到推送时（App 开着）立刻补；启动早一点先补一次，9 秒后再全量取一次
+  try { navigator.serviceWorker?.addEventListener('message', (event) => { if (event.data?.type === 'weijing-push') setTimeout(() => void collectProactiveMessages(), 1500) }) } catch { /* ignore */ }
+  setTimeout(() => { void applyPushLog() }, 2500)
+  setTimeout(() => { syncPushTasks(true); void collectProactiveMessages(); void syncRoleWakeProactive() }, 9000)
 }

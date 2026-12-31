@@ -52,7 +52,7 @@ const storySnapshots = new Map<string, { system: string; at: number }>()
 export function setStoryWakeSnapshot(conversationId: string, system: string) { if (conversationId && system.trim()) storySnapshots.set(conversationId, { system: system.slice(0, WAKE_SYSTEM_CHARS), at: Date.now() }) }
 export function getStoryWakeSnapshot(conversationId: string) { return storySnapshots.get(conversationId) || null }
 
-export type RoleWakeSyncInput = { roleId: string; roleName: string; personaSummary: string; recentSummary: string; lastChatAt: number; pushDevice?: string; pushUrl?: string; wake?: WakePackage; lastUserAt?: number }
+export type RoleWakeSyncInput = { roleId: string; roleName: string; personaSummary: string; recentSummary: string; lastChatAt: number; pushDevice?: string; pushUrl?: string; wake?: WakePackage; lastUserAt?: number; proactive?: boolean }
 
 // Deliberately not prefixed with `weijing.`: backupStore treats that prefix as durable user data.
 const ENABLED_KEY = 'roleWake.enabled'
@@ -70,6 +70,8 @@ export function writeRoleWakeConfig(config: RoleWakeConfig) {
   try { store.setItem(ENABLED_KEY, config.enabled ? '1' : '0'); store.setItem(URL_KEY, config.url.trim().replace(/\/+$/, '')); store.setItem(KEY_KEY, config.key) } catch { /* 配额不足不影响聊天 */ }
 }
 export function roleWakeReady(config = readRoleWakeConfig()) { return config.enabled && /^https:\/\//i.test(config.url) && Boolean(config.key) }
+/** v499：取回已发出的消息 / 关掉主动唤醒，只要地址和密钥在就做——「启用唤醒」关着，服务端已经推到手机的话也要进正文。 */
+export function roleWakeReachable(config = readRoleWakeConfig()) { return /^https:\/\//i.test(config.url) && Boolean(config.key) }
 const headers = (config: RoleWakeConfig) => ({ Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' })
 const seenIds = () => { try { const value = JSON.parse(storage()?.getItem(SEEN_KEY) || '[]'); return new Set(Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(-120) : []) } catch { return new Set<string>() } }
 const saveSeenIds = (seen: Set<string>) => { try { storage()?.setItem(SEEN_KEY, JSON.stringify([...seen].slice(-120))) } catch { /* ignore */ } }
@@ -87,6 +89,26 @@ export async function syncRoleWake(input: RoleWakeSyncInput, config = readRoleWa
     const { pushDevice, pushUrl, ...base } = input
     const push = pushDevice?.trim() ? { pushDevice: pushDevice.trim(), pushUrl: pushUrl?.trim() || '' } : {}
     const response = await fetch(`${config.url}/sync`, { method: 'POST', headers: headers(config), body: JSON.stringify({ ...base, ...push, personaSummary: input.personaSummary.slice(0, 6000), recentSummary: input.recentSummary.slice(0, 1800) }), signal: timeoutSignal(20000) })
+    return response.ok
+  } catch { return false }
+}
+/** v499：只取不记「已看过」（服务端取完即清，调用方写进正文后再 markRoleWakeSeen）。 */
+export async function fetchRoleWakeInbox(roleId: string, config = readRoleWakeConfig()): Promise<RoleWakeMessage[] | null> {
+  if (!roleWakeReachable(config)) return null
+  try {
+    const response = await fetch(`${config.url}/inbox?roleId=${encodeURIComponent(roleId)}`, { headers: { Authorization: `Bearer ${config.key}` }, signal: timeoutSignal(8000) })
+    if (!response.ok) return null
+    const body = await response.json() as { messages?: RoleWakeMessage[] }
+    return (Array.isArray(body.messages) ? body.messages : []).filter((item) => item?.id && String(item.text || '').trim()).map((item) => ({ id: String(item.id), text: String(item.text).trim(), ts: Number(item.ts) || undefined }))
+  } catch { return null }
+}
+export function roleWakeSeen(id: string) { return seenIds().has(id) }
+export function markRoleWakeSeen(ids: readonly string[]) { if (!ids.length) return; const seen = seenIds(); for (const id of ids) seen.add(id); saveSeenIds(seen) }
+/** v499：「TA 会主动来找你」开/关同步给 role-wake（关 = 服务端不再自己发；他定的事、追问不受影响）。 */
+export async function setRoleWakeProactive(roleId: string, on: boolean, config = readRoleWakeConfig()): Promise<boolean> {
+  if (!roleWakeReachable(config)) return false
+  try {
+    const response = await fetch(`${config.url}/proactive`, { method: 'POST', headers: headers(config), body: JSON.stringify({ roleId, on }), signal: timeoutSignal(10000) })
     return response.ok
   } catch { return false }
 }

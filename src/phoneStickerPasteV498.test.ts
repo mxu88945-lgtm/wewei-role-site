@@ -69,8 +69,8 @@ describe('v498 长按表情 →「添加」', () => {
     expect(collect).toContain("flashPhoneToast('已添加表情')")
     expect(collect).toContain('box.list.some((item) => item.dataUrl === dataUrl)')
   })
-  it('更新卡是 v498，v497 挪进更早的更新', () => {
-    expect(app).toContain('当前版本：v498')
-    expect(app).toMatch(/UPDATE_HISTORY[^\n]*\n\s*\["v497"/)
+  it('v498 已挪进更早的更新（v499 起）', () => {
+    expect(app).toMatch(/UPDATE_HISTORY[^\n]*\n\s*\["v498"/)
+    expect(app).toContain('["v497"')
   })
 })

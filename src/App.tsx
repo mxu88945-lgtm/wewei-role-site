@@ -748,7 +748,6 @@ function App() {
   }, [])
   // 人格窗口数据单独存放；启动就读进来，备份时才拿得到最新内容。
   useEffect(() => { void hydratePersonaStore() }, [])
-  useEffect(() => { startPersonaPush(subscribePersonaStore) }, [])
   useEffect(() => startPersonaTaskClock((due) => setTaskDueNotices((current) => [...current, ...due].slice(-10))), [])
   useEffect(() => { durableGet<ForumThread[]>('weijing.forum').then((stored) => { if (stored && !forumThreadsRef.current.length) forumThreadsRef.current = stored }).catch(() => undefined) }, [])
   const handleForumChange = useCallback((threads: ForumThread[]) => { forumThreadsRef.current = threads }, [])
@@ -797,6 +796,10 @@ function App() {
   const [managedMemberIds, setManagedMemberIds] = useState<string[]>([])
   const [characterIntroExpanded, setCharacterIntroExpanded] = useState(false)
   const [characters, setCharacters] = useState<Character[]>(() => read<Partial<Character>[]>('weijing.characters', [demoCharacter]).map(normalizeStoredCharacter))
+  // v499：传人物名字进去，sw 记下的推送（标题=他的名字）才能对上是哪个人格
+  const pushNamesRef = useRef<Array<[string, string]>>([])
+  pushNamesRef.current = characters.map((item) => [item.id, item.name] as [string, string])
+  useEffect(() => { startPersonaPush(subscribePersonaStore, () => pushNamesRef.current) }, [])
   const [activeId, setActiveId] = useState(() => read('weijing.activeCharacter', demoCharacter.id))
   const [workshopLoadId, setWorkshopLoadId] = useState('')
   const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations(read<Partial<Character>[]>('weijing.characters', [demoCharacter]).map(normalizeStoredCharacter)))
@@ -7757,6 +7760,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v498", "😊 表情像微信一样，点了直接发：在微信输入法里点表情（或复制一张表情），到小手机输入框长按「粘贴」就直接发出去；长按聊天里的表情点「添加」，就存进你的表情了。"],
   ["v497", "📢 论坛和群聊打通了：你在论坛发新帖，群里会出一行提醒；群友聊天时知道最近 24 小时论坛上谁评论了什么，更早的帖子聊到时也能想起来。"],
   ["v496", "🧧 以前撤回的红包也收回了：v495 之前撤回的红包不再挂在群里，群友也不会再看到它的发送人和祝福语。"],
   ["v495", "🎭 小手机群用其他身份发红包、转账、礼物、外卖、拍一拍，都以那个身份的名义发，不再露出本人名字；撤回红包连红包一起收回，「重新编辑」只回填你写的祝福语。"],
@@ -7810,7 +7814,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v498 · 2026.12.31</small><p className="update-highlight">😊 表情像微信一样，点了直接发</p><small className="update-latest">在微信输入法里点表情（或复制一张表情），到小手机输入框长按「粘贴」就直接发出去；长按聊天里的表情点「添加」，就存进你的表情了。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v499 · 2026.12.31</small><p className="update-highlight">💌 他主动发来的话，一定会出现在窗口里</p><small className="update-latest">锁屏弹出来的「他想你了」那条，不管点没点通知、怎么打开 App，都会按推送时间补进他的独立窗口；「TA 会主动来找你」关掉后，他就真的不再自己发了（你们约好的事照常）。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
