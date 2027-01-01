@@ -94,7 +94,7 @@ import { buildAvatarLooksNote, readAvatarLooks, refreshAvatarLooks, type AvatarP
 import { ChatApiError, completeChat, completeChatWithTools, testApiConnection, type ApiConfig, type CompletionActivity, type CompletionOptions } from './chatApi'
 import { callTool, fetchToolDefinitions, readToolServiceConfig, wantsRoleTools, saveToolServiceConfig, DEFAULT_TOOL_SERVICE_URL, type ToolServiceConfig } from './toolService'
 import { buildChatPrompt, coreMemoryChunks, storyHistoryWindow, storyLoreChunks } from './promptBuilder'
-import { PhoneSchedule, beijingDate, findSchedule, scheduleContextLine, stripScheduleTags, getOrCreateSchedule, type DaySchedule } from './phoneSchedule'
+import { PhoneSchedule, applyScheduleEdit, beijingDate, fallbackSchedule, findSchedule, getOrCreateSchedule, readSchedules, scheduleContextLine, stripScheduleTags, writeSchedules, type DaySchedule } from './phoneSchedule'
 import { EVICTED_POOL_MAX } from './evictedRecall'
 import { HISTORY_TOKEN_BUDGET } from './historyWindow'
 import { currentImageTurn, extractImageMemo, withImageMemo } from './imageMemo'
@@ -3799,7 +3799,15 @@ function App() {
     // v474 这一轮提示词里带了「外卖送到了」私下说明的那几单：回复成功后记为他已反应。
     const takeoutDelivered = conversation.phone ? pendingDeliveredToMe(nextMessages, speaker.id, Date.now()) : []
     const resolvedSpeakerApi = conversationApiFor(conversation, speaker.id, speakerApi)
-    if (scheduleEnabled && conversation.phone) { const recent = nextMessages.filter((message) => !message.phoneNotice).slice(-10).map((message) => `${message.role === 'user' ? identity.name : speaker.name}：${message.text}`).join('\n'); void getOrCreateSchedule(speaker, resolvedSpeakerApi, recent).catch(() => undefined) }
+    if (scheduleEnabled && conversation.phone) {
+      const recent = nextMessages.filter((message) => !message.phoneNotice).slice(-10).map((message) => `${message.role === 'user' ? identity.name : speaker.name}：${message.text}`).join('\n')
+      const schedulePromise = getOrCreateSchedule(speaker, resolvedSpeakerApi, recent).catch(() => fallbackSchedule(beijingDate(), speaker.id))
+      await Promise.race([schedulePromise, new Promise<void>((resolve) => window.setTimeout(resolve, 4000))])
+      if (!findSchedule(speaker.id, beijingDate())) {
+        const fallback = fallbackSchedule(beijingDate(), speaker.id)
+        writeSchedules([...readSchedules().filter((item) => !(item.charId === speaker.id && item.date === fallback.date)), fallback])
+      }
+    }
     if (!isApiChannelComplete(resolvedSpeakerApi)) {
       setChatError(`请先为 ${speaker.name} 配置完整的 API 渠道。`)
       if (conversation.phone) phoneFailRef.current = { conversationId: conversation.id, speakerId: speaker.id, reason: '渠道没配好' }
@@ -4123,10 +4131,12 @@ function App() {
           }))
         }
       }
+      const scheduleEdit = scheduleEnabled && conversation.phone && !isDirector ? applyScheduleEdit(speaker.id, cleanOutput || output) : null
       let visibleOutput = isDirector
         ? normalizeDirectorStatusOutput(cleanOutput || output)
         : conversation.phone ? stripPhoneSkipTag(stripPhoneWishTags(stripPhoneAdminTags(cleanPhoneOutput(cleanOutput || output) || phoneLockCommand?.text || cleanOutput || output)))
         : cleanOutput || output
+      if (conversation.phone) visibleOutput = stripScheduleTags(visibleOutput)
       if (!isDirector) visibleOutput = stripReactionTag(visibleOutput)
       // v432：有客串者时模型偶尔照着历史在段首写【自己的名字｜…】，剥掉。
       if (!conversation.phone && !isDirector && canHostCameos(conversation) && (speakingCameo || cameoActive({ ...conversation, messages: nextMessages }, characters))) {
@@ -4263,6 +4273,7 @@ function App() {
       const usedImages = usedPlotImages(finalOutput, capturedTemporaryPlot?.images)
       const keptPlotImages = mergePlotImages(requestOptions.replacement?.plotImages, usedImages)
       const generatedMessage: Message = { ...assistantMessage, text: finalOutput, finishReason: completion.finishReason, ...(keptPlotImages ? { plotImages: keptPlotImages } : {}), ...(stageSceneForMessage ? { stageScene: stageSceneForMessage } : {}), ...(takeoutOrder ? { takeout: takeoutOrder } : requestOptions.replacement?.takeout ? { takeout: requestOptions.replacement.takeout } : {}), ...(gameInvite ? { gameInvite } : requestOptions.replacement?.gameInvite ? { gameInvite: requestOptions.replacement.gameInvite } : {}) }
+      const scheduleNotice: Message | null = scheduleEdit ? { id: nextMessageId([...nextMessages, generatedMessage]), role: 'assistant', text: `${speaker.name} 把「${scheduleEdit.item.title}」加进了日程`, phoneNotice: true } : null
       // v202：新剧情卡里点的歌在歌单里就自动切过去（每条只触发一次，历史消息不触发）。
       if (filmCardEnabled && !conversation.phone && !isDirector) autoPlayFilmSong(assistantMessage.id, finalOutput)
       if (phoneLockCommand && !phoneLockDenied) setPhoneLock({ until: Date.now() + phoneLockCommand.minutes * 60000, startedAt: Date.now(), byId: speaker.id, byName: speaker.name, reason: phoneLockCommand.reason })
@@ -4275,13 +4286,13 @@ function App() {
       const withModelReaction = <T extends Message>(list: T[]) => modelReaction && reactionTargetId !== null ? applyModelReaction(list, speaker.id, speaker.name, modelReaction, reactionTargetId) : list
       setConversations((current) => current.map((item) => item.id === conversationId ? {
         ...withoutUsedPlotImages(plotApplied ? consumeTemporaryPlot(item, capturedTemporaryPlot, conversation.historyRevision || 0) : item, usedImages),
-        messages: withModelReaction((memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message.takeout && takeoutDelivered.some((entry) => entry.id === message.id) ? { ...message, takeout: { ...message.takeout, acked: true } } : message)),
+        messages: [...withModelReaction((memoTurnIds ? withImageMemo(item.messages, (message) => memoTurnIds.has(message.id), imageMemo) : item.messages).map((message) => message.id === assistantMessage.id ? completedMessage : message.takeout && takeoutDelivered.some((entry) => entry.id === message.id) ? { ...message, takeout: { ...message.takeout, acked: true } } : message)), ...(scheduleNotice ? [scheduleNotice] : [])],
         relationshipStages: nextRelationshipStage ? { ...(item.relationshipStages || {}), [capturedCharacter.id]: nextRelationshipStage } : item.relationshipStages,
         backstageNotebook: backstageNoteText ? addBackstageNote(item.backstageNotebook, speaker.id, backstageNoteText, Date.now()) : item.backstageNotebook,
         updatedAt: Date.now(),
       } : item))
       if (backstageNoteText && conversation.backstageNotebook?.writerIds.includes(speaker.id)) setBackstageNotice({ conversationId, name: speaker.name, at: Date.now() })
-      const completed = [...withModelReaction(nextMessages), completedMessage]
+      const completed = [...withModelReaction(nextMessages), completedMessage, ...(scheduleNotice ? [scheduleNotice] : [])]
       if (requestOptions.replacement) {
         setMemoryEntries((current) => replaceConversationMemories(current, conversationId, capturedCharacter.id, conversation.historyRevision || 0, snapshot.memories.map((entry) => ({ ...entry, historyRevision: conversation.historyRevision || 0 }))) as MemoryEntryMap)
         markStoryHistoryForReview(conversationId)
@@ -5944,7 +5955,8 @@ function App() {
       const deviceId = pushOn() ? pushDeviceId() : ''
       const personaSummary = [character.description, character.greeting, character.systemPrompt].filter(Boolean).join('\n')
       // v371：多带 wake 包（这一轮的稳定 system 原样 + 近期原文；长剧情消息没有时间戳，醒来时按同步时间算）
-      const wake = buildWakePackage({ system: getStoryWakeSnapshot(conversation.id)?.system || personaSummary, messages: latest.messages.map((message) => ({ role: message.role, text: message.text, images: message.images, proactive: Boolean((message as { roleWakeId?: string }).roleWakeId) })), userName: identity.name })
+      const wakeSchedule = scheduleEnabled ? scheduleContextLine(findSchedule(character.id, beijingDate()) || fallbackSchedule(beijingDate(), character.id)) : ''
+      const wake = buildWakePackage({ system: [getStoryWakeSnapshot(conversation.id)?.system || personaSummary, wakeSchedule].filter(Boolean).join('\n'), messages: latest.messages.map((message) => ({ role: message.role, text: message.text, images: message.images, proactive: Boolean((message as { roleWakeId?: string }).roleWakeId) })), userName: identity.name })
       void syncRoleWake({ roleId: character.id, roleName: character.name, personaSummary, recentSummary: roleWakeRecentSummary(latest.messages), lastChatAt: Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: pushAppUrl() } : {}), wake: wake.pkg }, roleWake)
     }
   }
@@ -7481,7 +7493,7 @@ function App() {
               const last = dm?.messages[dm.messages.length - 1]?.text
               return <button key={character.id} className="phone-group-row phone-dm-row" onClick={() => openPhoneDm(character.id)}>
                 {character.avatar ? <img src={character.avatar} alt="" /> : <i>{character.name.slice(-1)}</i>}
-                <strong>{character.name}</strong><span>{last ? stickerPreviewText(last).replace(/<[^>]+>/g, ' ').slice(0, 36) : '还没私聊过，点开说第一句'}</span>
+                <strong>{character.name}</strong>{scheduleEnabled && dm && (() => { const line = scheduleContextLine(findSchedule(character.id, beijingDate()) || ({ charId: character.id, date: beijingDate(), items: [], createdAt: Date.now() } as DaySchedule)); const state = line.replace(/^【你的日程】现在\d{2}:\d{2}，/, '').replace(/；下一项.*$/, '').replace(/。$/, ''); return state ? <small className="phone-dm-schedule-state">{state}</small> : null })()}<span>{last ? stickerPreviewText(last).replace(/<[^>]+>/g, ' ').slice(0, 36) : '还没私聊过，点开说第一句'}</span>
                 {dm && phoneUnreadCount(dm) > 0 && <b className="phone-unread">{unreadLabel(phoneUnreadCount(dm))}</b>}
               </button>
             })
@@ -7993,6 +8005,8 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v507", "📅 修好日程跨天切换；重新生成真正请求模型；首条回复等待日程，角色可编辑/删除/修改今天日程并保留手改条目；私聊显示当前状态。"],
+  ["v506", "📅 小手机新增角色日程：按北京时间按需生成，角色回复前知道当前/下一项，失败有兜底，日程页可查看。"],
   ["v505", "🛵 外卖进度右上角小窗 + 送达提醒。"],
   ["v504", "📋 签到每人每天只一次：群友不会再每条消息后面都挂一张「今日签到 +10」，模型抄的签到行直接吞掉、不加金币；每人每天（北京时间）只在第一次说话时签一次。"],
   ["v503", "💬 群里你说的每一句，要么有人回，要么留一行「点一下重试」：第一个人没接话（或只回了心声 / 空内容）会换个人接；还是没人就留可点的灰字。群友不再一排排模板式催你喝温水吃药：一人最多一句关心，别人说过的不再重复，你吐槽「模板」「别催」时大家接你的吐槽。"],
@@ -8054,7 +8068,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v506 · 2027.01.02</small><p className="update-highlight">📅 小手机新增角色日程</p><small className="update-latest">小手机里新增「📅 日程」：按角色查看今天的安排，角色回复时只知道正在说话的那个人此刻在做什么。日程按需生成并保留最近 7 天。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v507 · 2027.01.01</small><p className="update-highlight">📅 日程跨天、重生成和角色改日程补齐了</p><small className="update-latest">日程现在会正确等待首条回复、真正重新请求模型，手动编辑会保留；角色也可以用【日程：】修改今天的安排。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
