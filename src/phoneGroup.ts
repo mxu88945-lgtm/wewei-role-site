@@ -1,3 +1,4 @@
+import { stripCheckinLines } from './phonePoints'
 import { stripInnerVoice } from './phoneInnerVoice'
 import { phoneAuthorName } from './phoneAlts'
 import { phoneMuteHistoryText } from './phoneMute'
@@ -87,7 +88,8 @@ export function phonePromptHistory(messages: Message[], requestedLength: number,
       return [{ ...message, text: [said ? clip(said, 1800) : '', gameInviteHistory(message.gameInvite, '她')].filter(Boolean).join('\n') }]
     }
     if (message.role === 'user') return [message]
-    const text = cleanPhoneOutput(sanitizeAssistantOutput(message.text))
+    // v504：系统补的「📋 今日签到 +10」不进请求，模型看不到就不会每条都抄一行。
+    const text = stripCheckinLines(cleanPhoneOutput(sanitizeAssistantOutput(message.text)))
     return text ? [{ ...message, text: clip(text, 1800) }] : []
   }).slice(-Math.max(1, Math.min(requestedLength, PHONE_HISTORY_LIMIT)))
   // 隔了 20 分钟以上的消息带上发送时间，模型才知道昨晚的话已经是昨晚。

@@ -55,7 +55,7 @@ import { addClue as addUndercoverClue, buildUndercoverNote, buildUndercoverVoteP
 import { applyPass as applyBigTwoPass, applyPlay as applyBigTwoPlay, bigTwoMoment, bigTwoNoteLive, bigTwoSpeakers, bigTwoTexts, botMove as bigTwoBotMove, buildBigTwoNote, checkPass as checkBigTwoPass, checkPlay as checkBigTwoPlay, dealBigTwo, readBigTwo, type BigTwoMoment, type BigTwoState, bigTwoSettleScores, bigTwoSetPenalty, bigTwoChoose, bigTwoReady, randomBigTwoPenalty, type BigTwoChoice } from './bigTwo'
 import { buildPhoneGameNote, isPhoneGameLive, nextPhoneGame, phoneGameSpeakers, phoneGameText, type GamePlayer, type PhoneGameKind, type PhoneGameRound, type TruthMode } from './phoneGames'
 import { collageAvatar, phoneAvatarSignature, squareAvatarFromFile } from './groupAvatar'
-import { PHONE_POINTS_EVENT, addPoints, applyMessagePoints, buildPointsNote, readPoints, writePoints } from './phonePoints'
+import { PHONE_POINTS_EVENT, addPoints, applyMessagePoints, buildPointsNote, checkedInToday, readPoints, writePoints } from './phonePoints'
 import { FORUM_UPDATED_EVENT, dueRunAt, forumAutoTick, forumWelcomeThread, isQuietHour, pickAutoGroup, readPhoneAuto, writePhoneAuto } from './phoneAuto'
 import type { Moment } from './moments'
 import { USER_AUTHOR, communityMemberIds, excerptFromMessage } from './moments'
@@ -4199,7 +4199,7 @@ function App() {
       }
       if (conversation.phone && !isDirector && visibleOutput.trim()) {
         const pointsBefore = readPoints()
-        const points = applyMessagePoints(pointsBefore, speaker.id, visibleOutput, Date.now())
+        const points = applyMessagePoints(pointsBefore, speaker.id, visibleOutput, Date.now(), { checkedInHere: checkedInToday((conversationsRef.current.find((item) => item.id === conversationId)?.messages || nextMessages).filter((item) => item.id !== assistantMessage.id), speaker.id, Date.now()) })
         const shopMates = [...new Set([...(conversation.participantIds || []), ...conversations.filter((item) => item.phone && !item.phone.dm).flatMap((item) => item.participantIds || [])])].map((id) => ({ id, name: characters.find((item) => item.id === id)?.name || '' })).filter((item) => item.name)
         const shop = applyShopTags({ points: points.state, shop: readShop(), buyerId: speaker.id, buyerName: speaker.name, mates: shopMates, text: points.text, at: Date.now() })
         const pardon = applyPardons(pointsBefore, shop.points, shop.shop, speaker.id, shop.text, Date.now())
@@ -7932,6 +7932,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v503", "💬 群里你说的每一句，要么有人回，要么留一行「点一下重试」：第一个人没接话（或只回了心声 / 空内容）会换个人接；还是没人就留可点的灰字。群友不再一排排模板式催你喝温水吃药：一人最多一句关心，别人说过的不再重复，你吐槽「模板」「别催」时大家接你的吐槽。"],
   ["v502", "💬 群里发了表情也有人接话了：模型不收图时自动只发文字再试；一个人没连上后面的人照样回；没连上会留一行「点一下重试」。"],
   ["v501", "🎏 状态栏新样式「睡莲游鲤」（••• → 显示与回复 → 状态栏样式）：湖面水墨、远山倒影、涟漪，小锦鲤绕着字游；默认还是角色卡原样。"],
   ["v500", "💬 群里又热闹了，也不那么卡了：你在群里说一句，不再只有一个人回完就冷场；粘贴发的表情动图单独存放，聊天记录变轻，打字、滚动、回复时都更顺。"],
@@ -7990,7 +7991,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v503 · 2027.01.01</small><p className="update-highlight">💬 群里你说的每一句，要么有人回，要么留一行「点一下重试」</p><small className="update-latest">第一个人没接话（或只回了心声 / 空内容）会换个人接；还是没人就留可点的灰字。群友不再一排排模板式催你喝温水吃药：一人最多一句关心，别人说过的不再重复，你吐槽「模板」「别催」时大家接你的吐槽。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v504 · 2027.01.01</small><p className="update-highlight">📋 签到每人每天只一次</p><small className="update-latest">群友不会再每条消息后面都挂一张「今日签到 +10」：模型照着聊天记录抄的签到行直接吞掉、不加金币；每人每天（北京时间）只在第一次说话时签一次。之前那几张不用管；想核对就看「🪙 金币榜」点开最下面的记录，同一个人一天只该有一条「每日签到」。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
