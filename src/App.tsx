@@ -94,7 +94,7 @@ import { buildAvatarLooksNote, readAvatarLooks, refreshAvatarLooks, type AvatarP
 import { ChatApiError, completeChat, completeChatWithTools, testApiConnection, type ApiConfig, type CompletionActivity, type CompletionOptions } from './chatApi'
 import { callTool, fetchToolDefinitions, readToolServiceConfig, wantsRoleTools, saveToolServiceConfig, DEFAULT_TOOL_SERVICE_URL, type ToolServiceConfig } from './toolService'
 import { buildChatPrompt, coreMemoryChunks, storyHistoryWindow, storyLoreChunks } from './promptBuilder'
-import { PhoneSchedule, applyScheduleEdit, beijingDate, fallbackSchedule, findSchedule, getOrCreateSchedule, readSchedules, scheduleContextLine, stripScheduleTags, writeSchedules, type DaySchedule } from './phoneSchedule'
+import { PhoneSchedule, applyScheduleEdit, beijingDate, fallbackSchedule, findSchedule, getOrCreateSchedule, readSchedules, scheduleContextWithEditHint, scheduleContextLine, stripScheduleTags, writeSchedules, type DaySchedule } from './phoneSchedule'
 import { EVICTED_POOL_MAX } from './evictedRecall'
 import { HISTORY_TOKEN_BUDGET } from './historyWindow'
 import { currentImageTurn, extractImageMemo, withImageMemo } from './imageMemo'
@@ -3448,7 +3448,8 @@ function App() {
       const avatarNote = buildAvatarLooksNote(phoneAvatarPeople, readAvatarLooks())
       const pointsNote = buildPointsNote(readPoints(), [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name)
       const giftNote = buildPhoneGiftMemoryNote(readPhoneGifts(), speaker.id, identity.name)
-      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name, !conversation.phone?.dm && Boolean(buildPhoneAltsNote({ phone: conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone, userName: identity.name, history: nextMessages.slice(-80) }))) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (scheduleEnabled ? '\n' + (scheduleContextLine(findSchedule(speaker.id, beijingDate()) || ({ charId: speaker.id, date: beijingDate(), items: [], createdAt: Date.now() } as DaySchedule)) || '') : '') + (!conversation.phone?.dm && !readBigTwo(conversation.phone?.bigTwo) && !readUndercover(conversation.phone?.undercover) && !recentGameInvite(nextMessages, Date.now()) && (conversation.participantIds || []).length >= 3 ? '\n' + buildGameInviteNote(identity.name) : '') + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
+      const scheduleNote = scheduleEnabled ? scheduleContextWithEditHint(findSchedule(speaker.id, beijingDate()) || ({ charId: speaker.id, date: beijingDate(), items: [], createdAt: Date.now() } as DaySchedule)) : ''
+      const shopNote = buildShopNote(readShop(), readPoints(), { id: speaker.id, name: speaker.name }, [...members, ...dmMates].map((member) => ({ id: member.id, name: member.name })), identity.name, Date.now()) + '\n' + wishPoolNote(speaker, identity.name) + '\n' + TRANSFER_NOTE(identity.name, !conversation.phone?.dm && Boolean(buildPhoneAltsNote({ phone: conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone, userName: identity.name, history: nextMessages.slice(-80) }))) + '\n' + buildTakeoutNote({ speakerId: speaker.id, userName: identity.name, points: readPoints(), messages: nextMessages, now: Date.now() }) + (scheduleNote ? '\n' + scheduleNote : '') + (!conversation.phone?.dm && !readBigTwo(conversation.phone?.bigTwo) && !readUndercover(conversation.phone?.undercover) && !recentGameInvite(nextMessages, Date.now()) && (conversation.participantIds || []).length >= 3 ? '\n' + buildGameInviteNote(identity.name) : '') + (takeoutDelivered.length ? '\n' + buildTakeoutDeliveredNote(takeoutDelivered.map((message) => message.takeout!), identity.name) : '') + phoneStageNameNote(identities.map((item) => item.name), identity.name)
       return [conversation.phone?.dm ? phoneDmRules(speaker.name, identity.name) : phoneModeRules(speaker.name, members.map((member) => member.name), identity.name, { allowQuit: conversation.phone?.allowQuit, allowKick: conversation.phone?.allowKick, allowForumShare: conversation.phone?.allowForumShare }), buildPhoneAltsNote({ phone: conversationsRef.current.find((item) => item.id === conversation.id)?.phone ?? conversation.phone, userName: identity.name, history: nextMessages.slice(-80) }), realWorld, avatarNote, noticeNote, pointsNote, shopNote, giftNote, mateBackground, dmBackground, dmPeek, privateDmMemory, backstageDmMemory, channelBackstage, buildPhoneArchive(sources, speaker.id, identity.name, (message) => (message.characterId && characters.find((item) => item.id === message.characterId)?.name) || sources.find((source) => source.conversation?.messages.includes(message))?.character.name || nameOf(message), collectPhoneCameos({ members: [...members, ...dmMates], boundIds: bindingsOf, conversations, characters, userName: identity.name }), phoneFullIds),
         // 人格窗口 → 小手机：只给正在说话的这个角色，群里其他人看不到。自动按角色 id 匹配，外加手动绑定的（只取跟说话人对应的）。
         (() => {
@@ -5955,7 +5956,7 @@ function App() {
       const deviceId = pushOn() ? pushDeviceId() : ''
       const personaSummary = [character.description, character.greeting, character.systemPrompt].filter(Boolean).join('\n')
       // v371：多带 wake 包（这一轮的稳定 system 原样 + 近期原文；长剧情消息没有时间戳，醒来时按同步时间算）
-      const wakeSchedule = scheduleEnabled ? scheduleContextLine(findSchedule(character.id, beijingDate()) || fallbackSchedule(beijingDate(), character.id)) : ''
+      const wakeSchedule = scheduleEnabled ? scheduleContextWithEditHint(findSchedule(character.id, beijingDate()) || fallbackSchedule(beijingDate(), character.id)) : ''
       const wake = buildWakePackage({ system: [getStoryWakeSnapshot(conversation.id)?.system || personaSummary, wakeSchedule].filter(Boolean).join('\n'), messages: latest.messages.map((message) => ({ role: message.role, text: message.text, images: message.images, proactive: Boolean((message as { roleWakeId?: string }).roleWakeId) })), userName: identity.name })
       void syncRoleWake({ roleId: character.id, roleName: character.name, personaSummary, recentSummary: roleWakeRecentSummary(latest.messages), lastChatAt: Date.now(), ...(deviceId ? { pushDevice: deviceId, pushUrl: pushAppUrl() } : {}), wake: wake.pkg }, roleWake)
     }
@@ -8005,6 +8006,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v508", "📅 日程生成请求只返回 JSON；聊天会按当天次数提示角色如何记录新安排，改满 3 次后自动停止提示。"],
   ["v507", "📅 修好日程跨天切换；重新生成真正请求模型；首条回复等待日程，角色可编辑/删除/修改今天日程并保留手改条目；私聊显示当前状态。"],
   ["v506", "📅 小手机新增角色日程：按北京时间按需生成，角色回复前知道当前/下一项，失败有兜底，日程页可查看。"],
   ["v505", "🛵 外卖进度右上角小窗 + 送达提醒。"],
@@ -8068,7 +8070,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v507 · 2027.01.01</small><p className="update-highlight">📅 日程跨天、重生成和角色改日程补齐了</p><small className="update-latest">日程现在会正确等待首条回复、真正重新请求模型，手动编辑会保留；角色也可以用【日程：】修改今天的安排。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v508 · 2027.01.01</small><p className="update-highlight">📅 日程提示更准确了</p><small className="update-latest">生成日程时只要求 JSON；聊天中会在需要时告诉角色如何记录新安排，每天改满 3 次后不再提示。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {
