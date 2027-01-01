@@ -11,6 +11,8 @@ import { buildStatusFallback, getStatusProtocol } from './statusProtocol'
 import { extractFilmCard } from './filmBlock'
 import { wrapNakedSceneHeader } from './nakedScene'
 import FilmCard from './FilmCard'
+import KoiStatusCard from './KoiStatusCard'
+import { extractKoiStatus, type KoiStatusData, type StatusThemeId } from './koiStatus'
 import { autoPlayFilmSong } from './filmAutoplay'
 import { openingTemplateHtmlFor } from './openingTemplates'
 import { loadAvatarPreview, peekAvatarPreview } from './avatarThumbnail'
@@ -395,7 +397,7 @@ function SandboxHtml({ html, raw = false, paper = false, greetings, onSelectGree
   </div>
 }
 
-function MessageContent({ text: storedText, role, character, userName, layout = 'bubble', streaming = false, greetings, onSelectGreeting, noStatus = false, paper = false, messageId, filmAutoplay = false, filmLatest = false, opening = false, plotImages, onOpenImage }: { text: string; opening?: boolean; plotImages?: PlotImage[]; onOpenImage?: (image: PlotImage) => void; role: 'user' | 'assistant'; character: Character; userName: string; layout?: 'bubble' | 'flat'; streaming?: boolean; noStatus?: boolean; paper?: MessageTheme; messageId?: string | number; filmAutoplay?: boolean; filmLatest?: boolean } & SceneHooks) {
+function MessageContent({ text: storedText, role, character, userName, layout = 'bubble', streaming = false, greetings, onSelectGreeting, noStatus = false, paper = false, messageId, filmAutoplay = false, filmLatest = false, opening = false, plotImages, onOpenImage, statusTheme = 'card' }: { text: string; statusTheme?: StatusThemeId; opening?: boolean; plotImages?: PlotImage[]; onOpenImage?: (image: PlotImage) => void; role: 'user' | 'assistant'; character: Character; userName: string; layout?: 'bubble' | 'flat'; streaming?: boolean; noStatus?: boolean; paper?: MessageTheme; messageId?: string | number; filmAutoplay?: boolean; filmLatest?: boolean } & SceneHooks) {
   // v210：请求专用的【本轮背景】标记永远不显示（只在发出的请求里加，这里兜底）。
   const text = stripTurnContext(storedText)
   // v204：同一个挂着的消息从「流式中」变成「流式结束」那一刻，补一次剧情卡自动切歌（autoPlayFilmSong 自己去重）。
@@ -409,7 +411,7 @@ function MessageContent({ text: storedText, role, character, userName, layout = 
   // v198 剧情美化卡：先把 <film> 块从正文拿出来（流式时没闭合的部分直接藏起来）。
   const film = useMemo(() => role === 'assistant' ? extractFilmCard(text, { streaming }) : null, [text, role, streaming])
   const bodyText = film ? film.body : text
-  const rendered = useMemo(() => {
+  const renderedPack = useMemo((): { html: string; koi: KoiStatusData | null } => {
     const director = character.tags.includes('共演导演') || character.tags.includes('旁白导演')
     const text = bodyText
     const cleanText = role === 'assistant' ? sanitizeAssistantOutput(text, { director }) : text
@@ -439,19 +441,26 @@ function MessageContent({ text: storedText, role, character, userName, layout = 
     const orderedText = statusTag
       ? placeStatusBlock(normalizedText, statusTag, statusPlacementFromRules(character.beautificationProtocol || '', character.postHistoryInstructions || '', character.systemPrompt || ''))
       : normalizedText
-    if (role !== 'assistant') return applyMacros(visibleText, character, userName)
+    if (role !== 'assistant') return { html: applyMacros(visibleText, character, userName), koi: null }
     const scripts = noStatus ? [] : character.regexScripts
+    // v501「睡莲游鲤」状态栏主题：选了它时把状态块拿出来自己画，剩下的正文照旧交给角色卡正则；读不出字段就还是角色卡原样。
+    const koiPick = statusTheme === 'koi' && statusTag && !streaming && !noStatus && !director ? extractKoiStatus(orderedText, statusTag) : null
+    const koi = koiPick?.data || null
+    const storyText = koi && koiPick ? koiPick.body : orderedText
     // v434：模型漏写 <scene>、开头直接写「时间：/地点：」裸行时补上包裹；补了正则却没吃掉就退回原文。
-    const sceneWrapped = wrapNakedSceneHeader(orderedText, scripts)
+    const sceneWrapped = wrapNakedSceneHeader(storyText, scripts)
     if (sceneWrapped) {
       const wrappedOutput = applyRegexScripts(sceneWrapped, scripts, character, userName, 2, 'display')
-      if (!/<\s*\/?\s*scene\b/i.test(wrappedOutput)) return wrappedOutput
+      if (!/<\s*\/?\s*scene\b/i.test(wrappedOutput)) return { html: wrappedOutput, koi }
     }
-    return applyRegexScripts(orderedText, scripts, character, userName, 2, 'display')
-  }, [bodyText, role, character, userName, streaming, noStatus])
+    return { html: applyRegexScripts(storyText, scripts, character, userName, 2, 'display'), koi }
+  }, [bodyText, role, character, userName, streaming, noStatus, statusTheme])
+  const rendered = renderedPack.html
+  const koiCard = renderedPack.koi ? <ErrorBoundary name="睡莲游鲤状态栏"><KoiStatusCard data={renderedPack.koi} title={character.name} /></ErrorBoundary> : null
 
   const filmCard = film?.card ? <FilmCard card={film.card} avatar={character.avatar} characterId={character.id} speakerName={character.name} seed={`${character.id}|${film.card.sceneTitle}|${film.card.heart}|${film.card.zh}`} cardKey={messageId !== undefined ? `${character.id}|${messageId}` : undefined} isLatest={filmLatest} /> : null
-  const content = renderMessageBody(rendered, role, layout, paper, streaming, greetings, onSelectGreeting, plotImages, onOpenImage)
+  const body = renderMessageBody(rendered, role, layout, paper, streaming, greetings, onSelectGreeting, plotImages, onOpenImage)
+  const content = koiCard ? <>{koiCard}{body}</> : body
   // v244：开场美化模板只挂在主聊天第一条开场白上方；正文仍是原样可读的纯文本。
   // v245：大头像先缩成预览图再放进模板（模板里头像出现 4 次，原图几 MB 会把 iOS 撑爆）；安全模式不加载模板。
   const wantTemplate = opening && role === 'assistant' && Boolean(character.openingTemplate) && !isSafeMode()

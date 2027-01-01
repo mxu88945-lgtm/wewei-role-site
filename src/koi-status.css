@@ -1,0 +1,172 @@
+/* v501「睡莲游鲤」状态栏（湖面版）。只动 transform/opacity；不用 filter / backdrop-filter / 图片。 */
+.koi-status {
+  position: relative;
+  margin: 4px 0 12px;
+  padding: 16px 16px 18px;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+  contain: layout paint;
+  color: #2c3535;
+  text-align: left;
+  font-family: -apple-system, 'PingFang SC', sans-serif;
+  font-size: 12px;
+  line-height: 1.7;
+  letter-spacing: .02em;
+  background:
+    linear-gradient(180deg, #f1f5f3 0, #e8efed 70px, #dde8e6 98px, #d3e1e0 100px, #d9e6e4 60%, #e7efec 100%);
+  border: 1px solid rgba(86, 112, 112, .16);
+  box-shadow: 0 6px 18px rgba(48, 74, 74, .07);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.koi-lake { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.koi-hills { position: absolute; left: 0; width: 100%; height: 56px; top: 44px; }
+.koi-hills-reflect { top: 100px; transform: scaleY(-1); transform-origin: 50% 0; opacity: .42; }
+.koi-lake::after { /* 水面横向淡淡的水纹 */
+  content: ''; position: absolute; left: 0; right: 0; top: 100px; bottom: 0;
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,0) 0 9px, rgba(255,255,255,.22) 9px 10px, rgba(255,255,255,0) 10px 17px);
+  opacity: .55;
+}
+.koi-shimmer {
+  position: absolute; height: 1px; border-radius: 1px;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.95), rgba(255,255,255,0));
+  opacity: 0; animation: koi-shimmer 8s ease-in-out infinite;
+}
+.koi-shimmer.s1 { top: 108px; left: 14%; width: 64px; animation-delay: -1s; }
+.koi-shimmer.s2 { top: 126px; left: 58%; width: 48px; animation-delay: -3.5s; animation-duration: 9.5s; }
+.koi-shimmer.s3 { top: 150px; left: 30%; width: 72px; animation-delay: -6s; animation-duration: 11s; }
+.koi-shimmer.s4 { top: 118px; left: 78%; width: 36px; animation-delay: -2.2s; animation-duration: 7s; }
+@keyframes koi-shimmer {
+  0%, 100% { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  50% { opacity: .85; transform: translate3d(12px, 0, 0); }
+}
+.koi-ripple {
+  position: absolute; width: 56px; height: 16px; margin: -8px 0 0 -28px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.9); box-shadow: 0 1px 0 rgba(70,100,100,.12);
+  opacity: 0; transform: scale(.2); animation: koi-ripple 9s ease-out infinite;
+}
+.koi-ripple.r1 { top: 180px; left: 72%; }
+.koi-ripple.r2 { top: 240px; left: 22%; animation-delay: -3s; }
+.koi-ripple.r3 { top: 136px; left: 46%; animation-delay: -6s; }
+@keyframes koi-ripple {
+  0% { opacity: 0; transform: scale(.2); }
+  12% { opacity: .75; }
+  70%, 100% { opacity: 0; transform: scale(1.9); }
+}
+.koi-pad { position: absolute; right: 8px; bottom: 6px; width: 60px; height: 40px; opacity: .9; }
+.koi-dragonfly { position: absolute; right: 50px; bottom: 40px; width: 24px; height: 13px; opacity: .8; animation: koi-hover 5s ease-in-out infinite; }
+@keyframes koi-hover { 0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); } 50% { transform: translate3d(-3px, -2px, 0) rotate(2deg); } }
+.koi-petal {
+  position: absolute; width: 5px; height: 8px; border-radius: 60% 60% 50% 50%;
+  background: linear-gradient(160deg, #f6d3da, #e6a2b0); opacity: 0;
+  animation: koi-petal 16s linear infinite;
+}
+.koi-petal.p1 { top: 20px; left: 62%; }
+.koi-petal.p2 { top: 8px; left: 86%; animation-delay: -6s; animation-duration: 19s; }
+.koi-petal.p3 { top: 40px; left: 40%; animation-delay: -11s; animation-duration: 21s; }
+@keyframes koi-petal {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg); }
+  10% { opacity: .85; }
+  60% { opacity: .7; transform: translate3d(-34px, 110px, 0) rotate(160deg); }
+  75%, 100% { opacity: 0; transform: translate3d(-40px, 130px, 0) rotate(200deg); }
+}
+
+/* 锦鲤：锚点在正文上方偏左，沿椭圆绕圈；身后四粒淡墨点拖尾 */
+.koi-swim { position: absolute; z-index: 2; left: 40%; top: min(128px, 52%); width: 0; height: 0; pointer-events: none; }
+.koi-fish, .koi-ink { position: absolute; left: 0; top: 0; animation: koi-orbit 18s linear infinite; }
+.koi-fish { width: 60px; height: 26px; margin: -13px 0 0 -30px; will-change: transform; opacity: .94; }
+.koi-fish-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.koi-tail { transform-origin: 13px 12px; transform-box: view-box; animation: koi-tail 1.1s ease-in-out infinite alternate; }
+@keyframes koi-tail { from { transform: rotate(-11deg); } to { transform: rotate(11deg); } }
+.koi-ink { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: rgba(40, 52, 52, .22); }
+.koi-ink.k1 { animation-delay: -17.55s; }
+.koi-ink.k2 { animation-delay: -17.1s; width: 4px; height: 4px; background: rgba(40,52,52,.16); }
+.koi-ink.k3 { animation-delay: -16.6s; width: 3px; height: 3px; background: rgba(201,162,74,.35); }
+.koi-ink.k4 { animation-delay: -16s; width: 3px; height: 3px; background: rgba(40,52,52,.1); }
+@keyframes koi-orbit {
+  0.00% { transform: translate3d(78.0px, 0.0px, 0) rotate(90.0deg); }
+  2.78% { transform: translate3d(76.8px, 5.2px, 0) rotate(114.6deg); }
+  5.56% { transform: translate3d(73.3px, 10.3px, 0) rotate(133.4deg); }
+  8.33% { transform: translate3d(67.5px, 15.0px, 0) rotate(146.3deg); }
+  11.11% { transform: translate3d(59.8px, 19.3px, 0) rotate(155.4deg); }
+  13.89% { transform: translate3d(50.1px, 23.0px, 0) rotate(162.1deg); }
+  16.67% { transform: translate3d(39.0px, 26.0px, 0) rotate(167.5deg); }
+  19.44% { transform: translate3d(26.7px, 28.2px, 0) rotate(172.0deg); }
+  22.22% { transform: translate3d(13.5px, 29.5px, 0) rotate(176.1deg); }
+  25.00% { transform: translate3d(0.0px, 30.0px, 0) rotate(180.0deg); }
+  27.78% { transform: translate3d(-13.5px, 29.5px, 0) rotate(183.9deg); }
+  30.56% { transform: translate3d(-26.7px, 28.2px, 0) rotate(188.0deg); }
+  33.33% { transform: translate3d(-39.0px, 26.0px, 0) rotate(192.5deg); }
+  36.11% { transform: translate3d(-50.1px, 23.0px, 0) rotate(197.9deg); }
+  38.89% { transform: translate3d(-59.8px, 19.3px, 0) rotate(204.6deg); }
+  41.67% { transform: translate3d(-67.5px, 15.0px, 0) rotate(213.7deg); }
+  44.44% { transform: translate3d(-73.3px, 10.3px, 0) rotate(226.6deg); }
+  47.22% { transform: translate3d(-76.8px, 5.2px, 0) rotate(245.4deg); }
+  50.00% { transform: translate3d(-78.0px, 0.0px, 0) rotate(270.0deg); }
+  52.78% { transform: translate3d(-76.8px, -5.2px, 0) rotate(294.6deg); }
+  55.56% { transform: translate3d(-73.3px, -10.3px, 0) rotate(313.4deg); }
+  58.33% { transform: translate3d(-67.5px, -15.0px, 0) rotate(326.3deg); }
+  61.11% { transform: translate3d(-59.8px, -19.3px, 0) rotate(335.4deg); }
+  63.89% { transform: translate3d(-50.1px, -23.0px, 0) rotate(342.1deg); }
+  66.67% { transform: translate3d(-39.0px, -26.0px, 0) rotate(347.5deg); }
+  69.44% { transform: translate3d(-26.7px, -28.2px, 0) rotate(352.0deg); }
+  72.22% { transform: translate3d(-13.5px, -29.5px, 0) rotate(356.1deg); }
+  75.00% { transform: translate3d(-0.0px, -30.0px, 0) rotate(360.0deg); }
+  77.78% { transform: translate3d(13.5px, -29.5px, 0) rotate(363.9deg); }
+  80.56% { transform: translate3d(26.7px, -28.2px, 0) rotate(368.0deg); }
+  83.33% { transform: translate3d(39.0px, -26.0px, 0) rotate(372.5deg); }
+  86.11% { transform: translate3d(50.1px, -23.0px, 0) rotate(377.9deg); }
+  88.89% { transform: translate3d(59.8px, -19.3px, 0) rotate(384.6deg); }
+  91.67% { transform: translate3d(67.5px, -15.0px, 0) rotate(393.7deg); }
+  94.44% { transform: translate3d(73.3px, -10.3px, 0) rotate(406.6deg); }
+  97.22% { transform: translate3d(76.8px, -5.2px, 0) rotate(425.4deg); }
+  100.00% { transform: translate3d(78.0px, -0.0px, 0) rotate(450.0deg); }
+}
+
+.koi-status:not(.is-live) * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .koi-status * { animation: none !important; }
+  .koi-fish { transform: translate3d(-64px, 18px, 0) rotate(-14deg); }
+  .koi-ink, .koi-shimmer, .koi-ripple, .koi-petal { display: none; }
+}
+
+.koi-status .koi-content { position: relative; z-index: 1; }
+.koi-status .koi-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.koi-status .koi-when { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 8px; row-gap: 2px; min-width: 0; flex: 1; }
+.koi-status .koi-time { display: block; font-family: 'Helvetica Neue', -apple-system, sans-serif; font-weight: 300; font-size: 32px; line-height: 1; letter-spacing: .01em; color: #1f2828; }
+.koi-status .koi-datebox { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-bottom: 1px; }
+.koi-status .koi-date { font-size: 11px; line-height: 1.3; color: #2f3a3a; letter-spacing: .04em; }
+.koi-status .koi-date small { margin-left: 5px; font-size: 8.5px; letter-spacing: .12em; color: #5d6d6c; }
+.koi-status .koi-meta { font-size: 10px; line-height: 1.3; color: #5a6a69; overflow-wrap: anywhere; }
+.koi-status .koi-place { flex-basis: 100%; margin-top: 5px; font-size: 11px; color: #34403f; letter-spacing: .06em; overflow-wrap: anywhere; }
+.koi-status .koi-metric { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; max-width: 76px; }
+.koi-status .koi-metric-ring { position: relative; width: 48px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.42); }
+.koi-status .koi-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.koi-status .koi-ring-track { fill: none; stroke: rgba(60, 86, 86, .16); stroke-width: 1.6; }
+.koi-status .koi-ring-fill { fill: none; stroke: #8fb3a8; stroke-width: 2; stroke-linecap: round; }
+.koi-status .koi-metric-num { position: relative; font-weight: 400; font-size: 13px; line-height: 1.1; color: #233030; }
+.koi-status .koi-metric-ring small { position: relative; font-size: 8px; line-height: 1.2; color: #5f706f; max-width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.koi-status .koi-metric em { font-style: normal; font-size: 9px; color: #5f706f; letter-spacing: .08em; white-space: nowrap; }
+.koi-status .koi-desc { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.koi-status .koi-desc p { margin: 0; font-size: 11.5px; line-height: 1.75; color: #35403f; overflow-wrap: anywhere; }
+.koi-status .koi-desc p span { margin-right: 6px; font-size: 10px; color: #6a7b79; letter-spacing: .08em; }
+.koi-status .koi-desc p span::after { content: ' ·'; }
+.koi-status .koi-people { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.koi-status .koi-people span { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: #4c5b5a; }
+.koi-status .koi-people i { width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #4a5454, #151a1a); }
+.koi-status .koi-people span:nth-child(2n) i { background: radial-gradient(circle at 35% 35%, #ffffff, #dfe5e4); box-shadow: inset 0 0 0 1px rgba(40,60,60,.25); }
+.koi-status .koi-title { margin-top: 18px; padding-left: 2px; }
+.koi-status .koi-title-name { margin: 0; font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif; font-weight: 500; font-size: 17px; letter-spacing: .14em; color: #1f2828; line-height: 1.4; }
+.koi-status .koi-title small { display: block; margin-top: 2px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 8.5px; letter-spacing: .22em; color: #6b7b7a; }
+.koi-status .koi-inner { position: relative; margin: 12px 66px 0 0; padding: 2px 0 2px 12px; border-left: 1px solid rgba(40, 56, 56, .35); font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif; font-size: 13px; line-height: 1.9; color: #2a3333; overflow-wrap: anywhere; }
+.koi-status .koi-drop { float: left; margin: 2px 6px 0 0; font-size: 26px; line-height: 1; font-weight: 600; color: #1a2020; }
+.koi-status .koi-inner cite { display: block; clear: both; margin-top: 2px; font-style: normal; font-size: 9.5px; color: #6b7b7a; letter-spacing: .1em; font-family: -apple-system, 'PingFang SC', sans-serif; }
+
+/* 设置页「状态栏样式」一行：说明在上，选择在下一行 */
+.status-theme-setting { flex-wrap: wrap; }
+.status-theme-setting > span { display: grid; gap: 3px; min-width: 0; flex: 1 1 100%; }
+.status-theme-setting > span b { font-weight: 600; }
+.status-theme-setting > span small { color: #98919c; font-size: 11px; line-height: 1.45; }
+.status-theme-setting > .mini-segment { flex: 1 1 100%; }
+.status-theme-setting > .mini-segment button { font-size: 11px; }
