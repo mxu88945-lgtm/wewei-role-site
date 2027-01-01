@@ -34,7 +34,7 @@ describe('v498 粘贴的图直接当表情发', () => {
     const send = app.slice(app.indexOf('const sendPastedStickers'), app.indexOf('const filesFromPastedSources'))
     expect(send).toContain('shrinkSticker(file, PASTE_STILL_SIDE, true)')
     expect(send).toContain('PASTE_ANIM_MAX_BYTES')
-    expect(send).toContain("sendPhoneSticker({ name: '表情', ...(anim ? { anim } : {}) }, [image], '[表情]')")
+    expect(send).toContain("sendPhoneSticker({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')")   // v500：原动图存 weijing.stickerAnims，消息只留 animRef
     expect(send).not.toContain('addPhoneStickers')
     expect(app).toContain("if (!phoneGame && !stickerSend) setDraft('')")
   })
@@ -70,7 +70,7 @@ describe('v498 长按表情 →「添加」', () => {
     expect(collect).toContain('box.list.some((item) => item.dataUrl === dataUrl)')
   })
   it('v498 已挪进更早的更新（v499 起）', () => {
-    expect(app).toMatch(/UPDATE_HISTORY[^\n]*\n\s*\["v498"/)
+    expect(app).toMatch(/UPDATE_HISTORY[^\n]*\n(\s*\["v\d+".*\n)*\s*\["v498"/)   // v500：前面又多了 v499，只要 v498 还在历史里
     expect(app).toContain('["v497"')
   })
 })

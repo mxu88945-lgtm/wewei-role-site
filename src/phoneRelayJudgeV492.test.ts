@@ -106,9 +106,11 @@ describe('v492 接力裁判：信号', () => {
   })
   it('越聊越少：补一句的概率随条数下降', () => {
     const history: RelayLine[] = [{ who: 'user', text: '嗯' }, { who: 'shen', text: '今天天气不错' }]
-    const dice = () => 0.25
+    // v500：兜底概率调高（她刚说完才一个人接 0.75；之后 0.62×0.72^(n-1)），仍然越聊越少
+    const dice = () => 0.35
     expect(judgeNextSpeaker({ ...base, history, replies: 1, random: dice }).id).not.toBeNull()
-    expect(judgeNextSpeaker({ ...base, history, replies: 3, random: dice }).id).toBeNull()
+    const later: RelayLine[] = [...history, { who: 'xie', text: '是啊晒被子' }, { who: 'shen', text: '下午去公园' }]
+    expect(judgeNextSpeaker({ ...base, history: later, replies: 3, random: dice }).id).toBeNull()
   })
 })
 

@@ -38,7 +38,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2026-12-31-poll-v499'
+const SERVICE_WORKER_RELEASE = '2027-01-01-poll-v500'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

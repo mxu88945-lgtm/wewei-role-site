@@ -12,7 +12,7 @@ import { durableGet, durableSet } from './persistentStore'
 
 export type PhoneStickerItem = { id: string; name: string; dataUrl: string; ts: number }
 /** 消息上的表情：favId = 她库里的一张；noto = 内置动态表情码点；anim = 粘贴来的原动图；small = 只剩小文字表情。 */
-export type MessageSticker = { name: string; favId?: string; noto?: string; anim?: string; small?: boolean }
+export type MessageSticker = { name: string; favId?: string; noto?: string; anim?: string; /** v500：原动图存在 weijing.stickerAnims 里的 id（不再把大图塞进聊天记录） */ animRef?: string; small?: boolean }
 
 export const PHONE_STICKER_KEY = 'weijing.phoneStickers'
 export const STICKER_ANIM_MAX_BYTES = 3 * 1024 * 1024
@@ -261,11 +261,11 @@ export function pastedImageSources(html: string | null | undefined): string[] {
 
 type CollectableMessage = { role: string; text?: string; sticker?: MessageSticker; images?: ReadonlyArray<{ dataUrl: string }> }
 /** 长按这条消息能不能「添加到表情」：saved = 已经在收藏里；dataUrl = 要存的那张（动图优先）；null = 不是表情 / 内置表情 / 读不到图。 */
-export function stickerToCollect(message: CollectableMessage, favs: readonly PhoneStickerItem[]): { saved: true } | { saved: false; dataUrl: string } | null {
+export function stickerToCollect(message: CollectableMessage, favs: readonly PhoneStickerItem[], resolveAnim: (id: string) => string = () => ''): { saved: true } | { saved: false; dataUrl: string } | null {
   const sticker = message.sticker
   if (sticker) {
     if (sticker.favId && favs.some((item) => item.id === sticker.favId)) return { saved: true }
-    const src = sticker.anim || message.images?.[0]?.dataUrl || ''
+    const src = sticker.anim || (sticker.animRef ? resolveAnim(sticker.animRef) : '') || message.images?.[0]?.dataUrl || ''
     if (!src.startsWith('data:image/')) return null
     if (favs.some((item) => item.dataUrl === src)) return { saved: true }
     return { saved: false, dataUrl: src }

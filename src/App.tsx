@@ -82,6 +82,7 @@ import { buildPhoneAdminNote, stripPhoneAdminTags, phoneAdminIds, phoneAdminMess
 import { applyPhoneRecall, canRecallPhoneMessage, carryPhoneRecalls, phoneRecallEditableText, sweepRecalledRedPackets, PHONE_RECALL_NOTICE } from './phoneRecall'
 import { PHONE_MUTE_DURATIONS, isPhoneMuted, mergeMuteLines, createPhoneMute, mutedIds, nextMuteExpiry, phoneMuteMessage, phoneMuteRemaining, sweepPhoneMutes, type PhoneMuteMap } from './phoneMute'
 import { PhoneStickerPanel, PhoneStickerView } from './PhoneStickerPanel'
+import { extractInlineAnims, peekStickerAnim, putStickerAnims, saveStickerAnim } from './stickerAnims'
 import { NOTO_ANIM_RECENT, PASTE_ANIM_MAX_BYTES, PASTE_STILL_SIDE, STICKER_NAME_MAX, isMaybeAnimated, loadPhoneStickers, looksLikeImage, phoneStickerNote, pickSticker, readDataUrl, savePhoneStickers, shrinkSticker, splitStickerSegments, stickerFromFile, stickerPreviewText, stickerToken, type MessageSticker, type PhoneStickerItem, PHONE_NOTO, collectedSticker, imageFilesFromTransfer, pastedImageSources, stickerToCollect } from './phoneStickers'
 import { usePhoneLongPress, type PhoneMenuAnchor } from './usePhoneLongPress'
 import { NOTICE_DURATIONS, activeNotice, noticeRemaining, buildNoticeNote, findAtMentionIds, queueSummons, parsePhoneQuit, parsePhoneKick, parsePhoneVote, kickPassed, findNamedParticipantIds, cleanPhoneOutput, phoneGroupDisplayTitle, phoneStreamPreview, containsPhoneReasoning, phoneFinalGuard, buildPhoneArchive, buildPhoneGroupBackground, phoneBindingCandidates, buildPhoneRealWorldNote, parsePhoneLockCommand, buildPhoneLockBreachNote, type PhoneLockState, type PhoneLockBreach, phoneCharacter, phoneModeRules, stripPhoneQuitTag, stripPhoneKickTag, computeStoryUpdates, resetStorySeenForBindingChanges, storyUpdateNotice, buildStoryUpdateNote } from './phoneGroup'
@@ -952,6 +953,20 @@ function App() {
     if (!restored.length) return
     setCharacters(fixed)
     window.setTimeout(() => window.alert(`已从聊天记录找回开场白：${restored.join('、')}`), 300)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistenceReady])
+  // v500：v498 粘贴表情把 ≤1MB 原动图存在每条消息里（sticker.anim），整份聊天记录每次写库都拖着它们 → 卡。
+  // 启动读完库后搬到 weijing.stickerAnims（存好了才把消息里的换成 animRef；没存进去就原样不动）。只跑一次。
+  const inlineAnimMoveRanRef = useRef(false)
+  useEffect(() => {
+    if (!persistenceReady || inlineAnimMoveRanRef.current) return
+    inlineAnimMoveRanRef.current = true
+    const found = extractInlineAnims(conversationsRef.current)
+    if (!found.moved) return
+    void putStickerAnims(found.anims).then((ok) => {
+      if (!ok) return
+      setConversations((current) => extractInlineAnims(current).conversations)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistenceReady])
   // v390：删卡后留在群聊里的幕后手记/对话记忆，导入同名新卡后自动改挂过去（只有一张同名卡时）。
@@ -5497,8 +5512,10 @@ function App() {
       try {
         const still = await shrinkSticker(file, PASTE_STILL_SIDE, true)
         const anim = isMaybeAnimated(file) && file.size <= PASTE_ANIM_MAX_BYTES ? await readDataUrl(file) : ''
+        // v500：原动图存 weijing.stickerAnims（按内容去重，只写这一次），消息上只留 id——不再让每次写聊天记录都拖着几百 KB 的图。
+        const animRef = anim ? await saveStickerAnim(anim) : ''
         const image: ChatImage = { id: crypto.randomUUID(), dataUrl: still.dataUrl, width: still.width, height: still.height }
-        sendPhoneSticker({ name: '表情', ...(anim ? { anim } : {}) }, [image], '[表情]')
+        sendPhoneSticker({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')
       } catch { flashPhoneToast('这张没发出去，换一张试试') }
       if (index < images.length - 1) await new Promise((resolve) => setTimeout(resolve, 60))
     }
@@ -7688,7 +7705,7 @@ function App() {
       const cleaned = target.role === 'assistant' ? cleanPhoneOutput(target.text) : target.text
       const marked = Boolean(activeConversation.bookmarks?.[String(target.id)])
       const isLast = target.id === messages[messages.length - 1]?.id
-      const collect = target.phoneNotice ? null : stickerToCollect(target, phoneStickers)
+      const collect = target.phoneNotice ? null : stickerToCollect(target, phoneStickers, peekStickerAnim)
       const items = [
         ...(collect ? [{ key: 'sticker-add', label: collect.saved ? '已添加' : '添加', onSelect: () => { if (collect.saved) flashPhoneToast('已经在你的表情里了'); else void collectPhoneSticker(collect.dataUrl) } }] : []),
         { key: 'copy', label: '复制', onSelect: () => void copyMessage({ ...target, text: cleaned }) },
@@ -7760,6 +7777,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v499", "💌 他主动发来的话，一定会出现在窗口里：锁屏弹出来的「他想你了」那条，不管点没点通知、怎么打开 App，都会按推送时间补进他的独立窗口；「TA 会主动来找你」关掉后，他就真的不再自己发了（你们约好的事照常）。"],
   ["v498", "😊 表情像微信一样，点了直接发：在微信输入法里点表情（或复制一张表情），到小手机输入框长按「粘贴」就直接发出去；长按聊天里的表情点「添加」，就存进你的表情了。"],
   ["v497", "📢 论坛和群聊打通了：你在论坛发新帖，群里会出一行提醒；群友聊天时知道最近 24 小时论坛上谁评论了什么，更早的帖子聊到时也能想起来。"],
   ["v496", "🧧 以前撤回的红包也收回了：v495 之前撤回的红包不再挂在群里，群友也不会再看到它的发送人和祝福语。"],
@@ -7814,7 +7832,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v499 · 2026.12.31</small><p className="update-highlight">💌 他主动发来的话，一定会出现在窗口里</p><small className="update-latest">锁屏弹出来的「他想你了」那条，不管点没点通知、怎么打开 App，都会按推送时间补进他的独立窗口；「TA 会主动来找你」关掉后，他就真的不再自己发了（你们约好的事照常）。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v500 · 2027.01.01</small><p className="update-highlight">💬 群里又热闹了，也不那么卡了</p><small className="update-latest">你在群里说一句，不再只有一个人回完就冷场；粘贴发的表情动图单独存放，聊天记录变轻，打字、滚动、回复时都更顺。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

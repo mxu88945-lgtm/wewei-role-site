@@ -1,3 +1,7 @@
+// v500：这些用例的时间都写在 2026 年 12 月；跨年后标签会带「2026年」（这是对的：不是今年的日期要写年份），所以把「现在」钉在 2026-12-20。
+import { afterAll as pinAfterAll, beforeAll as pinBeforeAll, vi as pinVi } from 'vitest'
+pinBeforeAll(() => { pinVi.useFakeTimers({ toFake: ['Date'] }); pinVi.setSystemTime(new Date(2026, 11, 20, 12, 0)) })
+pinAfterAll(() => { pinVi.useRealTimers() })
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { buildWakePackage, isWakeSkipText, pullRoleWakeInbox, wakeHistoryRows, wakeTimedRecent, WAKE_PUSH_RULE, setStoryWakeSnapshot, getStoryWakeSnapshot } from './roleWake'
@@ -95,8 +99,8 @@ describe('接线（静态）', () => {
     expect(app).toContain('getStoryWakeSnapshot(conversation.id)?.system || personaSummary')
   })
   it('版本号三处', () => {
-    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v499'")
-    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v499')
-    expect(app).toContain('当前版本：v499')
+    expect(readFileSync('public/sw.js', 'utf8')).toContain("const CACHE_NAME = 'weijing-shell-v500'")
+    expect(readFileSync('src/main.tsx', 'utf8')).toContain('v500')
+    expect(app).toContain('当前版本：v500')
   })
 })

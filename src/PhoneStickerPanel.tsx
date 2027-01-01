@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { PhoneEmojiPanel } from './PhoneWechat'
+import { useStickerAnim } from './stickerAnims'
 import { NOTO_CREDIT, NOTO_HOSTS, PHONE_NOTO, notoByCode, notoChar, notoUrl, type MessageSticker, type PhoneStickerItem } from './phoneStickers'
 
 /**
@@ -86,7 +87,8 @@ export function PhonePasteSheet({ urls, onSend, onClose }: { urls: string[]; onS
 export function PhoneStickerView({ sticker, stickers, still, animate = true }: { sticker: MessageSticker; stickers: PhoneStickerItem[]; still?: string; animate?: boolean }) {
   const [host, setHost] = useState(0)
   const fav = sticker.favId ? stickers.find((item) => item.id === sticker.favId) : undefined
-  const src = fav?.dataUrl || sticker.anim || still
+  const refAnim = useStickerAnim(sticker.animRef)   // v500：粘贴表情的原动图单独存，读到前先显示静图
+  const src = fav?.dataUrl || sticker.anim || refAnim || still
   if (src) return <img className="pwx-sticker-img" src={src} alt={sticker.name || '表情'} decoding="async" draggable={false} />
   const noto = notoByCode(sticker.noto)
   if (noto) {

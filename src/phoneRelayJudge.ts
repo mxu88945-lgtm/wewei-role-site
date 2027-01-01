@@ -20,6 +20,28 @@ export const RELAY_MIN = 2
 export const RELAY_MAX_LIMIT = 12
 /** 同两个人来回最多几条（A B A B = 4）。 */
 export const RELAY_PINGPONG_MAX = 4
+/**
+ * v500 群里太安静（她真机 2027-01-01：她发一句，一个人回完就没人接了）。
+ * v492 的兜底「顺嘴补一句」只有 0.32（第 n 条 ×0.6^(n-1)），上一条没点名、没问句、跟谁都不沾边时，
+ * 她一句话有约七成只换来一个人回——比 v417（第一条后 0.72 有人接）安静一大截。
+ * 现在：她刚说完、才一个人回过（还没两个人接她的话）→ 0.75 有人再接；之后 0.62×0.72^(n-1)（0.62 / 0.45 / 0.32 / 0.23…）；话题相关 0.5→0.7。
+ * 点名 / 拌嘴 / 问她就停 / 上限这些规则不变。
+ */
+export const RELAY_FILLER_AFTER_USER = 0.75
+export const RELAY_FILLER_BASE = 0.62
+export const RELAY_FILLER_DECAY = 0.72
+export const RELAY_TOPIC_BASE = 0.7
+/** 给定这一轮已说条数 + 她之后有几条群友发言，兜底接话的概率。 */
+export function relayFillerChance(replies: number, sinceUser: number) {
+  if (sinceUser >= 1 && sinceUser < 2) return RELAY_FILLER_AFTER_USER
+  return RELAY_FILLER_BASE * Math.pow(RELAY_FILLER_DECAY, Math.max(0, replies - 1))
+}
+/** 末尾连着几条群友发言（到她最后一句为止；历史里没有她就返回全部条数）。 */
+export function linesSinceUser(history: RelayLine[]) {
+  let n = 0
+  for (let i = history.length - 1; i >= 0 && history[i].who !== 'user'; i -= 1) n += 1
+  return n
+}
 
 export type RelayStyle = 'answer' | 'banter' | 'add_on'
 export type RelayReason = 'named_question' | 'named_tease' | 'named' | 'retort' | 'group_question' | 'user_named' | 'topic' | 'filler'
@@ -218,10 +240,11 @@ export function judgeNextSpeaker(input: {
     const score = own ? topicOverlap(own.text, lastText) : 0
     if (score > bestScore) { best = item.id; bestScore = score }
   }
-  if (best && roll(0.5 * decay * pairFactor(best))) return make(best, 'add_on', 'topic')
-  // 6. 顺嘴补一句（越聊越少；她刚被问到就更少）
+  if (best && roll(RELAY_TOPIC_BASE * decay * pairFactor(best))) return make(best, 'add_on', 'topic')
+  // 6. 顺嘴补一句（越聊越少；她刚说完、才一个人接过时更容易有第二个人接）
   const filler = rankByActivity(candidates.filter((item) => !pairBlocked(item.id)), history, spoken, rand)[0]
-  if (filler && roll(0.32 * Math.pow(0.6, Math.max(0, input.replies - 1)))) return make(filler, 'add_on', 'filler')
+  const sinceUser = history.some((line) => line.who === 'user') ? linesSinceUser(history) : Infinity
+  if (filler && roll(relayFillerChance(input.replies, sinceUser))) return make(filler, 'add_on', 'filler')
   return { id: null, reason: 'no_trigger' }
 }
 

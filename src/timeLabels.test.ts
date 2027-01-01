@@ -1,3 +1,7 @@
+// v500：这些用例的时间都写在 2026 年 12 月；跨年后标签会带「2026年」（这是对的：不是今年的日期要写年份），所以把「现在」钉在 2026-12-20。
+import { afterAll as pinAfterAll, beforeAll as pinBeforeAll, vi as pinVi } from 'vitest'
+pinBeforeAll(() => { pinVi.useFakeTimers({ toFake: ['Date'] }); pinVi.setSystemTime(new Date(2026, 11, 20, 12, 0)) })
+pinAfterAll(() => { pinVi.useRealTimers() })
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import type { Character } from './characterCard'
