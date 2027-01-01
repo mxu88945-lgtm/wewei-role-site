@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useVisibleViewportBox } from './useVisibleViewportBox'
-import { TAKEOUT_SHOPS, TAKEOUT_STAGES, takeoutCart, takeoutClock, takeoutEtaAt, takeoutProgress, type TakeoutItem, type TakeoutOrder } from './phoneTakeout'
+import { TAKEOUT_SHOPS, TAKEOUT_STAGES, takeoutCart, takeoutPinText, type TakeoutPinEntry, takeoutClock, takeoutEtaAt, takeoutProgress, type TakeoutItem, type TakeoutOrder } from './phoneTakeout'
 
 export type TakeoutSendInput = { toId: string; shop: string; items: TakeoutItem[]; total: number; note: string }
 
@@ -84,5 +84,43 @@ export function TakeoutCard({ order, onReceived }: { order: TakeoutOrder; onRece
     <ol className="takeout-steps" aria-label={`进度：${progress.stage}`}>{TAKEOUT_STAGES.map((stage, index) => <li key={stage} className={index < progress.step ? 'passed' : index === progress.step ? 'now' : ''}><i /><span>{TAKEOUT_STEP_LABELS[index]}</span></li>)}</ol>
     <div className="takeout-card-foot">{progress.delivered ? `已送达 · ${takeoutClock(takeoutEtaAt(order))}` : `${progress.stage} · 预计 ${takeoutClock(takeoutEtaAt(order))} 送达`}</div>
     {progress.delivered && order.toId === 'user' && onReceived && (order.received ? <span className="takeout-received">已签收</span> : <button type="button" className="takeout-receive" onClick={onReceived}>收到啦</button>)}
+  </div>
+}
+
+/**
+ * v505 右上角外卖小窗（照顾祁砚的任务卡小窗 #reminder-pin：右上角、圆角小卡、点一下跳回卡片、小窗里直接「完成」）。
+ * 多单显示最前面那单 + 「+N」；送达没签收 → 醒目（强调色描边 + 呼吸），按钮「确认收货」一键完成。
+ * 右边的身份小圆点（.pwx-altf）挡在同一高度时，小窗往左让开。
+ */
+export function TakeoutPin({ entries, stacked, onJump, onReceive }: { entries: TakeoutPinEntry[]; stacked: number; onJump: (messageId: number) => void; onReceive: (messageId: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [dodge, setDodge] = useState(false)
+  const first = entries[0]
+  useEffect(() => {
+    if (!first) return
+    const check = () => {
+      const pin = box.current?.getBoundingClientRect()
+      const dot = document.querySelector('.pwx-altf')?.getBoundingClientRect()
+      if (!pin) return
+      const hit = Boolean(dot && dot.width > 0 && dot.left > window.innerWidth / 2 && dot.bottom > pin.top - 4 && dot.top < pin.bottom + 4)
+      setDodge((current) => current === hit ? current : hit)
+    }
+    check()
+    const dot = document.querySelector('.pwx-altf')
+    const observer = typeof MutationObserver === 'undefined' || !dot ? null : new MutationObserver(check)
+    observer?.observe(dot!, { attributes: true, attributeFilter: ['style', 'class'] })
+    window.addEventListener('resize', check)
+    return () => { observer?.disconnect(); window.removeEventListener('resize', check) }
+  }, [first, stacked])
+  if (!first) return null
+  const text = takeoutPinText(first)
+  const more = entries.length - 1
+  return <div ref={box} className={`pwx-takeout-pin${dodge ? ' dodge' : ''}${stacked ? ` stacked-${Math.min(2, stacked)}` : ''}`} role="status" aria-live="polite">
+    <div className={`pwx-pin-card${first.awaiting ? ' due' : ''}`} role="button" tabIndex={0} aria-label={`${text.title}，${text.status}，点一下跳到外卖卡片`} onClick={() => onJump(first.messageId)} onKeyDown={(event) => { if (event.key === 'Enter') onJump(first.messageId) }}>
+      <div className="pwx-pin-top"><span className="pwx-pin-text">{text.title}</span>{more > 0 && <em className="pwx-pin-more">+{more}</em>}</div>
+      <div className="pwx-pin-row"><span className="pwx-pin-status">{first.awaiting ? '⏰ 已送达' : text.status}</span>
+        {first.awaiting && <button type="button" className="pwx-pin-done" onClick={(event) => { event.stopPropagation(); onReceive(first.messageId) }}>确认收货</button>}</div>
+      {first.awaiting && <small className="pwx-pin-hint">外卖已送达，还没确认收货</small>}
+    </div>
   </div>
 }

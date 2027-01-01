@@ -151,10 +151,101 @@ export function buildTakeoutDeliveredNote(orders: TakeoutOrder[], userName: stri
   return `【外卖送到了·私下】${orders.map((order) => (order.fromName && order.fromName !== userName ? `你收到了${order.fromName}给你点的「${order.shop}」${takeoutItemsText(order.items)}，已经送到你手上了${order.note ? `（${order.fromName}的备注：${order.note}）` : ''}` : `你收到了${userName}给你点的「${order.shop}」${takeoutItemsText(order.items)}，已经送到你手上了${order.note ? `（她的备注：${order.note}）` : ''}`)).join('；')}。这条回复里自然地道谢或反应一下（吃没吃、好不好吃、嘴硬都行），不用写系统字样。`
 }
 
-/** 进模型记录的中性一行（群友都看得到群里的外卖）。 */
+/** 进模型记录的中性一行（群友都看得到群里的外卖）。v505 送到她手上还没点签收的标「她还没点签收」。 */
 export function takeoutHistoryText(order: TakeoutOrder, now = Date.now()) {
   const progress = takeoutProgress(order, now)
-  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 金币${order.credit && order.fromId !== 'user' ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : ''}）`
+  return `【外卖】${order.fromName} 给 ${order.toName} 点了 ${order.shop}：${takeoutItemsText(order.items)}，共 ${order.total} 金币${order.credit && order.fromId !== 'user' ? '（赊账）' : ''}${order.note ? `，备注：${order.note}` : ''}，预计 ${takeoutClock(takeoutEtaAt(order))} 送达（当前状态：${progress.stage}${progress.delivered && order.received ? '，她已签收' : progress.delivered && order.toId === 'user' ? '，她还没点签收' : ''}）`
+}
+
+// ───── v505 右上角外卖小窗 + 阶段灰字（照顾祁砚的任务卡小窗）─────
+/** 小窗 / 提醒只看最近 24 小时的单（老版本留下的陈年单不冒出来）。 */
+export const TAKEOUT_PIN_WINDOW_MS = 24 * 3600_000
+/** 什么时候提醒：出餐（第 1 格）、开始配送（第 3 格）、送达（第 4 格）。 */
+const NOTICE_STEPS = [1, 3, 4] as const
+export const takeoutStageAt = (order: Pick<TakeoutOrder, 'at' | 'etaMin'>, step: number) => order.at + STAGE_AT[step] * Math.max(1, order.etaMin * 60_000)
+const whoLine = (order: TakeoutOrder) => order.toId === 'user' ? `${order.fromName}给你点的${order.shop}` : order.fromId === 'user' ? `你给${order.toName}点的${order.shop}` : `${order.fromName}给${order.toName}点的${order.shop}`
+/** 她还没签收的送达单（只有点给她的才要签收）。 */
+export const takeoutAwaitingReceipt = (order: TakeoutOrder, now = Date.now()) => order.toId === 'user' && !order.received && takeoutProgress(order, now).delivered
+
+export type TakeoutPinEntry = { messageId: number; order: TakeoutOrder; stage: TakeoutStage; delivered: boolean; awaiting: boolean }
+/** 小窗里的单：还在路上的，和送到她手上还没签收的；没签收的排最前（醒目），其余按下单时间新到旧。 */
+export function takeoutPinEntries(messages: Array<{ id: number; takeout?: TakeoutOrder; phoneRecall?: unknown }>, now = Date.now()): TakeoutPinEntry[] {
+  const list: TakeoutPinEntry[] = []
+  for (const message of messages) {
+    const order = message.takeout
+    if (!order || message.phoneRecall || now - order.at > TAKEOUT_PIN_WINDOW_MS || order.at > now + 60_000) continue
+    const progress = takeoutProgress(order, now)
+    const awaiting = takeoutAwaitingReceipt(order, now)
+    if (progress.delivered && !awaiting) continue
+    list.push({ messageId: message.id, order, stage: progress.stage, delivered: progress.delivered, awaiting })
+  }
+  return list.sort((a, b) => Number(b.awaiting) - Number(a.awaiting) || b.order.at - a.order.at)
+}
+/** 小窗第一行 / 第二行的字。 */
+export function takeoutPinText(entry: TakeoutPinEntry) {
+  return { title: `🛵 ${whoLine(entry.order)}`, status: entry.awaiting ? '外卖已送达，还没确认收货' : `${entry.stage} · 预计 ${takeoutClock(takeoutEtaAt(entry.order))}` }
+}
+
+export type TakeoutStageNotice = { key: string; messageId: number; at: number; step: number; text: string; receive: boolean }
+/**
+ * 已经走过的阶段灰字（出餐 / 开始配送 / 送达），按时间算出来、不存进消息，所以不进模型上下文、也不触发谁回复。
+ * 送达那行：点给她且没签收 → 带「点这里确认收货」。签收之后送达那行还在（不带按钮）。
+ */
+export function takeoutStageNotices(messages: Array<{ id: number; takeout?: TakeoutOrder; phoneRecall?: unknown }>, now = Date.now()): TakeoutStageNotice[] {
+  const out: TakeoutStageNotice[] = []
+  for (const message of messages) {
+    const order = message.takeout
+    if (!order || message.phoneRecall || now - order.at > TAKEOUT_PIN_WINDOW_MS) continue
+    for (const step of NOTICE_STEPS) {
+      const at = takeoutStageAt(order, step)
+      if (at > now) continue
+      const receive = step === 4 && order.toId === 'user' && !order.received
+      const text = step === 1 ? `🛵 ${whoLine(order)} · 商家已出餐` : step === 3 ? `🛵 ${whoLine(order)} · 骑手开始配送，预计 ${takeoutClock(takeoutEtaAt(order))} 送达` : `🛵 ${whoLine(order)} · 已送达${order.toId === 'user' && order.received ? '，你已确认收货' : ''}`
+      out.push({ key: `${order.id}:${step}`, messageId: message.id, at, step, text, receive })
+    }
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
+/**
+ * 每行灰字挂在哪条消息后面：那个时间点之前的最后一条消息（不早于外卖卡片本身）。
+ * messageAt 拿每条消息的时间（消息 id 是时间戳）；拿不到时间的消息跳过。返回 消息 id → 灰字列表。
+ */
+export function takeoutNoticeAnchors(messages: Array<{ id: number }>, notices: TakeoutStageNotice[], messageAt: (message: { id: number }) => number | undefined) {
+  const anchors = new Map<number, TakeoutStageNotice[]>()
+  for (const notice of notices) {
+    const cardIndex = messages.findIndex((message) => message.id === notice.messageId)
+    if (cardIndex < 0) continue
+    let anchor = cardIndex
+    for (let index = cardIndex + 1; index < messages.length; index += 1) {
+      const at = messageAt(messages[index])
+      if (at === undefined) continue
+      if (at <= notice.at) anchor = index
+      else break
+    }
+    const id = messages[anchor].id
+    anchors.set(id, [...(anchors.get(id) || []), notice])
+  }
+  return anchors
+}
+/** 下一次有阶段变化的时间（小窗 / 灰字只在这时候刷新），没有就 undefined。 */
+export function nextTakeoutChangeAt(messages: Array<{ id?: number; takeout?: TakeoutOrder }>, now = Date.now()) {
+  let next: number | undefined
+  for (const message of messages) {
+    const order = message.takeout
+    if (!order || now - order.at > TAKEOUT_PIN_WINDOW_MS) continue
+    for (let step = 1; step < STAGE_AT.length; step += 1) { const at = takeoutStageAt(order, step); if (at > now && (next === undefined || at < next)) next = at }
+  }
+  return next
+}
+
+/** 送达提醒只弹一次：记在本机的 order.id 列表（最多留 60 个）。 */
+export const TAKEOUT_NOTIFIED_KEY = 'wj.takeoutDeliveredNotified'
+export function readTakeoutNotified(raw: string | null): string[] {
+  try { const value = JSON.parse(raw || '[]'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(-60) : [] } catch { return [] }
+}
+/** 哪些点给她的单刚送达、还没签收、也还没提醒过。 */
+export function takeoutDeliveryAlerts(messages: Array<{ id: number; takeout?: TakeoutOrder; phoneRecall?: unknown }>, notified: string[], now = Date.now()) {
+  return takeoutPinEntries(messages, now).filter((entry) => entry.awaiting && !notified.includes(entry.order.id))
 }
 
 /** 她发的外卖消息正文（真正显示的是卡片；正文给 @ 叫人和旧版本兜底用）。 */
