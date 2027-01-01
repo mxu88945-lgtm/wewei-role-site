@@ -102,7 +102,7 @@ describe('v500 粘贴表情原动图不进聊天记录', () => {
   it('接线：粘贴发表情只存 animRef；启动搬旧数据；表情气泡按 animRef 显示动图', () => {
     const app = readFileSync('src/App.tsx', 'utf8')
     expect(app).toContain("const animRef = anim ? await saveStickerAnim(anim) : ''")
-    expect(app).toContain("sendPhoneSticker({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')")
+    expect(app).toContain("sendPhoneStickerRef.current({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')")
     expect(app).not.toContain("sendPhoneSticker({ name: '表情', ...(anim ? { anim } : {}) }")
     expect(app).toMatch(/extractInlineAnims\(conversationsRef\.current\)[\s\S]{0,200}putStickerAnims\(found\.anims\)/)
     const view = readFileSync('src/PhoneStickerPanel.tsx', 'utf8')

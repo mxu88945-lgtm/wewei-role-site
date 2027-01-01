@@ -944,6 +944,8 @@ button { cursor: pointer; }
 .phone-system-notice.deletable > span { flex: 1; min-width: 0; }
 .phone-notice-delete { flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center; padding: 0; background: rgba(255,255,255,.5); color: rgba(90,74,102,.7); font-size: 15px; line-height: 1; cursor: pointer; }
 .phone-notice-delete:active { transform: scale(.92); background: rgba(255,255,255,.8); }
+.phone-notice-retry { flex: 1; min-width: 0; border: 0; padding: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: center; cursor: pointer; text-decoration: underline dotted rgba(90,74,102,.45); text-underline-offset: 3px; -webkit-tap-highlight-color: transparent; }
+.phone-notice-retry:active { opacity: .6; }
 .phone-group-toggle { padding: 14px 16px; border-radius: 20px; gap: 12px; }
 .phone-group-toggle > button.switch { width: 50px; min-height: 30px; height: 30px; padding: 3px; flex: 0 0 50px; }
 .phone-group-toggle .switch span { width: 24px; height: 24px; }

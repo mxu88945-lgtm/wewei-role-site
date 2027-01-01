@@ -34,7 +34,7 @@ describe('v498 粘贴的图直接当表情发', () => {
     const send = app.slice(app.indexOf('const sendPastedStickers'), app.indexOf('const filesFromPastedSources'))
     expect(send).toContain('shrinkSticker(file, PASTE_STILL_SIDE, true)')
     expect(send).toContain('PASTE_ANIM_MAX_BYTES')
-    expect(send).toContain("sendPhoneSticker({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')")   // v500：原动图存 weijing.stickerAnims，消息只留 animRef
+    expect(send).toContain("sendPhoneStickerRef.current({ name: '表情', ...(animRef ? { animRef } : {}) }, [image], '[表情]')")   // v500：原动图存 weijing.stickerAnims，消息只留 animRef
     expect(send).not.toContain('addPhoneStickers')
     expect(app).toContain("if (!phoneGame && !stickerSend) setDraft('')")
   })

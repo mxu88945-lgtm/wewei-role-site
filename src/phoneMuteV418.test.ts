@@ -122,7 +122,7 @@ describe('v418 禁言中的人不进任何挑人', () => {
     expect(app).toContain('phoneMuteDropRef.current.add(`${conversationId}:${targetId}`)')
     expect(app).toContain('if (controller.signal.aborted) {\n        if (mutedAway()) return nextMessages')
     expect(app).toContain('if (phoneMuteDroppedRef.current === conversation.id) {')
-    expect(app).toContain('groupMessages = mergeMuteLines(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)\n      const next = await generateAssistant(')
+    expect(app).toContain('groupMessages = mergeMuteLines(groupMessages, conversationsRef.current.find((item) => item.id === conversation.id)?.messages)\n      const speakerChannel = conversationApiFor(')   // v502 先看渠道收不收图，再 let next = await generateAssistant(
   })
   it('接线：打开群聊就检查到期，开着时到点自动收', () => {
     expect(app).toContain('sweepPhoneMuteExpiry(muteConversationId)')

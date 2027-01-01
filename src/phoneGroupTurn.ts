@@ -15,6 +15,8 @@ export const PHONE_GROUP_SKIP = '[不接话]'
 /** 连发：她最后一次发送 / 打字后等 3 秒；从第一条算起最多等 15 秒。 */
 export const PHONE_BURST_MS = 3000
 export const PHONE_BURST_MAX_MS = 15000
+/** v502 她的连发在等上一轮收完：等过这么久（上一轮卡住）就强行收掉上一轮再回她。 */
+export const PHONE_BURST_STUCK_MS = 25000
 
 export type PhoneTurnPlan = { mode: 'mention' | 'natural' | 'none'; order: string[]; banter: boolean }
 
