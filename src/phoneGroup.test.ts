@@ -232,7 +232,8 @@ describe('phone group toggles and story-update alerts', () => {
     expect(noKick).not.toContain('踢人')
     expect(noKick).toContain('8. 退群权')
     const none = phoneModeRules('谢聿衡', ['谢聿衡'], '惟惟', { allowQuit: false, allowKick: false, allowForumShare: false })
-    expect(none).not.toMatch(/退群|踢人|转发论坛|\n8\./)
+    expect(none).not.toMatch(/退群|踢人|转发论坛|\n9\./)
+    expect(none).toContain('8. 别当嘱咐机')   // v503 加在最后
     expect(phoneModeRules('谢聿衡', ['谢聿衡'], '惟惟', { allowQuit: false, allowKick: false })).toContain('8. 转发论坛')
     expect(none).toContain('7. 锁屏权')
   })

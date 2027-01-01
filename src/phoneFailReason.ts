@@ -34,7 +34,8 @@ export function worthRetryWithoutImages(message: string) {
 /** v502 一轮没人接上时那行灰字（点一下重试）。names = 没连上的人（按顺序，去重）。 */
 export function phoneRoundFailText(names: readonly string[], reason: string) {
   const who = [...new Set(names.filter(Boolean))]
-  const head = who.length === 0 ? '这轮没人接上' : who.length <= 2 ? `${who.join('、')}没连上` : `${who.slice(0, 2).join('、')}等 ${who.length} 人没连上`
+  const verb = /不接话|空内容/.test(reason) ? '没回出来' : '没连上'   // v503 连上了但只回 [不接话] / 空的，不说「没连上」
+  const head = who.length === 0 ? '这轮没人接上' : who.length <= 2 ? `${who.join('、')}${verb}` : `${who.slice(0, 2).join('、')}等 ${who.length} 人${verb}`
   return `⚠️ ${head}（${reason || '请求失败'}）· 点一下重试`
 }
 
@@ -73,4 +74,21 @@ export function phoneRetryCallers(
     if (quotedId && !quoted.includes(quotedId)) quoted.push(quotedId)
   }
   return { mentionedIds: ids, quotedIds: quoted, everyone }
+}
+
+/**
+ * v503 她说了话、这一轮却一个看得见的回复都没有：灰字括号里写什么。
+ * 顺序：有人报错 → 报错原因；有人回了空内容（只有心声 / 格式）；回复全是重复的嘱咐被拦下；都回了 [不接话]；其余（没发出去）。
+ */
+export function phoneSilentReason(input: { failures: number; lastFailReason?: string; empties?: number; careDrops?: number; skips?: number }, short: (message: string) => string) {
+  if (input.failures > 0) return short(input.lastFailReason || '') || '请求失败'
+  if ((input.empties || 0) > 0) return '回复是空的（只写了心声 / 格式）'
+  if ((input.careDrops || 0) > 0) return '回的全是重复的嘱咐，被拦下了'
+  if ((input.skips || 0) > 0) return '大家这轮都没接话'
+  return '没回出来'
+}
+
+/** v503 一轮结束该不该补那行可点重试的灰字：她说了话（或 @ 了人）、没被她自己打断、一条看得见的回复都没有、群里也还没有这一轮的「没连上」灰字。 */
+export function phoneTurnNeedsRetryNotice(input: { userTurn: boolean; ordered?: boolean; stopped: boolean; replies: number; failShown: boolean }) {
+  return input.userTurn && !input.ordered && !input.stopped && input.replies === 0 && !input.failShown
 }

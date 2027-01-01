@@ -211,6 +211,10 @@ export function isPhoneMentionOnly(text: string, participants: Array<{ id: strin
 export function phoneSummonNudge(userName: string) {
   return `${userName}在群里 @ 了你，接着最近的聊天回她。`
 }
+/** v503 她刚说了话、这一轮还没人开口，被挑到的人回了 [不接话] / 空内容：再请一次时挂的一句。 */
+export function phoneMustReplyNudge(userName: string) {
+  return `${userName}刚在群里说了话，还没人回她。你直接回她一两句，一句一行，不许只回 [不接话]。`
+}
 /** 被 @ 的人回了 [不接话]：再请一次时挂的一句。 */
 export function phoneMentionRetryNudge(userName: string) {
   return `${userName}在群里 @ 了你，直接回她，一句一行。`

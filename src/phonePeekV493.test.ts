@@ -198,7 +198,7 @@ describe('v493 界面和接线', () => {
 
   it('「让 TA 知道」走本轮请求尾巴（phoneNudge），不进开头 system；带出去后清掉', () => {
     expect(app).toContain("const peekNote = dm && !options.continueWithoutUser && !options.nudge ? phonePeekAwareNote(readPeekStore(), speakerId, identity.name, Date.now()) : ''")
-    expect(app).toContain("const nudge = peekNote ? [baseNudge, peekNote].filter(Boolean).join('\\n') : baseNudge")
+    expect(app).toContain("const nudge = [baseNudge, peekNote, careNote].filter(Boolean).join('\\n')")   // v503 多了一句防模板嘱咐
     expect(app).toContain('if (peekNote) writePeekStore(clearPeekPending(readPeekStore(), speakerId))')
     const presetStart = app.indexOf('const phonePreset = isPhone ?')
     expect(app.slice(presetStart, presetStart + 12000)).not.toContain('phonePeekAwareNote')

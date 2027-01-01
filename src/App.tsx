@@ -65,8 +65,9 @@ import { PhoneChatInfo, type PhoneInfoModels } from './PhoneChatInfo'
 import { PhonePeek, type PeekPhase } from './PhonePeek'
 import { buildPhonePeekMessages, clearPeekPending, parsePhonePeek, peekChannelKey, peekFailText, phonePeekAwareNote, readPeekStore, setPeekEntry, writePeekStore } from './phonePeek'
 import { clearPhoneUniformModel, phoneModelRows, phoneUniformState, setPhoneMemberModel, setPhoneUniformModel } from './phoneChatModel'
-import { AVATAR_PRESS_MS, PHONE_BURST_STUCK_MS, PHONE_GROUP_CEILING, PHONE_GROUP_DECLINES_TO_END, appendMention, isPhoneGroupSkip, isPhoneMentionOnly, normalizeMentionText, parsePhoneUserMentions, phoneMentionRetryNudge, phoneSummonNudge, phoneBurstWait, phoneTurnNudge, phoneUnanswered, phoneReplyGap, pickNextPhoneSpeaker, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
-import { dropPhoneFailNotices, isPhoneFailNotice, looksLikeImageReject, phoneRetryCallers, phoneRoundFailText, shortFailReason, worthRetryWithoutImages } from './phoneFailReason'
+import { AVATAR_PRESS_MS, PHONE_BURST_STUCK_MS, PHONE_GROUP_CEILING, PHONE_GROUP_DECLINES_TO_END, appendMention, isPhoneGroupSkip, isPhoneMentionOnly, normalizeMentionText, parsePhoneUserMentions, phoneMentionRetryNudge, phoneMustReplyNudge, phoneSummonNudge, phoneBurstWait, phoneTurnNudge, phoneUnanswered, phoneReplyGap, pickNextPhoneSpeaker, planPhoneGroupTurn, stripPhoneSkipTag, type PhoneTurnPlan } from './phoneGroupTurn'
+import { dropPhoneFailNotices, isPhoneFailNotice, looksLikeImageReject, phoneRetryCallers, phoneRoundFailText, phoneSilentReason, phoneTurnNeedsRetryNotice, shortFailReason, worthRetryWithoutImages } from './phoneFailReason'
+import { careTopicsUsedSince, dedupePhoneCare, isCareComplaint, phoneCareNudge } from './phoneCare'
 import { splitPhoneBubbles } from './phoneBubbles'
 import { PHONE_WALL_GREY, clampDim, loadPhoneWallpapers, looksLikeWallImage, phoneWallAsChatWallpaper, phoneWallFromFile, resolvePhoneWall, savePhoneWallpapers, setPhoneWall, type PhoneWall, type PhoneWallpapers, type PhoneWallScope } from './phoneWallpaper'
 import { PhoneWallpaperPage } from './PhoneWallpaperPage'
@@ -199,7 +200,7 @@ const renderBackstageText = (text: string) => splitBackstageActions(text).map((p
 
 type Page = 'home' | 'story-cameo' | 'persona-window' | 'workshop-copilot' | 'phone' | 'story-projects' | 'characters' | 'create' | 'character-workshop' | 'group-create' | 'director-template' | 'group-greeting-picker' | 'import-preview' | 'character-detail' | 'card-data' | 'card-worldbook' | 'card-regex' | 'card-memory' | 'greeting-picker' | 'chat' | 'more' | 'api' | 'reply-helper-api' | 'semantic-recall' | 'model' | 'settings' | 'help' | 'trash' | 'appearance' | 'font' | 'display-reply' | 'identity' | 'worldbook' | 'theater-world' | 'temporary-plot' | 'story-scripts' | 'chat-search' | 'request-preview' | 'preset' | 'memory' | 'memory-api' | 'memory-list' | 'backstage-notes'
 type MessageEditor = { mode: 'assistant' | 'resend'; messageId: number; text: string }
-type AssistantRequestOptions = { /** 语义召回块（只来自本对话；关闭时不传） */ semanticRecall?: string; /** v252：语义原始分（滑出窗口原文 / 核心记忆较早条目的混合召回）。 */ semanticScores?: { messages: ReadonlyMap<number, number>; core: ReadonlyMap<string, number> }; continueWithoutUser?: boolean; phoneNudge?: string; explicitlyMentioned?: boolean; replacement?: Message; rollbackConversation?: Conversation; contextOverride?: ConversationContextSnapshot; sensorPrompt?: string; /** v432：这次是客串者开口，能不能只回 [不接话]。 */ cameoAllowSkip?: boolean; /** v502 这次不把她刚发的图 / 表情静图发给模型（渠道不收图时的第二次）。 */ noLiveImages?: boolean }
+type AssistantRequestOptions = { /** 语义召回块（只来自本对话；关闭时不传） */ semanticRecall?: string; /** v252：语义原始分（滑出窗口原文 / 核心记忆较早条目的混合召回）。 */ semanticScores?: { messages: ReadonlyMap<number, number>; core: ReadonlyMap<string, number> }; continueWithoutUser?: boolean; phoneNudge?: string; explicitlyMentioned?: boolean; replacement?: Message; rollbackConversation?: Conversation; contextOverride?: ConversationContextSnapshot; sensorPrompt?: string; /** v432：这次是客串者开口，能不能只回 [不接话]。 */ cameoAllowSkip?: boolean; /** v502 这次不把她刚发的图 / 表情静图发给模型（渠道不收图时的第二次）。 */ noLiveImages?: boolean; /** v503 她刚说了话、这是这一轮第一个开口的：不许 [不接话]（回了就再请一次，还不说就当失败）。 */ mustReply?: boolean }
 type Drawer = 'left' | 'right'
 type HistoryEntry = { page: Page; reopenDrawer?: Drawer }
 type LegacySessionMap = Record<string, Message[]>
@@ -4001,15 +4002,15 @@ function App() {
       if (!output.trim()) throw new Error('模型没有返回内容')
       // v416：被 @ / 被引用 / 被群友叫到的人不许 [不接话]——再请一次；还是不说就报错（不当成「这轮不出声」悄悄跳过）。
       const phoneGroupSkipped = () => Boolean(conversation.phone && !conversation.phone.dm && !isDirector && isPhoneGroupSkip(output.replace(/<think>[\s\S]*?<\/think>/g, '')))
-      if (requestOptions.explicitlyMentioned && phoneGroupSkipped()) {
+      if ((requestOptions.explicitlyMentioned || requestOptions.mustReply) && phoneGroupSkipped()) {
         output = ''
         stagedVisibleOutput = ''
         thinkingIndicatorShown = false
         showPhase('正在重新生成消息…')
-        promptMessages = withAssistantRetryInstruction(promptMessages, phoneMentionRetryNudge(conversation.phone && !conversation.phone.dm ? lastUserAuthor(nextMessages.slice(-12), identity.name, conversation.phone) : identity.name), Boolean(capturedTemporaryPlot))
+        promptMessages = withAssistantRetryInstruction(promptMessages, (requestOptions.explicitlyMentioned ? phoneMentionRetryNudge : phoneMustReplyNudge)(conversation.phone && !conversation.phone.dm ? lastUserAuthor(nextMessages.slice(-12), identity.name, conversation.phone) : identity.name), Boolean(capturedTemporaryPlot))
         completion = await runCompletion()
         cancelQueuedStreamRender()
-        if (!output.trim() || phoneGroupSkipped()) throw new Error(`${speaker.name}这次没回出来，可以再 @ 一次或换个模型。`)
+        if (!output.trim() || phoneGroupSkipped()) throw new Error(requestOptions.explicitlyMentioned ? `${speaker.name}这次没回出来，可以再 @ 一次或换个模型。` : '只回了 [不接话] / 空内容')
       }
       // v414 群里这轮不想说（[不接话]）：不留气泡、不重试，后面的人照常。
       if (phoneGroupSkipped()) {
@@ -4328,7 +4329,7 @@ function App() {
         // v455 小剧场里演员没写出来：就算这个群关了「没连上」提示也留一行（群里收在卡里看不到，窗口里画成「X这段没写出来 · 重新生成」）。
         const castFailed = Boolean(readPhoneTheater(latestPhone?.theater)?.castIds.includes(speaker.id))
         if (conversation.phone && !conversation.phone.dm && (!latestPhone?.muteFailNotice || castFailed)) {
-          const failedMessage: Message = { ...assistantMessage, text: `⚠️ ${speaker.name}没连上（${shortFailReason(message)}）· 点一下重试`, phoneNotice: true, finishReason: 'request_failed' }
+          const failedMessage: Message = { ...assistantMessage, text: `⚠️ ${speaker.name}${/只回了 \[不接话\]/.test(message) ? '没回出来' : '没连上'}（${shortFailReason(message)}）· 点一下重试`, phoneNotice: true, finishReason: 'request_failed' }
           setConversations((current) => current.map((item) => item.id === conversationId ? { ...item, messages: item.messages.map((entry) => entry.id === assistantMessage.id ? failedMessage : entry) } : item))
           return [...nextMessages, failedMessage]
         }
@@ -4874,7 +4875,18 @@ function App() {
   const runPhoneTurn = async (conversation: Conversation, baseMessages: Message[], options: PhoneTurnOptions = {}) => {
     const token = {}
     phoneTurnRunningRef.current.set(conversation.id, token)
+    const stopAtStart = options.stopRevision ?? (conversationStopRevisions.current.get(conversation.id) || 0)
     try { return await runPhoneTurnInner(conversation, baseMessages, options) }
+    catch (error) {
+      // v503 这一轮中途抛错（以前只 setChatError，小手机里看不见 = 她那句悄悄没人回）：留一行可点重试的灰字再往外抛。
+      const userTurn = !options.continueWithoutUser || Boolean(options.summon)
+      if (userTurn && !options.order && (conversationStopRevisions.current.get(conversation.id) || 0) === stopAtStart) {
+        const live = conversationsRef.current.find((item) => item.id === conversation.id)?.messages || baseMessages
+        const notice: Message = { id: nextMessageId(live), role: 'assistant', text: phoneRoundFailText([], shortFailReason(error instanceof Error ? error.message : '回复失败')), phoneNotice: true, finishReason: 'request_failed', phoneRetry: true }
+        setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, notice] } : item))
+      }
+      throw error
+    }
     finally { if (phoneTurnRunningRef.current.get(conversation.id) === token) phoneTurnRunningRef.current.delete(conversation.id) }
   }
   const runPhoneTurnInner = async (conversation: Conversation, baseMessages: Message[], options: PhoneTurnOptions) => {
@@ -4953,11 +4965,27 @@ function App() {
     let failShown = false
     let lastFailReason = ''
     const failedNames: string[] = []
+    // v503 她说了话却一个看得见的回复都没有的几种情况（都回 [不接话] / 只写了心声 / 全是重复嘱咐被拦）也算，最后一定留灰字；第一个没回出来就再换人试（最多 2 次）。
+    let skips = 0
+    let empties = 0
+    let careDrops = 0
+    let fallbackTries = 0
+    // v503 模板式嘱咐：这一轮已经嘱咐过的话题 + 她是不是在吐槽模板 / 别催。
+    const careUsed = dm ? new Set<string>() : careTopicsUsedSince(groupMessages, (text) => cleanPhoneOutput(sanitizeAssistantOutput(text)))
+    const careStrict = !dm && !options.continueWithoutUser && isCareComplaint(turnText)
     while (calls < cap) {
       if ((conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision) break
       let speakerId = ''
       let free = false
       if (index < queue.length) { speakerId = queue[index]; index += 1 }
+      else if (userTurn && freeFlow && replies === 0 && fallbackTries < 2 && !liveTheater(conversation.id) && present.some((item) => !declined.includes(item.id) && !queue.includes(item.id) && !phoneQuitRef.current.has(`${conversation.id}:${item.id}`) && !mutedNow(item.id))) {
+        // v503 她说了话、排好的人没回出来（[不接话] / 空 / 没连上 / 全是重复嘱咐）：接力裁判看最后一条还是她就不会再挑人 → 以前就这样悄悄停了。换一个人，这次不许不接。
+        const others = present.filter((item) => !declined.includes(item.id) && !queue.includes(item.id) && !phoneQuitRef.current.has(`${conversation.id}:${item.id}`) && !mutedNow(item.id))
+        speakerId = planPhoneGroupTurn({ speakers: others, messages: groupMessages }).order[0] || others[0].id
+        fallbackTries += 1
+        queue = [...queue, speakerId]
+        index = queue.length
+      }
       else {
         // v417 没有排好的人了：像群里那样，看还有没有人想接（连着两个人不接 / 掷出来没人接 → 这轮结束）。
         if (!freeFlow || declines >= PHONE_GROUP_DECLINES_TO_END) break
@@ -5005,7 +5033,8 @@ function App() {
       // v493「让 TA 知道我查过」：她开着开关翻过 TA 的手机 → TA 在私聊里回她的这一条，本轮背景（请求尾巴，不进开头 system、不存）带一句。
       const peekNote = dm && !options.continueWithoutUser && !options.nudge ? phonePeekAwareNote(readPeekStore(), speakerId, identity.name, Date.now()) : ''
       const baseNudge = options.nudge && !caller ? options.nudge : options.continueWithoutUser && extra && !caller && !inTheater ? `${phoneDeliveryInstruction(speaker.name, identity.name, dm, true)}\n${extra}` : extra
-      const nudge = peekNote ? [baseNudge, peekNote].filter(Boolean).join('\n') : baseNudge
+      const careNote = !dm && !inTheater ? phoneCareNudge({ userName: identity.name, used: careUsed, strict: careStrict }) : ''
+      const nudge = [baseNudge, peekNote, careNote].filter(Boolean).join('\n')
       phoneSkipRef.current = null
       phoneAdminRef.current = null
       phoneMuteDroppedRef.current = null
@@ -5020,6 +5049,7 @@ function App() {
         ...(options.continueWithoutUser || summoned ? { continueWithoutUser: true } : {}),
         explicitlyMentioned: (!free && plan.mode === 'mention') || (!free && mentionedIds.includes(speakerId)) || (!free && quotedIds.includes(speakerId)) || Boolean(caller),
         ...(nudge ? { phoneNudge: nudge } : {}),
+        ...(userTurn && !free && !caller && replies === 0 && !inTheater && !options.order ? { mustReply: true } : {}),
       }
       const failOf = () => { const fail = phoneFailRef.current; return fail && fail.conversationId === conversation.id && fail.speakerId === speakerId ? fail : null }
       phoneFailRef.current = null
@@ -5052,11 +5082,39 @@ function App() {
       }
       if (next.length === groupMessages.length) {
         if (phoneSkipRef.current === conversation.id) {   // [不接话]：这轮不出声，不留气泡
+          skips += 1
           declines += 1
           if (!declined.includes(speakerId)) declined.push(speakerId)
           continue
         }
         break   // 没发出去（渠道没配好等）：后面的人不再请
+      }
+      if (!dm && !inTheater && next[next.length - 1]?.role === 'assistant' && !next[next.length - 1]?.phoneNotice) {
+        // v503 模板式嘱咐：一条里最多一句；前面有人嘱咐过 / 她在吐槽模板 → 嘱咐句全去掉。去完一句不剩 → 这条不留，当没接话，换下一个人。
+        const reply = next[next.length - 1]
+        const care = dedupePhoneCare(reply.text || '', { used: careUsed, strict: careStrict })
+        if (care.dropped.length) {
+          careDrops += care.dropped.length
+          if (care.emptied) {
+            setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, messages: item.messages.filter((entry) => entry.id !== reply.id) } : item))
+            declines += 1
+            if (!declined.includes(speakerId)) declined.push(speakerId)
+            continue
+          }
+          const trimmed = { ...reply, text: care.text }
+          next = [...next.slice(0, -1), trimmed]
+          setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, messages: item.messages.map((entry) => entry.id === reply.id ? { ...entry, text: care.text } : entry) } : item))
+        }
+        care.topics.forEach((topic) => careUsed.add(topic))
+      }
+      if (next[next.length - 1]?.role === 'assistant' && !next[next.length - 1]?.phoneNotice && !cleanPhoneOutput(sanitizeAssistantOutput(next[next.length - 1]?.text || '')).trim() && !['request_failed', 'connection_interrupted'].includes(next[next.length - 1]?.finishReason || '')) {
+        // v503 回了却一个字都看不见（只有心声 / 表情回应 / 格式）：不算有人接，换下一个人；最后还没人接就留灰字。
+        empties += 1
+        const blankId = next[next.length - 1].id   // 看不见的这条拿掉，不然点灰字重试时会当成「已经有人回过」
+        setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, messages: item.messages.filter((entry) => entry.id !== blankId) } : item))
+        declines += 1
+        if (!declined.includes(speakerId)) declined.push(speakerId)
+        continue
       }
       groupMessages = next
       if (['request_failed', 'connection_interrupted'].includes(next[next.length - 1]?.finishReason || '')) break
@@ -5079,10 +5137,11 @@ function App() {
       }
     }
     if (phoneStoryNoteRef.current?.conversationId === conversation.id) phoneStoryNoteRef.current = null
-    if (userTurn && replies === 0 && failures > 0 && !failShown && (conversationStopRevisions.current.get(conversation.id) || 0) === stopRevision) {
+    if (phoneTurnNeedsRetryNotice({ userTurn, ordered: Boolean(options.order), stopped: (conversationStopRevisions.current.get(conversation.id) || 0) !== stopRevision, replies, failShown })) {
       // v502 一个都没回出来、群里也没有「没连上」那行（这个群关了提示 / 私聊）：留一行可点重试的灰字，不再悄悄没反应。
+      // v503 不只是报错：都回 [不接话]、只写了心声、全是重复嘱咐被拦、没发出去，也一样留（她说任何一句，要么有人回，要么有这行）。
       const live = conversationsRef.current.find((item) => item.id === conversation.id)?.messages || groupMessages
-      const notice: Message = { id: nextMessageId([...live, ...groupMessages]), role: 'assistant', text: phoneRoundFailText(failedNames, shortFailReason(lastFailReason)), phoneNotice: true, finishReason: 'request_failed', phoneRetry: true }
+      const notice: Message = { id: nextMessageId([...live, ...groupMessages]), role: 'assistant', text: phoneRoundFailText(failures > 0 ? failedNames : [], phoneSilentReason({ failures, lastFailReason, empties, careDrops, skips }, shortFailReason)), phoneNotice: true, finishReason: 'request_failed', phoneRetry: true }
       groupMessages = [...groupMessages, notice]
       setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, messages: [...item.messages, notice] } : item))
     }
@@ -7873,6 +7932,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v502", "💬 群里发了表情也有人接话了：模型不收图时自动只发文字再试；一个人没连上后面的人照样回；没连上会留一行「点一下重试」。"],
   ["v501", "🎏 状态栏新样式「睡莲游鲤」（••• → 显示与回复 → 状态栏样式）：湖面水墨、远山倒影、涟漪，小锦鲤绕着字游；默认还是角色卡原样。"],
   ["v500", "💬 群里又热闹了，也不那么卡了：你在群里说一句，不再只有一个人回完就冷场；粘贴发的表情动图单独存放，聊天记录变轻，打字、滚动、回复时都更顺。"],
   ["v499", "💌 他主动发来的话，一定会出现在窗口里：锁屏弹出来的「他想你了」那条，不管点没点通知、怎么打开 App，都会按推送时间补进他的独立窗口；「TA 会主动来找你」关掉后，他就真的不再自己发了（你们约好的事照常）。"],
@@ -7930,7 +7990,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v502 · 2027.01.01</small><p className="update-highlight">💬 群里发了表情也有人接话了；没连上会留一行「点一下重试」</p><small className="update-latest">模型不收图时自动只发文字再试；一个人没连上，后面的人照样回；关了提示的群和私聊也会留一行灰字，点一下按你没人回的那几句（连 @ 和 @所有人）重跑一轮。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v503 · 2027.01.01</small><p className="update-highlight">💬 群里你说的每一句，要么有人回，要么留一行「点一下重试」</p><small className="update-latest">第一个人没接话（或只回了心声 / 空内容）会换个人接；还是没人就留可点的灰字。群友不再一排排模板式催你喝温水吃药：一人最多一句关心，别人说过的不再重复，你吐槽「模板」「别催」时大家接你的吐槽。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

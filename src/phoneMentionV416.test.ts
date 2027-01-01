@@ -70,8 +70,8 @@ describe('v416 @ 加别的话', () => {
 describe('v416 被 @ 的人不许 [不接话]', () => {
   it('被 @ 时不挂可以不接话的那句；回了 [不接话] 就再请一次，还不说就报错，不悄悄跳过', () => {
     expect(app).toContain('const allowSkip = freeFlow && !caller && free')   // v417：只有「接着聊」挑出来的人可以不接
-    expect(app).toContain('if (requestOptions.explicitlyMentioned && phoneGroupSkipped()) {')
-    expect(app).toContain('phoneMentionRetryNudge(conversation.phone && !conversation.phone.dm ? lastUserAuthor(nextMessages.slice(-12), identity.name, conversation.phone) : identity.name)')   // v489 被马甲 @ 时回马甲
+    expect(app).toContain('if ((requestOptions.explicitlyMentioned || requestOptions.mustReply) && phoneGroupSkipped()) {')   // v503 她刚说话、第一个开口的也不许
+    expect(app).toContain('(requestOptions.explicitlyMentioned ? phoneMentionRetryNudge : phoneMustReplyNudge)(conversation.phone && !conversation.phone.dm ? lastUserAuthor(nextMessages.slice(-12), identity.name, conversation.phone) : identity.name)')   // v489 被马甲 @ 时回马甲
     expect(phoneMentionRetryNudge('周惟惟')).not.toMatch(/不接话/)
   })
 })

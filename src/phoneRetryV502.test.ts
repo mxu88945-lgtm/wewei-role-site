@@ -61,7 +61,7 @@ describe('v502 一轮没人接上：留一行可点的重试灰字（静音群 /
   it('静音群（muteFailNotice）失败也记下；一轮 0 回复且没灰字时补 phoneRetry 灰字', () => {
     const generate = app.slice(app.indexOf("if (conversation.phone) phoneFailRef.current = { conversationId, speakerId: speaker.id, reason: message }"), app.indexOf('!latestPhone?.muteFailNotice || castFailed'))
     expect(generate.length).toBeGreaterThan(0)   // 记失败在判断静音之前
-    expect(turn).toContain('replies === 0 && failures > 0 && !failShown')
+    expect(turn).toContain('phoneTurnNeedsRetryNotice({ userTurn')   // v503 起不只报错，任何 0 回复都补
     expect(turn).toContain('phoneRetry: true')
   })
   it('灰字画成按钮，点一下走 retryPhoneRound', () => {
