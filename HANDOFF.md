@@ -1,5 +1,17 @@
 # 惟境 交接日记（固定文件，以后都在这里更新）
 
+> v512 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
+
+## 当前状态（2027-01-02 CST，v512）
+- 她要：微信样式下输入框空着时右边没有「发送」键（pwx-ready 才显示），没法「一按就有人冒泡」。改成键盘右下角的键生效。
+- 小手机主输入框 textarea：`enterKeyHint="send"`（键盘键显示「发送」）+ onKeyDown：Enter（非 Shift、非拼音组字 isComposing / keyCode 229）→ preventDefault → `sendMessage()`。有字 = 发送（像微信）；空着 = 原有空发送逻辑（有连发在等就马上回，否则 `phoneChatterRound` 让大家自己聊几句）。生成中空按不做事。长剧情 / 展开编辑器不受影响。
+- 测试 src/phoneEnterSendV512.test.ts；版本同步 sw.js / runtimeDiagnostics / main.tsx（phone-enter-send-v512）/ wakePackage.test / 更新卡（v511 挪进 UPDATE_HISTORY）。
+- 要她真机：空着按键盘「发送」有没有人冒泡；打拼音时按它会不会误发。
+- 附：19:19 她说群聊发完没人接、也没「正在回应」，19:25 自己好了，未复现（猜上一轮没收完，v502 会等约 25 秒再强收）。
+
+## 改动记录 · v512（2027-01-02 CST）
+- ⏎ 小手机键盘右下角 = 发送；空着按 = 冒泡。
+
 > v511 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
 
 ## 当前状态（2027-01-02 CST，v511）
