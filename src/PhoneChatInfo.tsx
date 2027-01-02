@@ -11,7 +11,7 @@ type Held = { id: string; name: string; avatar?: string; at: number; reason?: st
 type Notice = { text: string; at: number; until?: number | null } | null | undefined
 
 /** 小手机「聊天信息」页（微信样式）：成员、已移出（留置区）、群公告，都收在这里，不再挂在聊天页顶上。v420 金币榜拿掉了（论坛那边有）。 */
-export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct, altSection, onPeek }: {
+export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClose, onSearch, onGroupSettings, onChatSettings, onRequestPreview, onWallpaper, wallpaperLabel, mutedIds = [], adminIds = [], onMember, held = [], onPullBack, onPurge, models, wishes, wishesSeenAt, onWishesSeen, onWishStatus, onWishRemove, onWishRecheck, onWishAct, altSection, onPeek, memoryTables }: {
   title: string
   dm: boolean
   members: Member[]
@@ -50,6 +50,8 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
   altSection?: ReactNode
   /** v493 查 TA 的手机（私聊才有）。 */
   onPeek?: () => void
+  /** v511 表格记忆：本对话开关 + 进表格页（群聊、私聊都有）。 */
+  memoryTables?: { on: boolean; rows: number; onToggle: () => void; onOpen: () => void }
 }) {
   const [wishBoard, setWishBoard] = useState<{ seenAt?: number } | null>(null)
   const wishList = readPhoneWishes(wishes)
@@ -109,6 +111,10 @@ export function PhoneChatInfo({ title, dm, members, notice, onSaveNotice, onClos
         </section>
         <div className="pwx-model-foot">群里每个人按自己这一行的渠道和模型回；「群聊模型」选全员统一，就把每个人一次改成同一个，之后拉进群的人也跟它。没单独设过、或那个渠道删了 / 没填全时，用主聊天现在的渠道。</div>
       </>)}
+      {memoryTables && <section className="wx-info-group pwx-mt-group">
+        <button type="button" className="pwx-mt-entry" onClick={memoryTables.onOpen}><span>🧾 表格记忆</span><em>{memoryTables.on ? `${memoryTables.rows} 行 · 近况 / 关系 / 约定 / 物品` : '已关'}</em><b>›</b></button>
+        <div className="pwx-mt-toggle"><span>表格记忆（本对话）<small>{memoryTables.on ? '随记忆总结更新，只记聊天里明确说过的' : '已关：不更新、不带给模型'}</small></span><button type="button" className={'switch ' + (memoryTables.on ? 'on' : '')} aria-label="表格记忆开关" aria-pressed={memoryTables.on} onClick={memoryTables.onToggle}><span /></button></div>
+      </section>}
       <section className="wx-info-group">
         <button onClick={onSearch}><span>查找聊天内容</span><b>›</b></button>
         {onWallpaper && <button className="pwx-wall-row" onClick={onWallpaper}><span>设置当前聊天背景</span>{wallpaperLabel && <em>{wallpaperLabel}</em>}<b>›</b></button>}

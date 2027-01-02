@@ -25,3 +25,7 @@
 .mt-archive { border-radius: 18px; background: #f6f4f7; padding: 10px 14px; }
 .mt-archive > button { border: 0; background: none; padding: 0; color: #5d5663; font-size: 13px; }
 .mt-archive ul { margin: 8px 0 0; padding-left: 16px; display: grid; gap: 6px; color: #6f6875; font-size: 12px; line-height: 1.55; }
+
+/* v511 自动总结 = 0 时的提示 */
+.mt-page .mt-hint { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #fff6e5; color: #7a5200; font-size: 13px; line-height: 1.5; }
+.mt-page .mt-hint .secondary-button { align-self: flex-start; }

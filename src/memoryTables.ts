@@ -27,7 +27,9 @@ export type MemoryTable = { id: MemoryTableId; name: string; columns: string[]; 
 export type MemoryTableArchiveReason = 'deleted' | 'completed' | 'changed' | 'trimmed'
 export type MemoryTableArchiveEntry = { id: string; table: MemoryTableId; text: string; at: number; reason: MemoryTableArchiveReason }
 
-export type MemoryTables = { version: 1; tables: MemoryTable[]; archive: MemoryTableArchiveEntry[]; updatedAt: number }
+/** v511 每次模型改表前的那份（撤回到这里 / 分叉回到那一刻用）：sourceMessageId = 那次总结扫到的最后一条消息 id。 */
+export type MemoryTableSnapshot = { sourceMessageId: number; at: number; before: MemoryTable[] }
+export type MemoryTables = { version: 1; tables: MemoryTable[]; archive: MemoryTableArchiveEntry[]; updatedAt: number; snapshots?: MemoryTableSnapshot[] }
 
 export const MEMORY_TABLE_DEFS: ReadonlyArray<{ id: MemoryTableId; name: string; columns: readonly string[]; aliases: readonly string[]; columnAliases: ReadonlyArray<readonly string[]> }> = [
   { id: 'status', name: '人物现状', columns: ['谁', '在哪', '穿着状态', '心情'], aliases: ['人物现状', '人物状态', '角色状态', '现状', '人物', 'status', 'characters', 'character'],
@@ -44,6 +46,10 @@ export const MEMORY_TABLE_DEFS: ReadonlyArray<{ id: MemoryTableId; name: string;
 export const MEMORY_TABLE_MAX_ROWS = 20
 /** 归档最多留这么多条（最旧的先丢）。 */
 export const MEMORY_TABLE_ARCHIVE_MAX = 200
+/** v511 最多留几份「改表前」快照（撤回 / 分叉回滚用）。 */
+export const MEMORY_TABLE_SNAPSHOT_MAX = 6
+/** v511 小手机群聊 / 私聊注入上限（比长剧情 600 小）。 */
+export const MEMORY_TABLES_PHONE_PROMPT_MAX = 480
 /** 注入【本轮背景】的表格正文上限（字）。 */
 export const MEMORY_TABLES_PROMPT_MAX = 600
 const CELL_MAX = 120
@@ -117,6 +123,12 @@ export function normalizeMemoryTables(raw: unknown, now = Date.now()): MemoryTab
     return [{ id: item.id, table, text: text.slice(0, 600), at: Number.isFinite(item.at) ? Number(item.at) : now, reason }]
   }).slice(-MEMORY_TABLE_ARCHIVE_MAX)
   base.updatedAt = Number.isFinite(source.updatedAt) ? Number(source.updatedAt) : now
+  // v511 快照：坏的丢掉，表本身也走一遍 normalize（只留 tables）。
+  const snaps = (Array.isArray(source.snapshots) ? source.snapshots : []).flatMap((snap): MemoryTableSnapshot[] => {
+    if (!snap || typeof snap !== 'object' || !Number.isFinite(snap.sourceMessageId) || !Array.isArray(snap.before)) return []
+    return [{ sourceMessageId: Number(snap.sourceMessageId), at: Number.isFinite(snap.at) ? Number(snap.at) : now, before: normalizeMemoryTables({ tables: snap.before }, now).tables }]
+  }).slice(-MEMORY_TABLE_SNAPSHOT_MAX)
+  if (snaps.length) base.snapshots = snaps
   return base
 }
 
@@ -124,9 +136,15 @@ export function memoryTableRowCount(tables: MemoryTables | undefined) {
   return tables ? tables.tables.reduce((sum, table) => sum + table.rows.length, 0) : 0
 }
 
-/** 对话级开关：undefined = 开。只有长剧情一对一单聊用（小手机、群聊不用）。 */
+/** 对话级开关：undefined = 开。v511 起长剧情单聊、群剧情、小手机群聊 / 私聊都用（每个对话一份表）。 */
 export function memoryTablesActive(conversation: { phone?: unknown; kind?: string; memoryTablesOff?: boolean } | undefined) {
-  return Boolean(conversation && !conversation.phone && conversation.kind !== 'group' && conversation.memoryTablesOff !== true)
+  return Boolean(conversation && conversation.memoryTablesOff !== true)
+}
+
+export type MemoryTablesKind = 'story' | 'group' | 'phone-group' | 'phone-dm'
+export function memoryTablesKind(conversation: { phone?: { dm?: boolean } | null; kind?: string }): MemoryTablesKind {
+  if (conversation.phone) return conversation.phone.dm ? 'phone-dm' : 'phone-group'
+  return conversation.kind === 'group' ? 'group' : 'story'
 }
 
 /* ---------------- 约定是否完成 ---------------- */
@@ -140,10 +158,11 @@ export function isPromiseDone(value: string) {
 
 /* ---------------- 给模型看的旧表（带行号） ---------------- */
 
-export function memoryTablesForModel(tables: MemoryTables) {
+export function memoryTablesForModel(tables: MemoryTables, options: { altNames?: readonly string[]; userName?: string } = {}) {
+  const tag = (cell: string) => tagAltNames(cell, options.altNames, options.userName)
   return tables.tables.map((table) => {
     const head = `〔${table.name}〕列：${table.columns.join('｜')}`
-    const rows = table.rows.map((row, index) => `#${index + 1} ${row.cells.map((cell) => cell || '—').join('｜')}${row.locked ? ' 🔒' : ''}`)
+    const rows = table.rows.map((row, index) => `#${index + 1} ${row.cells.map((cell) => tag(cell) || '—').join('｜')}${row.locked ? ' 🔒' : ''}`)
     return [head, ...(rows.length ? rows : ['（空）'])].join('\n')
   }).join('\n')
 }
@@ -421,7 +440,9 @@ function pushArchive(archive: MemoryTableArchiveEntry[], table: MemoryTableId, r
   archive.push({ id, table, text, at, reason })
 }
 
-const sameKey = (left: string, right: string) => Boolean(left) && normKey(left) === normKey(right)
+// v511 「刘雯（真人群友）」和「刘雯」是同一行（马甲名带不带标注都认）。
+const rowKey = (value: string) => normKey(value).replace(/真人群友$/, '')
+const sameKey = (left: string, right: string) => Boolean(left) && rowKey(left) === rowKey(right)
 
 /** 每表行数上限：先挤已完成的约定（最旧先），再挤最久没更新的；锁定的不挤。被挤的进归档。 */
 function trimTable(table: MemoryTable, archive: MemoryTableArchiveEntry[], now: number, max = MEMORY_TABLE_MAX_ROWS) {
@@ -524,12 +545,13 @@ const clip = (value: string, max: number) => { const chars = Array.from(value); 
  * 压成紧凑纯文本：最近更新的行优先装，正文（不含开头说明）最多 maxChars 字；装好后按表、按表内原顺序排。
  * 没有任何行 → ''（请求里什么都不加）。
  */
-export function memoryTablesPrompt(tables: MemoryTables | undefined, maxChars = MEMORY_TABLES_PROMPT_MAX) {
+export function memoryTablesPrompt(tables: MemoryTables | undefined, maxChars = MEMORY_TABLES_PROMPT_MAX, options: { head?: string; altNames?: readonly string[]; userName?: string } = {}) {
   if (!tables) return ''
+  const altNames = options.altNames
   const all = tables.tables.flatMap((table) => table.rows.filter((row) => row.cells.some(Boolean)).map((row, index) => ({ table, row, index })))
   if (!all.length) return ''
   const headOf = (table: MemoryTable) => `〔${table.name}〕${table.columns.join('｜')}`
-  const lineOf = (row: MemoryTableRow) => `- ${row.cells.map((cell) => clip(cell, PROMPT_CELL_MAX) || '—').join('｜')}`
+  const lineOf = (row: MemoryTableRow) => `- ${row.cells.map((cell) => tagAltNames(clip(cell, PROMPT_CELL_MAX), altNames, options.userName) || '—').join('｜')}`
   const chosen = new Set<MemoryTableRow>()
   const tablesUsed = new Set<MemoryTableId>()
   let used = 0
@@ -543,7 +565,7 @@ export function memoryTablesPrompt(tables: MemoryTables | undefined, maxChars = 
   if (!chosen.size) return ''
   const body = tables.tables.filter((table) => tablesUsed.has(table.id)).map((table) => [headOf(table), ...table.rows.filter((row) => chosen.has(row)).map(lineOf)].join('\n')).join('\n')
   const dropped = all.length - chosen.size
-  return `${MEMORY_TABLES_PROMPT_HEAD}\n${body}${dropped ? `\n（另有 ${dropped} 行较久没变的从略）` : ''}`
+  return `${options.head || MEMORY_TABLES_PROMPT_HEAD}\n${body}${dropped ? `\n（另有 ${dropped} 行较久没变的从略）` : ''}`
 }
 
 /* ---------------- 进语义召回池 ---------------- */
@@ -611,4 +633,99 @@ export function pruneEmptyMemoryRows(tables: MemoryTables) {
   return tables.tables.some((table) => table.rows.some((row) => !row.cells.some(Boolean)))
     ? { ...tables, tables: tables.tables.map((table) => ({ ...table, rows: table.rows.filter((row) => row.cells.some(Boolean)) })) }
     : tables
+}
+
+/* ---------------- v511 群剧情 / 小手机 ---------------- */
+
+const escapeRe = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const ALT_TAG = '（真人群友）'
+
+/** 她的「其他身份」（真人马甲）名字在表里一律带「（真人群友）」，模型不会把马甲当成她本人。已经带了的不重复加。 */
+export function tagAltNames(text: string, altNames?: readonly string[], userName?: string) {
+  if (!text || !altNames?.length) return text
+  const names = [...new Set(altNames.map((name) => (name || '').trim()).filter((name) => name && name !== userName))].sort((a, b) => b.length - a.length)
+  if (!names.length) return text
+  // 她本人的名字先藏起来（马甲叫「惟惟」时不能把「周惟惟」标成真人群友）。
+  const hidden = userName ? text.split(userName).join('\u0000') : text
+  const re = new RegExp(`(${names.map(escapeRe).join('|')})(?![（(]?真人群友)`, 'g')
+  const tagged = hidden.replace(re, (name) => `${name}${ALT_TAG}`)
+  return userName ? tagged.split('\u0000').join(userName) : tagged
+}
+
+/** 群剧情：多角色同场，每个在场角色一行人物现状；客串者也可以记，但标明客串。 */
+export function memoryTablesGroupProtocol(input: { memberNames: readonly string[]; cameoNames?: readonly string[]; userName: string }) {
+  const cameo = input.cameoNames?.filter(Boolean) || []
+  return `【表格记忆｜群剧情补充】这是多角色群剧情（成员：${input.memberNames.filter(Boolean).join('、') || '—'}；用户：${input.userName}）。人物现状里每个出场的人各一行（包括${input.userName}），不要把两个人写进一行；关系表写清「谁和谁」。${cameo.length ? `客串者（${cameo.join('、')}）来自别的故事，记他们时在「谁」后面标（客串），只记他们在本群里明确发生的事。` : ''}`
+}
+
+/** 小手机群聊 / 私聊：聊天场景。只记明确说过的；马甲是别的真人；留置区的人不在群里。 */
+export function memoryTablesPhoneProtocol(input: { userName: string; dm?: boolean; altNames?: readonly string[]; heldNames?: readonly string[] }) {
+  const alts = [...new Set((input.altNames || []).filter(Boolean))]
+  const held = [...new Set((input.heldNames || []).filter(Boolean))]
+  return [
+    `【表格记忆｜小手机${input.dm ? '私聊' : '群聊'}补充】这是线上聊天（像微信），不是同处一地的剧情：`,
+    `- 人物现状的「在哪 / 穿着状态 / 心情」只写聊天里本人或别人明确说过的（例如「我在公司加班」「刚洗完澡」），写成近况；没说过就留「—」或不改，绝不臆测、不脑补、不从语气推断。大家在聊天不等于在一起。`,
+    `- 约定只记明确答应的（「周末请你吃饭」「明天陪你去」），玩笑话、假设不算；物品只记真的送出 / 收到 / 提到在谁手里的（外卖、礼物、红包可以记）。`,
+    alts.length ? `- 真人群友：${alts.map((name) => name + ALT_TAG).join('、')} 是群里另外的真人用户，不是${input.userName}。记他们时名字后面带「${ALT_TAG}」，单独一行；他们说的话、处境、约定绝不能写到${input.userName}名下，也不要把${input.userName}的事写给他们。` : '',
+    held.length ? `- 已被移出群（留置区）：${held.join('、')}。他们现在不在群里，不会说话；不要凭空给他们写新近况。` : '',
+  ].filter(Boolean).join('\n')
+}
+
+export const MEMORY_TABLES_PHONE_HEAD = '【表格记忆｜聊天里说过的近况，以此为准】下面是大家在聊天里明确说过的近况、关系、约定和东西在谁那（不代表你们在一起；带「（真人群友）」的是群里另外的真人，不是她本人）。旧记忆里与它冲突的以这张表为准，最近聊天原文里有更新的以原文为准。不要复述表格。'
+export const MEMORY_TABLES_CAMEO_NOTE = '（你是客串：这是本剧原本角色们的此刻状态，只在和你有关、或你亲眼看到时用；别把他们的经历当成你自己的。）'
+
+/**
+ * 长剧情 / 群剧情给【本轮背景】的那段：导演不带；客串者带但标明；没有行 = ''。
+ */
+export function memoryTablesStoryBlock(tables: MemoryTables | undefined, input: { director?: boolean; cameo?: boolean; maxChars?: number } = {}) {
+  if (input.director) return ''
+  const text = memoryTablesPrompt(tables, input.maxChars ?? MEMORY_TABLES_PROMPT_MAX)
+  if (!text || !input.cameo) return text
+  const [head, ...rest] = text.split('\n')
+  return [head, MEMORY_TABLES_CAMEO_NOTE, ...rest].join('\n')
+}
+
+/** 小手机：≤480 字，聊天版开头，马甲名带标注。 */
+export function memoryTablesPhoneBlock(tables: MemoryTables | undefined, input: { altNames?: readonly string[]; userName?: string; maxChars?: number } = {}) {
+  return memoryTablesPrompt(tables, input.maxChars ?? MEMORY_TABLES_PHONE_PROMPT_MAX, { head: MEMORY_TABLES_PHONE_HEAD, altNames: input.altNames, userName: input.userName })
+}
+
+/** 小手机的注入位置：请求尾巴单独一条 system（和 phoneNudge / 表情说明同一区），不动前面的任何一条。 */
+export function withTailSystem<T extends { role: string; content: unknown }>(messages: T[], block: string): T[] {
+  if (!block.trim()) return messages
+  return [...messages, { role: 'system', content: block.trim() } as T]
+}
+
+/* ---------------- v511 回滚（撤回到这里 / 分叉） ---------------- */
+
+/** 模型改完表：把改之前那份记成快照（只在真改了、有来源消息 id 时）。 */
+export function withMemoryTableSnapshot(before: MemoryTables, after: MemoryTables, sourceMessageId: number | undefined, now = Date.now()): MemoryTables {
+  const kept = before.snapshots || []
+  if (sourceMessageId === undefined || !Number.isFinite(sourceMessageId) || after === before) return { ...after, ...(kept.length ? { snapshots: kept } : {}) }
+  const snapshots = [...kept, { sourceMessageId, at: now, before: before.tables }].slice(-MEMORY_TABLE_SNAPSHOT_MAX)
+  return { ...after, snapshots }
+}
+
+/**
+ * 剧情被截断到 keptMessages：哪次改表扫到的消息已经不在了（id 比留下的最大 id 还大），就回到那次改之前。
+ * 只删中间一句（最大 id 还在）不回滚。快照用完就丢；旧账不动。
+ * 最早的快照之前的改动没有记录（v510 的表），回不去 → rolledBack 里照实返回 0 / partial。
+ */
+export function rollbackMemoryTables(tables: MemoryTables | undefined, keptMessages: ReadonlyArray<{ id: number }>): { tables: MemoryTables | undefined; rolledBack: number; partial: boolean } {
+  if (!tables) return { tables, rolledBack: 0, partial: false }
+  const maxId = keptMessages.reduce((max, message) => Math.max(max, Number(message.id) || 0), -Infinity)
+  const snapshots = [...(tables.snapshots || [])]
+  let current = tables.tables
+  let rolledBack = 0
+  while (snapshots.length && snapshots[snapshots.length - 1].sourceMessageId > maxId) {
+    current = snapshots.pop()!.before
+    rolledBack += 1
+  }
+  // 表里还有比留下的消息更新的行，但快照不够回 → 部分（只能回到最早那份）。
+  const partial = current.some((table) => table.rows.some((row) => row.sourceMessageId !== undefined && row.sourceMessageId > maxId))
+  if (!rolledBack) return { tables, rolledBack: 0, partial }
+  const next: MemoryTables = { ...tables, tables: current, updatedAt: Date.now() }
+  if (snapshots.length) next.snapshots = snapshots
+  else delete next.snapshots
+  return { tables: next, rolledBack, partial }
 }

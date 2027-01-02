@@ -1,5 +1,22 @@
 # 惟境 交接日记（固定文件，以后都在这里更新）
 
+> v511 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
+
+## 当前状态（2027-01-02 CST，v511）
+- 🧾 表格记忆接进**群剧情**、**小手机群聊**、**小手机私聊**（v510 只有长剧情单聊）。每个对话一份表（存 `conversation.memoryTables`，旧账 namespace 仍是 `tables:<对话id>`，各自分开）。`memoryTablesActive` 改成只看对话级开关 `memoryTablesOff`（所有类型默认开）；新 `memoryTablesKind` → story / group / phone-group / phone-dm。
+- 更新（不新增请求）：三条路径本来就都走 `summarizeMemory`（群剧情整群一次、小手机群聊 / 私聊 runPhoneTurnInner 末尾按 autoEvery 触发、手动「立即总结」），v510 的协议 / 旧表 / `<memory_table_ops>` 解析原样挂上。新增补充协议接在 MEMORY_TABLES_PROTOCOL 后面：群剧情 `memoryTablesGroupProtocol`（成员名单、每人一行、客串者标（客串）只记本群发生的事）；小手机 `memoryTablesPhoneProtocol`（线上聊天不是同处一地；在哪 / 穿着 / 心情只写明确说过的、绝不臆测；约定只记明确答应的；马甲名单 + 「（真人群友）」+ 不能写到周惟惟名下；留置区的人不在群里、别编新近况）。给模型看的旧表 `memoryTablesForModel(…, { altNames, userName })` 马甲名自动带「（真人群友）」。同名判断（insert 当 update）忽略「真人群友」标注，马甲带不带标注都落同一行。测试钉住 summarizeMemory 里 completeChat 仍是 2 个（总结 + 旧兜底提炼）。
+- 注入：群剧情走 buildChatPrompt `memoryTables`（cacheLayout → 【本轮背景】），每位角色都带；导演不带；客串者（v432 单聊客串 / v433 群客串，`selfCameo`）带但第二行加 `MEMORY_TABLES_CAMEO_NOTE`（只在和你有关时用）。小手机**不走** buildChatPrompt 的 memoryTables（非 cacheLayout 时它会放在历史之前），改在 prepareAssistantRequest 的 `if (isPhone) {` 第一行 `withTailSystem` 追加一条 system（历史之后、表情说明 / phoneFinalGuard / phoneNudge 之前），`memoryTablesPhoneBlock` ≤480 字、聊天版开头（「聊天里说过的近况…不代表你们在一起；带（真人群友）的不是她本人」），马甲名带标注（`phoneAltNamesOf`：现有 + 已删身份；她本人名字先藏起来再标，马甲叫「惟惟」也不会把「周惟惟」标错）。第一条 system 逐字不变（测试钉住）。
+- 语义召回：extraChunks 那段只看 `memoryTablesActive`，现在小手机 / 群剧情自动有，各自 `tables:<对话id>`。要她开语义召回才有。
+- 回滚（v510 未做项）：`memoryTables.snapshots`（最多 6 份，每次模型改表前那份 + 那次扫到的最后一条消息 id）。`rewriteConversationHistory`（撤回到这里 / 删一句 / 编辑改写都经过它）调 `rollbackMemoryTables`：留下的最大消息 id 小于某次改表的来源 id → 回到那次之前；只删中间一句（最大 id 还在）、编辑改写不回滚。分叉 `createStoryBranch` 对分线同样回滚到分叉点。限制：v510 时期没快照的改动回不去；快照用完 / 超过 6 次之前的也回不去（函数会报 partial，界面没提示）；回滚会丢掉那次之后她手改的格子；旧账不回滚。小手机「撤回」（v452，单条变灰字）不是截断，不回滚。
+- 界面：小手机聊天信息 ••• 新一组「🧾 表格记忆（N 行 · 近况 / 关系 / 约定 / 物品）›」+「表格记忆（本对话）」开关（PhoneChatInfo 新 prop `memoryTables`，样式 index.css `.pwx-mt-*`）；群剧情右侧设置抽屉「拉客串」下面新一块「表格记忆」；长记忆页的开关和按钮不再限单聊。表格页（MemoryTablesPage 复用）新 props kind / autoEvery / summarizing / onSummarize：按对话类型一句说明；「自动总结」为 0 时页顶橙色提示「表格不会自动更新」+「立即总结当前对话」按钮。autoEvery 取法同自动总结：群 / 小手机用第一位成员的记忆设置。统一开关函数 `toggleMemoryTablesFor`。
+- 测试 src/memoryTablesV511.test.ts（22 条）；memoryTablesV510.test.ts 跟着改 5 处断言（群 / 小手机现在 active、接线字符串、supported=false 文案）。全量 4 shard（559 / 599 / 505 / 414 = 2077 条）过，`npx tsc -b`、`npm run build` 过。没提交、没推送、没真机。
+- 版本：public/sw.js、src/runtimeDiagnostics.ts、src/main.tsx（memory-tables-chat-v511）、src/wakePackage.test.ts、App.tsx 更新卡（v510 挪进 UPDATE_HISTORY）。
+- 要她真机：①小手机群聊聊满一次自动总结（或聊天设置 → 长记忆 →「立即总结当前对话」）后，••• →「🧾 表格记忆」有没有内容，是不是只记了明确说过的（没说在哪的人「在哪」应该空着）；②用马甲（真人群友）在群里说过自己的近况后，表里是单独一行「XX（真人群友）」，没写到周惟惟那行；③群友回话是不是照表接（比如她说过在加班，他知道）、有没有生硬复述表格；④请求预览里小手机最后几条 system 能看到「【表格记忆｜聊天里说过的近况…】」，第一条 system 没变；⑤群剧情设置抽屉里「表格记忆」入口、整群总结后表里每个角色各一行；客串者那次请求里表格下面有「你是客串」那句；⑥「撤回到这里」撤到上次总结之前，表格回到之前的样子；⑦聊天信息里新开关的位置 / 大小在 iPhone 上顺不顺。
+- 没做：回滚失败（partial）不提示她；小手机单条撤回不影响表格；上下文压缩请求没挂；私聊看不到群里那份表（各管各的，私聊只记私聊里说过的）；列不能自定义；旧账不能单条删。
+
+## 改动记录 · v511（2027-01-02 CST）
+- 🧾 表格记忆接进群剧情 / 小手机群聊 / 私聊（同一次记忆总结请求更新，补充协议：群剧情每人一行、小手机只记明确说过的、马甲标真人群友、留置区不在群）；群剧情进【本轮背景】（导演不带、客串标明），小手机进请求尾巴 ≤480 字；撤回 / 分叉按快照回滚；自动总结 0 时表格页提示；聊天信息 / 群剧情设置入口。文件：src/memoryTables.ts、src/MemoryTablesPage.tsx、src/memory-tables.css、src/PhoneChatInfo.tsx、src/index.css、src/phoneAlts.ts、src/App.tsx、src/memoryTablesV511.test.ts、src/memoryTablesV510.test.ts + 版本五处。
+
 > v510 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
 
 ## 当前状态（2027-01-02 CST，v510）

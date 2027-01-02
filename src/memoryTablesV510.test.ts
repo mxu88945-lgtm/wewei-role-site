@@ -58,8 +58,9 @@ describe('v510 表格记忆：数据与 normalize', () => {
     expect(memoryTablesActive({ kind: 'single' })).toBe(true)
     expect(memoryTablesActive({})).toBe(true)
     expect(memoryTablesActive({ kind: 'single', memoryTablesOff: true })).toBe(false)
-    expect(memoryTablesActive({ kind: 'group' })).toBe(false)
-    expect(memoryTablesActive({ phone: { dm: true } })).toBe(false)
+    // v511 起群剧情、小手机也用（改动见 memoryTablesV511.test.ts）
+    expect(memoryTablesActive({ kind: 'group' })).toBe(true)
+    expect(memoryTablesActive({ phone: { dm: true } })).toBe(true)
   })
 
   it('给模型的旧表带行号和锁标记；协议要求只输出 ops 区块', () => {
@@ -271,14 +272,14 @@ describe('v510 表格记忆：进语义召回池', () => {
 describe('v510 表格记忆：接线', () => {
   const app = readFileSync('src/App.tsx', 'utf8')
   it('记忆总结同一次请求带协议和旧表；拆区块后再拆核心记忆；两条落库路径都写表', () => {
-    expect(app).toContain("(memoryTablesBasis ? '\\n\\n' + MEMORY_TABLES_PROTOCOL : '')")
-    expect(app).toContain('memoryTablesForModel(memoryTablesBasis)')
+    expect(app).toContain("(memoryTablesBasis ? '\\n\\n' + MEMORY_TABLES_PROTOCOL + (tablesExtra ? '\\n' + tablesExtra : '') : '')")
+    expect(app).toContain('memoryTablesForModel(memoryTablesBasis, {')
     expect(app).toContain('splitCharacterMemorySummary(tableSplit.text)')
     expect(app.match(/recordMemoryTables\(\)/g)).toHaveLength(2)
-    expect(app).toContain('applyMemoryTableOps(normalizeMemoryTables(item.memoryTables), tableOps, { basis: memoryTablesBasis')
+    expect(app).toContain('applyMemoryTableOps(before, tableOps, { basis: memoryTablesBasis')
   })
-  it('注入只给长剧情单聊；旧账进 extraChunks；有表格页入口', () => {
-    expect(app).toContain('memoryTables: !isPhone && !isGroup && !isDirector && memoryTablesActive(conversation)')
+  it('长剧情注入（v511 起含群剧情，导演不带）；旧账进 extraChunks；有表格页入口', () => {
+    expect(app).toContain('memoryTables: !isPhone && !isDirector && memoryTablesActive(conversation)')
     expect(app).toContain('namespace: memoryTablesNamespace(conversationId), items: memoryTableArchiveChunks(tableRecallTables)')
     expect(app).toContain("navigate('memory-tables')")
     expect(app).toContain('<MemoryTablesPage')
@@ -295,13 +296,13 @@ describe('v510 表格记忆：接线', () => {
 })
 
 describe('v510 表格记忆页', () => {
-  it('能画出来：四个表签、行、锁定样式、旧账；小手机 / 群聊显示不支持', async () => {
+  it('能画出来：四个表签、行、锁定样式、旧账；supported=false 显示不支持', async () => {
     const { renderToStaticMarkup } = await import('react-dom/server')
     const { createElement } = await import('react')
     const { default: MemoryTablesPage } = await import('./MemoryTablesPage')
     const tables = applyMemoryTableOps(toggleMemoryTableLock(seeded(), 'status', 'r-wei', T0), [{ op: 'delete', table: 'status', row: 1 }, { op: 'insert', table: 'status', cells: { 0: '鼓手', 1: '楼下' } }], { now: T0 + 5, newId: ids }).tables
     const html = renderToStaticMarkup(createElement(MemoryTablesPage, { tables, enabled: true, supported: true, onToggle: () => undefined, onChange: () => undefined }))
     for (const piece of ['人物现状', '关系', '约定与伏笔', '物品', 'mt-row locked', '🔒 已锁定', '旧账 1 条', '＋ 加一行']) expect(html).toContain(piece)
-    expect(renderToStaticMarkup(createElement(MemoryTablesPage, { tables: undefined, enabled: true, supported: false, onToggle: () => undefined, onChange: () => undefined }))).toContain('只给长剧情一对一单聊用')
+    expect(renderToStaticMarkup(createElement(MemoryTablesPage, { tables: undefined, enabled: true, supported: false, onToggle: () => undefined, onChange: () => undefined }))).toContain('暂时不支持表格记忆')
   })
 })

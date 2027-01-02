@@ -38,7 +38,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2027-01-02-memory-tables-v510'
+const SERVICE_WORKER_RELEASE = '2027-01-02-memory-tables-chat-v511'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false

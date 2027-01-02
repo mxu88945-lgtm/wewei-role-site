@@ -1226,6 +1226,12 @@ button { cursor: pointer; }
 .wx-info-group > button > span { flex: none; }
 .wx-info-group > button em { flex: 1; min-width: 0; text-align: right; font-style: normal; color: #8a8a8a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wx-info-group > button > b { margin-left: auto; color: #b2b2b2; font-weight: 400; font-size: 18px; }
+/* v511 表格记忆入口 + 本对话开关（聊天信息） */
+.pwx-mt-group .pwx-mt-entry { border-bottom: 1px solid #f0f0f0; }
+.pwx-mt-toggle { display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: #191919; font-size: 16px; }
+.pwx-mt-toggle > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pwx-mt-toggle small { color: #8a8a8a; font-size: 12px; line-height: 1.4; }
+.pwx-mt-toggle .switch { flex: none; }
 .wx-info-group > button em + b { margin-left: 0; }
 .wx-info-notice { flex-wrap: wrap; }
 .wx-info-notice p { flex-basis: 100%; margin: 4px 0 0; color: #8a8a8a; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }

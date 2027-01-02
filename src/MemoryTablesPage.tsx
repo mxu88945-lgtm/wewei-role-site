@@ -11,13 +11,20 @@ import {
   MEMORY_TABLE_MAX_ROWS,
   type MemoryTableId,
   type MemoryTables,
+  type MemoryTablesKind,
 } from './memoryTables'
 
 type Props = {
   tables: MemoryTables | undefined
   enabled: boolean
-  /** 小手机 / 群聊不支持（只有长剧情一对一单聊）。 */
+  /** v510 只有长剧情单聊支持；v511 起都支持（留着参数，false 时显示说明）。 */
   supported: boolean
+  /** v511 哪种对话（说明文字不同）。 */
+  kind?: MemoryTablesKind
+  /** v511 这个对话用的「自动总结」条数；0 = 禁用 → 表格不会自动更新，页顶显示一行提示。 */
+  autoEvery?: number
+  summarizing?: boolean
+  onSummarize?: () => void
   onToggle: () => void
   onChange: (next: MemoryTables) => void
 }
@@ -31,7 +38,14 @@ const when = (at: number) => {
  * v510 表格记忆页：按表显示，格子失焦才保存（打字不让整个 App 重画 / 写库），加行 / 删行 / 锁行 / 清空。
  * 样式在 memory-tables.css：无 backdrop-filter、无滤镜、无动画。
  */
-function MemoryTablesPage({ tables: raw, enabled, supported, onToggle, onChange }: Props) {
+const KIND_NOTE: Record<MemoryTablesKind, string> = {
+  story: '随长记忆总结一起更新，每轮带给模型当「此刻状态」。',
+  group: '整群一份，随整群记忆总结一起更新，每位角色每轮都带（导演不带，客串者带但标明是客串）。',
+  'phone-group': '这个群一份，随群聊记忆总结一起更新，只记聊天里明确说过的近况；你的其他身份记作「真人群友」。',
+  'phone-dm': '这段私聊一份，随私聊记忆总结一起更新，只记聊天里明确说过的近况。',
+}
+
+function MemoryTablesPage({ tables: raw, enabled, supported, kind = 'story', autoEvery, summarizing, onSummarize, onToggle, onChange }: Props) {
   const tables = useMemo(() => normalizeMemoryTables(raw), [raw])
   const [tab, setTab] = useState<MemoryTableId>('status')
   const [showArchive, setShowArchive] = useState(false)
@@ -40,13 +54,14 @@ function MemoryTablesPage({ tables: raw, enabled, supported, onToggle, onChange 
   const rowsTotal = tables.tables.reduce((sum, item) => sum + item.rows.filter((row) => row.cells.some(Boolean)).length, 0)
   const archive = tables.archive.filter((entry) => entry.table === table.id).slice().reverse()
 
-  if (!supported) return <section className="content-stack mt-page"><div className="privacy-note">表格记忆目前只给长剧情一对一单聊用；小手机和群聊还没接。</div></section>
+  if (!supported) return <section className="content-stack mt-page"><div className="privacy-note">这个对话暂时不支持表格记忆。</div></section>
 
   return <section className="content-stack mt-page">
     <div className="mt-head">
-      <div><strong>表格记忆</strong><small>{enabled ? `随长记忆总结一起更新，每轮带给模型当「此刻状态」。共 ${rowsTotal} 行${tables.updatedAt && rowsTotal ? ` · 最近 ${when(tables.updatedAt)}` : ''}` : '已关：不更新、不带给模型，表格还留着。'}</small></div>
+      <div><strong>表格记忆</strong><small>{enabled ? `${KIND_NOTE[kind]}共 ${rowsTotal} 行${tables.updatedAt && rowsTotal ? ` · 最近 ${when(tables.updatedAt)}` : ''}` : '已关：不更新、不带给模型，表格还留着。'}</small></div>
       <button className={'switch ' + (enabled ? 'on' : '')} onClick={onToggle} aria-label="表格记忆开关"><span /></button>
     </div>
+    {enabled && autoEvery === 0 && <div className="mt-hint" role="note">「自动总结」现在是 0（已禁用），表格不会自动更新；要更新请手动总结当前对话。{onSummarize && <button className="secondary-button" disabled={summarizing} onClick={onSummarize}>{summarizing ? '正在总结…' : '立即总结当前对话'}</button>}</div>}
     <div className="mt-tabs" role="tablist">{tables.tables.map((item) => <button key={item.id} role="tab" aria-selected={item.id === table.id} onClick={() => { setTab(item.id); setShowArchive(false) }}>{item.name}<b>{item.rows.filter((row) => row.cells.some(Boolean)).length}</b></button>)}</div>
     <div className="mt-table" data-table={table.id}>
       {!table.rows.length && <div className="mt-empty">还没有记录。聊到一定条数、长记忆总结时会自动填；也可以点下面「加一行」自己写。</div>}

@@ -242,3 +242,10 @@ export const altFloatMenuPlacement = (pos: AltFloatPos) => ({ toward: pos.side =
 export function sameAltFloatBounds(old: AltFloatBounds | null, next: AltFloatBounds) {
   return Boolean(old) && Math.abs(old!.left - next.left) < 0.5 && Math.abs(old!.right - next.right) < 0.5 && Math.abs(old!.top - next.top) < 0.5 && Math.abs(old!.bottom - next.bottom) < 0.5
 }
+
+/** v511 这个群里她所有马甲的名字（现有的 + 删掉的，历史里还会出现）：表格记忆里一律标「（真人群友）」。 */
+export function phoneAltNamesOf(phone: PhoneAltState | undefined | null): string[] {
+  if (!phone) return []
+  const gone = phone.altsGone && typeof phone.altsGone === 'object' ? Object.values(phone.altsGone).map((item) => (item && typeof item.name === 'string' ? item.name.trim() : '')) : []
+  return [...new Set([...readPhoneAlts(phone.alts).map((alt) => alt.name), ...gone].filter(Boolean))]
+}
