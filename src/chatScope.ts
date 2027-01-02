@@ -12,7 +12,7 @@ export const DEFAULT_IDENTITY: ScopeIdentity = { id: 'persona-default', name: 'å
 export const CHAT_SUB_PAGES: ReadonlySet<string> = new Set([
   'chat-search', 'request-preview', 'temporary-plot', 'story-scripts', 'card-data', 'theater-world',
   'identity', 'appearance', 'font', 'display-reply', 'director-template', 'character-detail',
-  'card-worldbook', 'card-regex', 'card-memory', 'memory', 'memory-api', 'memory-list', 'greeting-picker',
+  'card-worldbook', 'card-regex', 'card-memory', 'memory', 'memory-api', 'memory-list', 'memory-tables', 'greeting-picker',
 ])
 
 /** True on the chat page, or on a chat sub-page reached (directly or via other sub-pages) from the chat. */

@@ -1,5 +1,21 @@
 # 惟境 交接日记（固定文件，以后都在这里更新）
 
+> v510 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
+
+## 当前状态（2027-01-02 CST，v510）
+- 🧾「表格记忆」（让角色记住更多此刻细节；方案她已同意）。只做了**长剧情一对一单聊**（`memoryTablesActive`：非小手机、非群聊、对话级开关没关）。新文件 src/memoryTables.ts（全部纯函数）、src/MemoryTablesPage.tsx + src/memory-tables.css（界面）、测试 src/memoryTablesV510.test.ts（24 条）。
+- 数据：`conversation.memoryTables = { version:1, tables:[{ id, name, columns, rows:[{ id, cells: string[]（和 columns 对齐）, updatedAt, createdAt?, locked?, sourceMessageId? }] }], archive:[{ id, table, text, at, reason: deleted|completed|changed|trimmed }], updatedAt }`；四张表固定：status 人物现状（谁/在哪/穿着状态/心情）、relations 关系（谁和谁/现在关系/最近变化）、promises 约定与伏笔（谁答应了什么/期限/完成没）、items 物品（东西/在谁那/来历）。开关 `conversation.memoryTablesOff`（true = 关，undefined = 开，默认开）。读时一律 `normalizeMemoryTables`（旧数据没有 = 空表；对象 cells 按列名读；坏行丢掉；她刚加还没填的空行有 id 就留着）。存在对话对象上 → 跟着 weijing.conversations 自动进本机完整备份 / 云备份 / 恢复，没加新键。
+- 更新（不新增请求）：挂在 `summarizeMemory` 同一次总结请求上——system 末尾追加 `MEMORY_TABLES_PROTOCOL`，user 末尾追加「当前表格记忆（带 #行号 和 🔒）」；模型在输出最后写 `<memory_table_ops>{"ops":[…]}</memory_table_ops>`，只写改动（insert / update 只写要改的列 / delete，按表名 + 旧表行号）。`splitMemoryTableOps` 先把区块拆掉（不混进长期记忆正文，再交给 splitCharacterMemorySummary），`parseMemoryTableOps` 容错：去 <think>、代码围栏、前后废话；全角标点 / 中文引号当引号 / 单引号 / 注释 / 尾逗号（repairLooseJson）；中英键名（op/action/操作、table/表名、row/行号/#2/第2行、cells/内容，数组 / 竖线字符串 / 列直接写在 op 上 / 按表分组）；都不行再试「新增 物品：a｜b｜c / 修改 人物现状 #2：在哪=天台 / 删除 约定与伏笔 #1」文字行。读不出（null）或区块被截断 → 旧表不动（console.warn）。`applyMemoryTableOps`：行号按**发给模型的那份旧表**解析成行 id（请求期间她手改表也落到对的行）；锁定行 update / delete / 同名 insert 一律跳过；同名（第一列相同）insert 当作改那一行；每表上限 20 行，超了先挤已完成的约定、再挤最久没更新的未锁行。写表只在 `isMemoryScanCurrent`（剧情没被改写）时落库，「无新增长期记忆」和正常两条路径都写。总结触发频率没改：默认每 50 条自动总结一次（记忆页「自动总结」滑条，0 = 禁用 → 表格也不自动更新），或点「立即总结当前对话」。独立核心记忆提炼（第二次请求，旧兜底）没挂表格。
+- 注入：`memoryTablesPrompt` → 开头一句「此刻状态，以此为准，覆盖旧记忆里过时的说法」+ 每张表一行表头 + 每行 `- a｜b｜c`；正文 ≤600 字，最近更新的行优先装，装不下的注明「另有 N 行较久没变的从略」，每格截 40 字，空行不发。buildChatPrompt 新输入 `memoryTables`：cacheLayout 时放在尾巴（核心记忆召回之后、剧本锚点之前）→ foldPromptForRelay 并进【本轮背景】，第一条 system 逐字不变（测试钉住）；App 只在 `!isPhone && !isGroup && !isDirector && memoryTablesActive` 时传。
+- 和语义召回结合：模型删掉的行、约定变成已完成那一刻、关系「现在关系」变化前的旧版、被上限挤掉的行 → 进 `archive`（带北京时间日期的一句话，同一行同内容不重复归档，最多 200 条）。`memoryTableArchiveChunks` → semanticRuntime 现有 `extraChunks`（namespace `tables:<对话id>`，key `table:<归档id>` 稳定，向量按单元缓存，只补嵌新条目；同一次查询、同一个 3 秒超时），`renderMemoryTableRecall`（≥0.55 分、最多 3 条、≤360 字，还在表里的完成约定不重复召回）拼进 semanticRecall。语义召回要她在设置里开着才有；没开时旧账只在表格页里能看。forumSyncV497 的接线断言跟着 extraChunks 数组展开的写法改了一行。
+- 界面：长记忆页（聊天 ••• → 长记忆）加开关「表格记忆（本对话）」+ 按钮「🧾 表格记忆（人物 / 关系 / 约定 / 物品）」→ 新页 `memory-tables`（chatScope / safeMode 标签已登记）：四个表签（带行数）、每行一张卡（#行号、更新时间、锁定 / 解锁、删除，每格一个输入框**失焦才保存**，打字不让 App 重画 / 写库）、加一行、清空这张表（锁定的留着，要确认）、说明、可折叠「旧账 N 条」。她手动删的不进旧账。样式无 backdrop-filter / filter / 动画（测试钉住）。截图 /workspace/work/mt510.png（静态渲染，非真机）。没加 App useState（chatRowsMemoV488 不受影响）。
+- 版本同步：public/sw.js、src/runtimeDiagnostics.ts、src/main.tsx（memory-tables-v510）、src/wakePackage.test.ts、App.tsx 更新卡（v509 挪进 UPDATE_HISTORY）。全量 4 shard（559 / 599 / 496 / 401 = 2055 条）过，`npx tsc -b`、`npm run build` 过。没推送、没真机。
+- 要她真机：①长剧情单聊聊满一次自动总结（或点「立即总结当前对话」）后，长记忆 →「🧾 表格记忆」里四张表有没有被填、内容对不对（同一个人只一行；约定兑现后变「已完成」）；②长记忆列表里那次总结正文有没有混进 `<memory_table_ops>`（不该有）；③表里改一格 / 锁一行，下次总结后锁的那行没被动；④聊天时他接戏有没有按表里的现状（地点、衣着、东西在谁手里）；请求预览里【本轮背景】末段能看到「【表格记忆｜此刻状态，以此为准】」；⑤表格页在 iPhone 上输入框键盘弹起、滚动顺不顺；⑥开着语义召回时，聊到以前划掉的约定 / 以前的关系，他能不能想起来。
+- 没做：小手机（群聊 / 私聊）和群剧情不接表格；表格不跟着「撤回到这里 / 分叉 / 历史改写」回滚（分叉会带着当前表，不回到分叉点的状态）；上下文压缩请求没挂（表格只跟记忆总结走，autoEvery=0 时只能手动总结）；列不能自定义；没有按关键词召回旧账（只有语义召回）；旧账只增到 200 条，界面里不能单条删。
+
+## 改动记录 · v510（2027-01-02 CST）
+- 🧾 表格记忆：长剧情单聊四张状态表（人物现状 / 关系 / 约定与伏笔 / 物品），随记忆总结同一次请求更新（只输出改动 ops，容错解析，锁定行不动，每表 20 行上限），压成 ≤600 字进【本轮背景】；划掉的行带日期进语义召回；长记忆页新开关 + 表格编辑页。文件：src/memoryTables.ts、src/MemoryTablesPage.tsx、src/memory-tables.css、src/memoryTablesV510.test.ts、src/App.tsx、src/promptBuilder.ts、src/conversationLifecycle.ts、src/chatScope.ts、src/safeMode.ts、src/forumSyncV497.test.ts + 版本五处。
+
 > v509 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
 
 ## 当前状态（2027-01-02 CST，v509）

@@ -90,6 +90,8 @@ import { NOTICE_DURATIONS, activeNotice, noticeRemaining, buildNoticeNote, findA
 import { assignChatGroup, chatGroupNames, groupConversations, setChatGroupMembers } from './chatGroups'
 import { assignLibraryGroup, libraryPlacementDraft, preserveLibraryPlacement, autoOrganizeLibraryCharacters, setLibraryGroupMembers, effectiveLibraryRole, groupLibraryCharacters, LIBRARY_ROLE_LABELS, libraryGroupNames } from './characterLibraryGroups'
 import { activeCharacterMemory, characterMemoryEntryFromConversation, characterMemoryExtractionPrompt, characterMemorySummaryProtocol, parseCharacterMemoryCandidates, splitCharacterMemorySummary } from './characterMemory'
+import { applyMemoryTableOps, memoryTableArchiveChunks, memoryTableRowCount, memoryTablesActive, memoryTablesForModel, memoryTablesNamespace, memoryTablesPrompt, normalizeMemoryTables, parseMemoryTableOps, renderMemoryTableRecall, splitMemoryTableOps, MEMORY_TABLES_PROTOCOL, type MemoryTables } from './memoryTables'
+import MemoryTablesPage from './MemoryTablesPage'
 import { buildAvatarLooksNote, readAvatarLooks, refreshAvatarLooks, type AvatarPerson } from './avatarLooks'
 import { ChatApiError, completeChat, completeChatWithTools, testApiConnection, type ApiConfig, type CompletionActivity, type CompletionOptions } from './chatApi'
 import { callTool, fetchToolDefinitions, readToolServiceConfig, wantsRoleTools, saveToolServiceConfig, DEFAULT_TOOL_SERVICE_URL, type ToolServiceConfig } from './toolService'
@@ -199,7 +201,7 @@ import { readRelayConfig, recoverRelayPending, startRelay, writeRelayConfig, typ
 /** v205：手记页的（…）小动作用正文旁白色（.message-narration 读 --chat-narration-color）。 */
 const renderBackstageText = (text: string) => splitBackstageActions(text).map((part, index) => part.action ? <span className="message-narration" key={index}>{part.text}</span> : part.text)
 
-type Page = 'home' | 'story-cameo' | 'persona-window' | 'workshop-copilot' | 'phone' | 'story-projects' | 'characters' | 'create' | 'character-workshop' | 'group-create' | 'director-template' | 'group-greeting-picker' | 'import-preview' | 'character-detail' | 'card-data' | 'card-worldbook' | 'card-regex' | 'card-memory' | 'greeting-picker' | 'chat' | 'more' | 'api' | 'reply-helper-api' | 'semantic-recall' | 'model' | 'settings' | 'help' | 'trash' | 'appearance' | 'font' | 'display-reply' | 'identity' | 'worldbook' | 'theater-world' | 'temporary-plot' | 'story-scripts' | 'chat-search' | 'request-preview' | 'preset' | 'memory' | 'memory-api' | 'memory-list' | 'backstage-notes'
+type Page = 'home' | 'story-cameo' | 'persona-window' | 'workshop-copilot' | 'phone' | 'story-projects' | 'characters' | 'create' | 'character-workshop' | 'group-create' | 'director-template' | 'group-greeting-picker' | 'import-preview' | 'character-detail' | 'card-data' | 'card-worldbook' | 'card-regex' | 'card-memory' | 'greeting-picker' | 'chat' | 'more' | 'api' | 'reply-helper-api' | 'semantic-recall' | 'model' | 'settings' | 'help' | 'trash' | 'appearance' | 'font' | 'display-reply' | 'identity' | 'worldbook' | 'theater-world' | 'temporary-plot' | 'story-scripts' | 'chat-search' | 'request-preview' | 'preset' | 'memory' | 'memory-api' | 'memory-list' | 'memory-tables' | 'backstage-notes'
 type MessageEditor = { mode: 'assistant' | 'resend'; messageId: number; text: string }
 type AssistantRequestOptions = { /** 语义召回块（只来自本对话；关闭时不传） */ semanticRecall?: string; /** v252：语义原始分（滑出窗口原文 / 核心记忆较早条目的混合召回）。 */ semanticScores?: { messages: ReadonlyMap<number, number>; core: ReadonlyMap<string, number> }; continueWithoutUser?: boolean; phoneNudge?: string; explicitlyMentioned?: boolean; replacement?: Message; rollbackConversation?: Conversation; contextOverride?: ConversationContextSnapshot; sensorPrompt?: string; /** v432：这次是客串者开口，能不能只回 [不接话]。 */ cameoAllowSkip?: boolean; /** v502 这次不把她刚发的图 / 表情静图发给模型（渠道不收图时的第二次）。 */ noLiveImages?: boolean; /** v503 她刚说了话、这是这一轮第一个开口的：不许 [不接话]（回了就再请一次，还不说就当失败）。 */ mustReply?: boolean }
 type Drawer = 'left' | 'right'
@@ -3149,6 +3151,8 @@ function App() {
       ? [...new Set(targetConversation.participantIds || [])].filter((id) => !groupCameoOf(targetConversation, id)).map((id) => characters.find((character) => character.id === id)).filter(Boolean) as Character[]
       : [targetCharacter]
     const shouldExtractCharacterMemory = memoryTargetCharacters.some((character) => memoryConfigFor(character.id).autoCharacterMemory !== false)
+    // v510 表格记忆：长剧情一对一单聊、开关开着时，同一次总结请求顺带让模型输出表格改动（不新增请求）。
+    const memoryTablesBasis = memoryTablesActive(targetConversation) ? normalizeMemoryTables(targetConversation.memoryTables) : null
     const characterPrivateMemories = memoryTargetCharacters.flatMap((character) => memoriesForConversationCharacter(targetConversation, character)
       .map((item) => `- 【${character.name}｜${item.title}】${item.content}`)).join('\n').slice(-12000)
     const recordCoreMemoriesForConversation = (rawPayload: string, sourceMemoryId: string) => {
@@ -3184,15 +3188,28 @@ function App() {
         signal: memoryController.signal,
         onDelta: (delta) => { rawContent += delta },
         messages: [
-          { role: 'system', content: config.summaryPrompt + (shouldExtractCharacterMemory ? '\n\n' + characterMemorySummaryProtocol : '') },
-          { role: 'user', content: (targetConversation.kind === 'group' ? '群聊成员：' + memoryTargetCharacters.map((character) => character.name).join('、') : '角色：' + targetCharacter.name) + '\n用户：' + identity.name + '\n已有长期记忆（仅供查重）：\n' + (previous || '暂无') + '\n\n已有角色私有核心记忆（仅供查重与识别更新）：\n' + (characterPrivateMemories || '暂无') + '\n\n本次新增对话（只总结这一段）：\n' + transcript + (targetConversation.phone ? '' : '\n\n分工提醒：长剧情里核心记忆负责已确认的事实、关系与状态，压缩摘要负责整体剧情线。本总结写这一段的经过与细节；上面核心记忆里已经写过的事实一句带过即可，不要整段照抄，有新进展就写新进展。') },
+          { role: 'system', content: config.summaryPrompt + (shouldExtractCharacterMemory ? '\n\n' + characterMemorySummaryProtocol : '') + (memoryTablesBasis ? '\n\n' + MEMORY_TABLES_PROTOCOL : '') },
+          { role: 'user', content: (targetConversation.kind === 'group' ? '群聊成员：' + memoryTargetCharacters.map((character) => character.name).join('、') : '角色：' + targetCharacter.name) + '\n用户：' + identity.name + '\n已有长期记忆（仅供查重）：\n' + (previous || '暂无') + '\n\n已有角色私有核心记忆（仅供查重与识别更新）：\n' + (characterPrivateMemories || '暂无') + '\n\n本次新增对话（只总结这一段）：\n' + transcript + (targetConversation.phone ? '' : '\n\n分工提醒：长剧情里核心记忆负责已确认的事实、关系与状态，压缩摘要负责整体剧情线。本总结写这一段的经过与细节；上面核心记忆里已经写过的事实一句带过即可，不要整段照抄，有新进展就写新进展。') + (memoryTablesBasis ? '\n\n当前表格记忆（行号按这里算；只输出改动 ops）：\n' + memoryTablesForModel(memoryTablesBasis) : '') },
         ],
       })
       if (summaryCompletion.finishReason === 'length' || summaryCompletion.finishReason === 'max_tokens') throw new Error('记忆总结达到输出上限，未保存不完整总结；请缩小总结范围或更换模型。')
       if (!scanIsCurrent()) throw new Error('总结期间剧情已改写，本次结果未写入；请重新总结当前正文。')
       rawContent = rawContent.trim()
       if (!rawContent) throw new Error('empty memory')
-      const { summary: content, coreMemoryPayload: inlineCoreMemoryPayload } = splitCharacterMemorySummary(rawContent)
+      // v510：先拆出表格改动区块（不让它混进长期记忆正文）；读不出 / 被截断 → 旧表不动。
+      const tableSplit = splitMemoryTableOps(rawContent)
+      const { summary: content, coreMemoryPayload: inlineCoreMemoryPayload } = splitCharacterMemorySummary(tableSplit.text)
+      const tableOps = memoryTablesBasis && tableSplit.found ? parseMemoryTableOps(tableSplit.payload) : null
+      const lastScannedId = pendingMessages[pendingMessages.length - 1]?.id
+      const recordMemoryTables = () => {
+        if (!memoryTablesBasis || !tableOps?.length) return
+        setConversations((current) => current.map((item) => {
+          if (item.id !== targetConversation.id || !isMemoryScanCurrent(item, targetConversation, scan.scannedMessages) || !memoryTablesActive(item)) return item
+          const result = applyMemoryTableOps(normalizeMemoryTables(item.memoryTables), tableOps, { basis: memoryTablesBasis, sourceMessageId: lastScannedId })
+          return result.changed ? { ...item, memoryTables: result.tables } : item
+        }))
+      }
+      if (memoryTablesBasis && tableSplit.found && !tableOps) console.warn('表格记忆改动读不出，保留旧表', tableSplit.payload.slice(0, 200))
       // v365：存之前先去掉压缩摘要里已经写过的句子（第 8 条）——长期记忆和压缩摘要
       // 都是从同一批旧消息提炼的，同一件事常被写两遍；整段都被盖住就按“无新增”走。
       const validContextSummary = targetConversation.contextSummary && (targetConversation.contextSummaryRevision || 0) === targetRevision ? targetConversation.contextSummary : ''
@@ -3225,6 +3242,7 @@ function App() {
       if (!scanIsCurrent()) throw new Error('总结期间剧情已改写，本次结果未写入；请重新总结当前正文。')
       if (/^无新增长期记忆[。！!]?$/.test(summaryContent)) {
         recordCoreMemoriesForConversation(coreMemoryPayload, sourceMemoryId)
+        recordMemoryTables()
         setConversations((current) => current.map((item) => item.id === targetConversation.id && isMemoryScanCurrent(item, targetConversation, scan.scannedMessages) ? { ...item, memorySummarizedCount: scan.end } : item))
         setMemoryState('ok')
         return
@@ -3238,6 +3256,7 @@ function App() {
         return replaceConversationMemories(current, scopeId, targetCharacter.id, targetRevision, nextEntries) as MemoryEntryMap
       })
       recordCoreMemoriesForConversation(coreMemoryPayload, entry.id)
+      recordMemoryTables()
       setConversations((current) => current.map((item) => item.id === targetConversation.id && isMemoryScanCurrent(item, targetConversation, scan.scannedMessages) ? { ...item, memorySummarizedCount: scan.end } : item))
       setMemoryState('ok')
     } catch (error) {
@@ -3539,6 +3558,8 @@ function App() {
       evictedRecall: isPhone || isDirector ? undefined : { ledger: evictedRecallLedgerRef.current.get(conversation.id), turn: nextMessages.filter((message) => message.role === 'user').length, semantic: requestOptions.semanticScores?.messages, coreSemantic: requestOptions.semanticScores?.core },
       contextSummary: hasValidContextSummary ? (isPhone ? conversation.contextSummary?.slice(0, 4000) : conversation.contextSummary) : undefined,
       semanticRecall: isDirector ? undefined : requestOptions.semanticRecall,
+      // v510 表格记忆：长剧情一对一单聊（非小手机 / 群聊 / 导演），开关开着才带；只进【本轮背景】。
+      memoryTables: !isPhone && !isGroup && !isDirector && memoryTablesActive(conversation) ? memoryTablesPrompt(normalizeMemoryTables(conversation.memoryTables)) : undefined,
       // Phone history is already a tail slice: its indices no longer match the saved transcript.
       compressedUntil: !isPhone && hasValidContextSummary ? conversation.compressedUntil : undefined,
       // v210：长剧情（含普通群聊）走提示词缓存布局；小手机不动。
@@ -3898,17 +3919,24 @@ function App() {
       // 旧原文块只补更深处的，不和滑出窗口的召回重复；核心记忆较早条目的小段也一起打分（向量算一次就存库）。
       const recallWindowStart = storyHistoryWindow(nextMessages, { compressedUntil: conversation.compressedUntil, hasSummary: Boolean(conversation.contextSummary && (conversation.contextSummaryRevision || 0) === (conversation.historyRevision || 0)), memoryLength, tokenBudget: historyTokenBudget }).start
       const forumRecallOn = Boolean(conversation.phone && !conversation.phone.forumSyncOff)
+      const tableRecallTables = memoryTablesActive(conversation) && !isDirectorSpeaker && conversation.memoryTables?.archive?.length ? normalizeMemoryTables(conversation.memoryTables) : undefined
+      const tableRecallOn = Boolean(tableRecallTables?.archive.length)
       const forumNameOf = (id: string) => id === FORUM_USER ? identity.name : characters.find((item) => item.id === id)?.name || '已离开的角色'
       const semanticRaw = isDirectorSpeaker ? null : await semanticRecallForConversation({
         conversation: { id: conversationId, messages: nextMessages },
         inContextIds: new Set(nextMessages.slice(Math.max(0, recallWindowStart - EVICTED_POOL_MAX)).map((message) => message.id)),
         speakerName: (message) => message.role === 'user' ? identity.name : messageCharacterName(message as Message, conversation),
         // v497：超过 24 小时的论坛旧帖 / 评论也交给语义召回（只在小手机群聊 / 私聊，同一次查询、同一个超时）。
-        ...(forumRecallOn ? { extraChunks: [{ namespace: FORUM_MEMORY_NAMESPACE, items: forumMemoryChunks(forumThreadsRef.current, forumNameOf) }] } : {}),
+        ...(forumRecallOn || tableRecallOn ? { extraChunks: [
+          ...(forumRecallOn ? [{ namespace: FORUM_MEMORY_NAMESPACE, items: forumMemoryChunks(forumThreadsRef.current, forumNameOf) }] : []),
+          // v510：表格里删掉 / 完成的约定、变更前的关系（带日期）也进语义召回（同一次查询；key 稳定，只补嵌新条目）。
+          ...(tableRecallOn ? [{ namespace: memoryTablesNamespace(conversationId), items: memoryTableArchiveChunks(tableRecallTables) }] : []),
+        ] } : {}),
         chunks: { namespace: `core:${conversationId}:${speaker.id}`, items: [...coreMemoryChunks({ ...speaker, characterMemory: memoriesForConversationCharacter(conversation, speaker) }, conversation.contextSummary && (conversation.contextSummaryRevision || 0) === (conversation.historyRevision || 0) ? stripUiOnlyStatusBlocks(conversation.contextSummary) || undefined : undefined), ...(loreIndex ? storyLoreChunks(speaker.characterBook, speaker.name) : [])] },
       })
       const forumRecall = forumRecallOn && semanticRaw ? renderForumRecall(forumThreadsRef.current, semanticRaw.chunkScores, { speakerId: speaker.id, nameOf: forumNameOf }) : ''
-      const semantic = semanticRaw && forumRecall ? { ...semanticRaw, text: [semanticRaw.text, forumRecall].filter(Boolean).join('\n\n') } : semanticRaw
+      const tableRecall = tableRecallOn && semanticRaw ? renderMemoryTableRecall(tableRecallTables, semanticRaw.chunkScores) : ''
+      const semantic = semanticRaw && (forumRecall || tableRecall) ? { ...semanticRaw, text: [semanticRaw.text, forumRecall, tableRecall].filter(Boolean).join('\n\n') } : semanticRaw
       const semanticOptions = semantic && (semantic.text || semantic.messageScores.size || semantic.chunkScores.size) ? { ...requestOptions, ...(semantic.text ? { semanticRecall: semantic.text } : {}), semanticScores: { messages: semantic.messageScores, core: semantic.chunkScores } } : requestOptions
       const prepared = prepareAssistantRequest(conversation, nextMessages, speaker, semanticOptions)
       const { promptStats, capturedCharacter, capturedMemoryConfig, isGroup, isDirector, statusTag, requiresCharacterStatus, groupNames, storedRelationshipStage } = prepared
@@ -7657,14 +7685,17 @@ function App() {
         <button className="memory-api-row" onClick={() => navigate('memory-api')}><div><strong>{memoryUsesChatFallback ? '当前聊天渠道（自动沿用）' : currentMemoryConfig.useGlobalApi === false ? '当前角色独立 API' : '全局默认记忆 API'}</strong><small>{currentMemoryApi.modelName || '未设置模型'} · {memoryUsesChatFallback ? '自动沿用当前聊天配置' : currentMemoryApi.apiKey ? '已配置' : '未填写密钥'}</small></div><span>›</span></button>
         <div className="settings-group range-group"><RangeRow label="自动总结" hint={`每 ${currentMemoryConfig.autoEvery} 条消息总结一次，0 为禁用`} value={currentMemoryConfig.autoEvery} min={0} max={200} step={10} onChange={(value) => updateMemoryConfig({ autoEvery: value })} /><RangeRow label="记忆上限" hint={`最多保留 ${currentMemoryConfig.maxEntries} 条长期记忆`} value={currentMemoryConfig.maxEntries} min={100} max={3000} step={100} onChange={(value) => updateMemoryConfig({ maxEntries: value })} /></div>
         <div className="settings-group toggle-row"><div><strong>自动提炼角色核心记忆</strong><small>长记忆总结后，自动记录已发生、已完成、已查明的事实；线索和进行中事项不会录入。</small></div><button className={'switch ' + (currentMemoryConfig.autoCharacterMemory !== false ? 'on' : '')} onClick={() => updateMemoryConfig({ autoCharacterMemory: currentMemoryConfig.autoCharacterMemory === false })}><span /></button></div>
+        {activeConversation && !activeConversation.phone && activeConversation.kind !== 'group' && <div className="settings-group toggle-row"><div><strong>表格记忆（本对话）</strong><small>{activeConversation.memoryTablesOff ? '已关：不更新、不带给模型，已有的表还留着。' : `随长记忆总结一起更新人物现状 / 关系 / 约定与伏笔 / 物品，每轮带给模型当「此刻状态」。现在 ${memoryTableRowCount(activeConversation.memoryTables ? normalizeMemoryTables(activeConversation.memoryTables) : undefined)} 行。`}</small></div><button className={'switch ' + (activeConversation.memoryTablesOff ? '' : 'on')} onClick={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, memoryTablesOff: item.memoryTablesOff ? undefined : true } : item)) }}><span /></button></div>}
         {autoCharacterMemoryNotice?.characterId === activeCharacter.id && <div className="memory-auto-notice">{autoCharacterMemoryNotice.text}</div>}
         {memoryError && <div className="memory-auto-notice">{memoryError}</div>}
         <label className="memory-text-card"><strong>记忆总结提示词</strong><textarea rows={12} value={currentMemoryConfig.summaryPrompt} onChange={(e) => updateMemoryConfig({ summaryPrompt: e.target.value })} /><small>自动保存。点右上“恢复默认”即可应用新的阶段式总结模板；也可直接改成你的专属指令。</small></label>
         <label className="memory-select-card"><strong>记忆注入位置</strong><select value={currentMemoryConfig.injectPosition} onChange={(e) => updateMemoryConfig({ injectPosition: e.target.value })}><option value="none">不注入</option><option value="before-main-prompt">↑ Main Prompt</option><option value="after-main-prompt">↓ Main Prompt</option><option value="before-chat-history">↑ Chat History</option><option value="after-chat-history">↓ Chat History</option><option value="depth-system">@Depth · system</option><option value="depth-user">@Depth · user</option><option value="depth-assistant">@Depth · assistant</option></select></label>
         <label className="memory-text-card"><strong>记忆注入提示词</strong><textarea rows={6} value={currentMemoryConfig.injectPrompt} onChange={(e) => updateMemoryConfig({ injectPrompt: e.target.value })} /><small>使用 {'{{memories}}'} 作为记忆内容占位符。</small></label>
-        <div className="privacy-note">记忆会按新增正文分段保存，单次最多处理 100 条，剩余内容留给下一次总结；不再每 12 份自动合并覆盖。召回仍按当前剧情筛选；置顶记忆保留。超过你设置的记忆上限时，最早的普通记忆才会移出。</div><div className="memory-actions"><button className="primary-button full" onClick={() => summarizeMemory()} disabled={memoryState === 'summarizing'}>{memoryState === 'summarizing' ? '正在总结…' : memoryState === 'error' ? '重新尝试总结' : '立即总结当前对话'}</button><button className="secondary-button" onClick={rebuildMemoryFromConversation} disabled={memoryState === 'summarizing'}>从头重新总结本对话</button><button className="secondary-button" onClick={() => navigate('memory-list')}>查看与管理记忆（当前 {currentMemories.length}{archivedMemories.length ? ` · 历史 ${archivedMemories.length}` : ''}）</button></div>
+        <div className="privacy-note">记忆会按新增正文分段保存，单次最多处理 100 条，剩余内容留给下一次总结；不再每 12 份自动合并覆盖。召回仍按当前剧情筛选；置顶记忆保留。超过你设置的记忆上限时，最早的普通记忆才会移出。</div><div className="memory-actions"><button className="primary-button full" onClick={() => summarizeMemory()} disabled={memoryState === 'summarizing'}>{memoryState === 'summarizing' ? '正在总结…' : memoryState === 'error' ? '重新尝试总结' : '立即总结当前对话'}</button><button className="secondary-button" onClick={rebuildMemoryFromConversation} disabled={memoryState === 'summarizing'}>从头重新总结本对话</button><button className="secondary-button" onClick={() => navigate('memory-list')}>查看与管理记忆（当前 {currentMemories.length}{archivedMemories.length ? ` · 历史 ${archivedMemories.length}` : ''}）</button>{activeConversation && !activeConversation.phone && activeConversation.kind !== 'group' && <button className="secondary-button" onClick={() => navigate('memory-tables')}>🧾 表格记忆（人物 / 关系 / 约定 / 物品）</button>}</div>
       </section>
     </>}
+
+    {page === 'memory-tables' && activeConversation && <><BackHeader title={`${activeConversation.title} · 表格记忆`} onBack={goBack} /><MemoryTablesPage key={activeConversation.id} tables={activeConversation.memoryTables} enabled={memoryTablesActive(activeConversation)} supported={!activeConversation.phone && activeConversation.kind !== 'group'} onToggle={() => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, memoryTablesOff: item.memoryTablesOff ? undefined : true } : item)) }} onChange={(next: MemoryTables) => { const id = activeConversation.id; setConversations((current) => current.map((item) => item.id === id ? { ...item, memoryTables: next } : item)) }} /></>}
 
     {page === 'memory-api' && <><BackHeader title={currentMemoryConfig.useGlobalApi === false ? `${activeCharacter.name} · 独立记忆 API` : '全局默认记忆 API'} onBack={goBack} action={<span className="saved-label">自动保存</span>} /><section className="content-stack form-stack" data-memory-api-scope={currentMemoryConfig.useGlobalApi === false ? activeCharacter.id : 'global'}><div className="api-status"><span className={selectedMemoryApi.apiKey ? 'ok' : ''}></span><div><strong>{selectedMemoryApi.apiKey ? '记忆接口已配置' : memoryUsesChatFallback ? '当前自动沿用聊天渠道' : '尚未填写密钥'}</strong><small>{currentMemoryConfig.useGlobalApi === false ? `仅覆盖 ${activeCharacter.name}，其他角色仍使用全局接口` : '所有选择“全局默认”的角色与新剧场都会使用此接口'}</small></div></div>{apiChannels.some((channel) => isApiChannelComplete(channel)) && <label>从聊天渠道带入<select value="" onChange={(e) => { const channel = apiChannels.find((item) => item.id === e.target.value); if (!channel) return; updateMemoryApi({ protocol: channel.protocol, baseUrl: channel.baseUrl, apiKey: channel.apiKey, modelName: channel.modelName, maxTokenField: channel.maxTokenField }); saveMemoryChannelName(currentMemoryConfig.useGlobalApi === false ? activeCharacter.id : 'global', channel.name) }}><option value="">选一个已存的渠道…</option>{apiChannels.filter((channel) => isApiChannelComplete(channel)).map((channel) => <option key={channel.id} value={channel.id}>{channel.name || '未命名渠道'} · {channel.modelName}</option>)}</select></label>}<label>API 格式<select value={selectedMemoryApi.protocol || 'openai'} onChange={(e) => updateMemoryApi({ protocol: e.target.value === 'anthropic' ? 'anthropic' : 'openai' })}><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic（Claude 原生）</option></select></label><label>Base URL<input value={selectedMemoryApi.baseUrl} onChange={(e) => updateMemoryApi({ baseUrl: e.target.value })} autoCapitalize="none" autoCorrect="off" /></label><label>API Key<div className="secret-input-field"><input type={memoryApiKeyVisible ? 'text' : 'password'} value={selectedMemoryApi.apiKey} onChange={(e) => updateMemoryApi({ apiKey: e.target.value })} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} placeholder="sk-••••••••" /><button type="button" onClick={() => setMemoryApiKeyVisible((visible) => !visible)}>{memoryApiKeyVisible ? '隐藏' : '显示'}</button><button type="button" className="danger" disabled={!selectedMemoryApi.apiKey} onClick={() => updateMemoryApi({ apiKey: '' })}>清除</button></div></label><label>模型名称<input value={selectedMemoryApi.modelName} onChange={(e) => updateMemoryApi({ modelName: e.target.value })} autoCapitalize="none" autoCorrect="off" /></label>{memoryUsesChatFallback && <div className="privacy-note"><strong>当前记忆总结仍可自动沿用聊天渠道。</strong><br />这里显示的是记忆接口自己的配置；清除后不会再被聊天密钥回填到输入框。</div>}<div className="privacy-note">此接口独立于聊天 API。密钥只保存在当前设备，不上传仓库；切回全局接口不会删除当前角色已保存的独立配置。</div></section></>}
 
@@ -8006,6 +8037,7 @@ function withPersonaBackup(data: Record<string, unknown>) {
 }
 
 const UPDATE_HISTORY: ReadonlyArray<readonly [string, string]> = [
+  ["v509", "🐠 两条小金鱼绕圈游，身后有水波纹：「睡莲游鲤」状态栏换成一红一白两条圆润小金鱼，游过的地方荡开水纹；安全模式里点「检查更新」或发了新版本后会自动退出安全模式。"],
   ["v508", "📅 日程生成请求只返回 JSON；聊天会按当天次数提示角色如何记录新安排，改满 3 次后自动停止提示。"],
   ["v507", "📅 修好日程跨天切换；重新生成真正请求模型；首条回复等待日程，角色可编辑/删除/修改今天日程并保留手改条目；私聊显示当前状态。"],
   ["v506", "📅 小手机新增角色日程：按北京时间按需生成，角色回复前知道当前/下一项，失败有兜底，日程页可查看。"],
@@ -8070,7 +8102,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v509 · 2027.01.02</small><p className="update-highlight">🐠 两条小金鱼绕圈游，身后有水波纹</p><small className="update-latest">「睡莲游鲤」状态栏换成一红一白两条圆润小金鱼，像太极一样追着游，游过的地方一圈圈荡开水纹；安全模式里点「检查更新」或发了新版本后会自动退出安全模式。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v510 · 2027.01.02</small><p className="update-highlight">🧾 表格记忆：角色记得更多此刻的细节</p><small className="update-latest">长剧情单聊新增「表格记忆」：每次长记忆总结时顺手记下谁在哪、穿什么、心情、两人现在什么关系、谁答应了什么、东西在谁那，之后每轮都按这张表接戏；在「长记忆 → 🧾 表格记忆」里能看、能改、能锁行，默认开。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

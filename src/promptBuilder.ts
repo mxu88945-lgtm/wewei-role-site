@@ -41,6 +41,8 @@ type PromptInput = {
   compressedUntil?: number
   /** 语义召回：本对话更早的原话（只来自当前对话；关闭时为空，提示词与原来完全一样） */
   semanticRecall?: string
+  /** v510 表格记忆（此刻状态，≤600 字）：cacheLayout 时只进尾巴【本轮背景】，不碰稳定前缀；空 = 提示词与原来完全一样。 */
+  memoryTables?: string
   /**
    * v210 长剧情提示词缓存：开头的 system 只放两轮之间不变的内容（卡、预设、常驻世界书、核心记忆、角色核心记忆、
    * 压缩摘要），每轮会变的（关键词/概率触发的世界书、按最近对话挑的普通记忆、剧本场记与剧情锚点、语义召回）
@@ -532,6 +534,7 @@ ${stripStageGateMetadata(input.actorContinuityAnchor || '')}`,
   appendSystem(result, evictedRecapText)
   // 语义召回只补本对话更早的原话，紧挨在最近原文之前，优先级低于最近对话。
   if (!cacheLayout && input.semanticRecall?.trim()) appendSystem(result, input.semanticRecall)
+  if (!cacheLayout && input.memoryTables?.trim()) appendSystem(result, input.memoryTables)
 
   // v250 图记：真图只在本轮（含重新生成）发；旧图只留图记一行；她回指旧图时临时附回 1 张原图。
   // 续演（continueWithoutUser）不是她的新一轮，不再重发图片。
@@ -573,6 +576,8 @@ ${stripStageGateMetadata(input.actorContinuityAnchor || '')}`,
     if (input.semanticRecall?.trim()) appendSystem(result, input.semanticRecall)
     appendSystem(result, evictedRecall?.text || '')
     appendSystem(result, coreRecall?.text || '')
+    // v510 表格记忆：此刻状态，放在召回之后、剧本锚点之前（离回复近，压过旧记忆里的过时说法）。
+    appendSystem(result, input.memoryTables?.trim() || '')
     appendSystem(result, anchors && applyMacros(anchors, character, user.name))
   }
   if (input.memory.injectPosition === 'after-chat-history') appendSystem(result, memory)

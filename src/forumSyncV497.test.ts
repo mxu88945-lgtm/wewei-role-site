@@ -158,7 +158,9 @@ describe('v497 超过 24 小时的旧帖进语义召回', () => {
     const runtime = readFileSync('src/semanticRuntime.ts', 'utf8')
     expect(runtime).toContain('extraChunks')
     const app = readFileSync('src/App.tsx', 'utf8')
-    expect(app).toContain('extraChunks: [{ namespace: FORUM_MEMORY_NAMESPACE')
+    // v510：extraChunks 里并列了表格旧账那组，论坛这组写法改成数组展开。
+    expect(app).toContain('extraChunks: [')
+    expect(app).toContain('{ namespace: FORUM_MEMORY_NAMESPACE, items: forumMemoryChunks(forumThreadsRef.current, forumNameOf) }')
     expect(app).toContain('renderForumRecall(forumThreadsRef.current, semanticRaw.chunkScores')
   })
 })

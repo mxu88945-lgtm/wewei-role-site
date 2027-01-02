@@ -77,6 +77,10 @@ export type Conversation = {
   boundPersonaIds?: string[]
   /** v472 长剧情：戏里也记得戏外（独立窗口 + 小手机）。undefined = 开 */
   offstageMemory?: boolean
+  /** v510 表格记忆（人物现状 / 关系 / 约定与伏笔 / 物品）：长剧情一对一单聊，随记忆总结同次更新。旧数据没有 = 空表。读时一律 normalizeMemoryTables。 */
+  memoryTables?: import('./memoryTables').MemoryTables
+  /** v510「表格记忆」开关：true = 关（不更新、不注入、不进召回，已有的表保留）。undefined = 开。 */
+  memoryTablesOff?: boolean
   directorCharacterId?: string
   directorConfig?: DirectorTemplateConfig
   relationshipStages?: Record<string, number>

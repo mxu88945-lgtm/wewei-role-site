@@ -1,0 +1,27 @@
+/* v510 表格记忆页。性能约束：不用 backdrop-filter / filter / 动画 / 重阴影。 */
+.mt-page { gap: 12px; }
+.mt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 22px; background: #efedf0; }
+.mt-head > div { display: grid; gap: 3px; min-width: 0; }
+.mt-head strong { font-size: 15px; }
+.mt-head small { color: #8b8490; font-size: 12px; line-height: 1.5; }
+.mt-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+.mt-tabs button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 0; border-radius: 999px; background: #efedf0; color: #5d5663; font-size: 13px; }
+.mt-tabs button[aria-selected='true'] { background: #3d3742; color: #fff; }
+.mt-tabs b { font-weight: 600; font-size: 11px; opacity: .7; }
+.mt-table { display: grid; gap: 8px; }
+.mt-empty { padding: 18px 14px; border-radius: 18px; background: #f6f4f7; color: #8b8490; font-size: 13px; line-height: 1.6; text-align: center; }
+.mt-row { display: grid; gap: 6px; padding: 10px 12px 12px; border-radius: 18px; background: #fff; border: 1px solid #ebe7ee; }
+.mt-row.locked { border-color: #d9c9a3; background: #fffaf0; }
+.mt-row header { display: flex; align-items: center; gap: 8px; }
+.mt-row header span { font-weight: 600; font-size: 12px; color: #5d5663; }
+.mt-row header small { flex: 1; min-width: 0; color: #a29aa8; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mt-row header button { padding: 4px 10px; border: 0; border-radius: 999px; background: #f0edf3; color: #5d5663; font-size: 12px; }
+.mt-row header button.danger { color: #b5473a; }
+.mt-row label { display: grid; grid-template-columns: 5.6em 1fr; align-items: center; gap: 8px; }
+.mt-row label em { font-style: normal; color: #8b8490; font-size: 12px; }
+.mt-row input { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid #ebe7ee; border-radius: 10px; background: #faf9fb; color: #2e2933; font-size: 16px; }
+.mt-row input:focus { outline: none; border-color: #9a8fa6; background: #fff; }
+.mt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mt-archive { border-radius: 18px; background: #f6f4f7; padding: 10px 14px; }
+.mt-archive > button { border: 0; background: none; padding: 0; color: #5d5663; font-size: 13px; }
+.mt-archive ul { margin: 8px 0 0; padding-left: 16px; display: grid; gap: 6px; color: #6f6875; font-size: 12px; line-height: 1.55; }

@@ -96,7 +96,7 @@ export function markBreadcrumbClean(clean: boolean, store: Store | null = storag
   try { store?.setItem(BREADCRUMB_KEY, JSON.stringify({ ...crumb, clean })) } catch { /* ignore */ }
 }
 
-const STAGE_LABELS: Record<string, string> = { home: '首页', more: '设置', settings: '应用设置', chat: '聊天', 'persona-window': '人格窗口', memory: '长记忆', 'memory-list': '记忆库', 'memory-api': '记忆 API', api: 'API 连接', model: '模型设置', preset: '模型预设', worldbook: '全局世界书', identity: '用户身份', trash: '回收站', help: '使用说明', appearance: '外观', font: '字体', phone: '小手机', characters: '角色库', 'story-projects': '剧本项目', 'workshop-copilot': 'AI 工坊助手', boot: '启动中' }
+const STAGE_LABELS: Record<string, string> = { home: '首页', more: '设置', settings: '应用设置', chat: '聊天', 'persona-window': '人格窗口', memory: '长记忆', 'memory-list': '记忆库', 'memory-tables': '表格记忆', 'memory-api': '记忆 API', api: 'API 连接', model: '模型设置', preset: '模型预设', worldbook: '全局世界书', identity: '用户身份', trash: '回收站', help: '使用说明', appearance: '外观', font: '字体', phone: '小手机', characters: '角色库', 'story-projects': '剧本项目', 'workshop-copilot': 'AI 工坊助手', boot: '启动中' }
 export function stageLabel(stage: string) {
   const [page, sub] = stage.split(':')
   return (STAGE_LABELS[page] || page) + (sub ? `·${sub}` : '')
