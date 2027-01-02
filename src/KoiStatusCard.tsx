@@ -10,25 +10,47 @@ function spaced(value: string) {
   return Array.from(value).join(' ')
 }
 
-export function KoiSvg() {
-  // 朝右（+x）的一条黑白水墨锦鲤，56×24，少量金鳞。
-  return <svg className="koi-fish-svg" viewBox="0 0 56 24" aria-hidden="true">
+export function KoiSvg({ variant = 'red' }: { variant?: 'red' | 'white' }) {
+  // v509：朝右（+x）的一条圆润小金鱼（俯视，参考她给的红白琉金 / 兰寿照片），64×36。
+  // 胖椭圆身子 + 红白头 + 半透明大双尾（带鳍条），只用 SVG 渐变，不用 filter / 图片。
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const body = `koiBody${uid}`
+  const fin = `koiFin${uid}`
+  const sheen = `koiSheen${uid}`
+  return <svg className="koi-fish-svg" viewBox="0 0 64 36" aria-hidden="true">
+    <defs>
+      {variant === 'white'
+        ? <radialGradient id={body} cx="62%" cy="40%" r="62%"><stop offset="0" stopColor="#ffffff" /><stop offset=".6" stopColor="#fbf3ea" /><stop offset="1" stopColor="#e6d6c8" /></radialGradient>
+        : <radialGradient id={body} cx="62%" cy="40%" r="62%"><stop offset="0" stopColor="#ff7a3d" /><stop offset=".55" stopColor="#f0441f" /><stop offset="1" stopColor="#c92a14" /></radialGradient>}
+      <linearGradient id={fin} x1="1" y1=".5" x2="0" y2=".5">
+        <stop offset="0" stopColor="#ff6a2c" stopOpacity=".92" />
+        <stop offset=".45" stopColor="#ff8f4f" stopOpacity=".72" />
+        <stop offset="1" stopColor="#fff1e4" stopOpacity=".5" />
+      </linearGradient>
+      <radialGradient id={sheen} cx="50%" cy="50%" r="50%">
+        <stop offset="0" stopColor="#fff" stopOpacity=".55" />
+        <stop offset="1" stopColor="#fff" stopOpacity="0" />
+      </radialGradient>
+    </defs>
     <g className="koi-tail">
-      <path d="M13 12 C8 8, 4 4.5, 0.5 4 C2.8 8, 3 10, 2.6 12 C3 14, 2.8 16, 0.5 20 C4 19.5, 8 16, 13 12 Z" fill="#2a2d2e" opacity=".82" />
-      <path d="M11 12 C7 9.6, 4.5 7.6, 2.5 7 M11 12 C7 14.4, 4.5 16.4, 2.5 17" stroke="#f4f1ea" strokeWidth=".5" fill="none" opacity=".5" />
+      <path d="M25 18 C21 13, 15 6.5, 6 2.6 C4.6 4.6, 3.2 5.8, 1.6 6 C3 8, 2.6 10, 1 11.4 C3 12.6, 4.6 14.6, 5.6 16 C4.4 16.8, 4 17.4, 4.6 18 C4 18.6, 4.4 19.2, 5.6 20 C4.6 21.4, 3 23.4, 1 24.6 C2.6 26, 3 28, 1.6 30 C3.2 30.2, 4.6 31.4, 6 33.4 C15 29.5, 21 23, 25 18 Z" fill={`url(#${fin})`} />
+      <path d="M24 18 L6 3.6 M24 18 L2.6 8.6 M24 18 L3.4 13.6 M24 18 L3.4 22.4 M24 18 L2.6 27.4 M24 18 L6 32.4" stroke="#ff9d63" strokeWidth=".45" strokeLinecap="round" fill="none" opacity=".55" />
     </g>
-    <path d="M22 7.5 C19 3.5, 16.5 2.5, 15 2.6 C17 5, 18 6.5, 18.6 8.2 Z" fill="#2a2d2e" opacity=".7" />
-    <path d="M22 16.5 C19 20.5, 16.5 21.5, 15 21.4 C17 19, 18 17.5, 18.6 15.8 Z" fill="#2a2d2e" opacity=".7" />
-    <path d="M12.5 12 C17 7.2, 26 5.6, 36 6.4 C46 7.2, 53 9.4, 54.6 12 C53 14.6, 46 16.8, 36 17.6 C26 18.4, 17 16.8, 12.5 12 Z" fill="#f6f4ee" stroke="#1f2223" strokeWidth=".6" />
-    <path d="M27 6.4 C31 9, 30 14, 25.5 17.6 C22 16.8, 20 15, 19.5 12.6 C22 11.8, 24 9.2, 27 6.4 Z" fill="#1f2223" opacity=".9" />
-    <path d="M40 7 C43 9.5, 42.5 13, 39.5 17.2 C37.5 15, 37 11, 40 7 Z" fill="#1f2223" opacity=".85" />
-    <path d="M48 8.6 C50.5 10, 52.6 11, 54.6 12 C52.5 12.6, 50 12.4, 48.4 11.4 Z" fill="#1f2223" opacity=".7" />
-    <circle cx="33.5" cy="10" r=".9" fill="#c9a24a" />
-    <circle cx="35.6" cy="13.4" r=".7" fill="#d4b062" />
-    <circle cx="31.8" cy="14.2" r=".6" fill="#c9a24a" />
-    <circle cx="44.6" cy="13.6" r=".6" fill="#d4b062" />
-    <circle cx="51.2" cy="10.6" r=".75" fill="#1a1c1d" />
-    <path d="M54.2 11 C55.6 9.6, 55.8 8.4, 55.4 7.6 M54.2 13 C55.6 14.4, 55.8 15.6, 55.4 16.4" stroke="#1f2223" strokeWidth=".45" fill="none" />
+    <path className="koi-fin" d="M46 10 C46 6.4, 43.4 3.6, 40 3.6 C40.6 5.2, 40.2 6.2, 39.2 6.8 C40.8 8.2, 42.8 9.4, 44.4 10.4 Z" fill={`url(#${fin})`} />
+    <path className="koi-fin" d="M46 26 C46 29.6, 43.4 32.4, 40 32.4 C40.6 30.8, 40.2 29.8, 39.2 29.2 C40.8 27.8, 42.8 26.6, 44.4 25.6 Z" fill={`url(#${fin})`} />
+    <path d="M23 18 C25.5 12.6, 32 8, 41 8 C51 8, 58.6 12, 58.6 18 C58.6 24, 51 28, 41 28 C32 28, 25.5 23.4, 23 18 Z" fill={`url(#${body})`} stroke={variant === 'white' ? 'rgba(150,120,100,.35)' : 'none'} strokeWidth=".5" />
+    {variant === 'white'
+      ? <>
+        <path d="M31 10.6 C35 9, 40 9.6, 42 12.4 C40.6 15.4, 36 16.4, 32.4 15 C30.2 14, 29.6 11.8, 31 10.6 Z" fill="#f47a2e" opacity=".9" />
+        <path d="M36.6 21.4 C39.6 20, 43.6 20.6, 44.6 23.2 C43 25.6, 39.4 26.2, 37 25 C35.6 24, 35.4 22.4, 36.6 21.4 Z" fill="#f59a3c" opacity=".85" />
+        <path d="M50 13.4 C52.6 11.8, 56 13, 56.4 16.2 C56.8 19.4, 55.4 22.4, 52.6 22.6 C50.4 22.8, 49.2 20.6, 49.8 18.4 C50.2 16.8, 48.6 14.6, 50 13.4 Z" fill="#e8401f" opacity=".92" />
+      </>
+      : <path d="M49.2 13.2 C51.6 11.4, 55.4 12.4, 56 15.6 C56.6 18.6, 56.2 22, 53 23.4 C50.2 24.4, 48.4 22, 49.4 19.6 C50 17.6, 47.8 15, 49.2 13.2 Z" fill="#fff6ef" opacity=".93" />}
+    <ellipse cx="40" cy="14" rx="10" ry="3.2" fill={`url(#${sheen})`} />
+    <circle cx="55.2" cy="11.2" r="1.4" fill="#2a1a16" />
+    <circle cx="55.2" cy="24.8" r="1.4" fill="#2a1a16" />
+    <circle cx="55.6" cy="10.8" r=".45" fill="#fff" />
+    <circle cx="55.6" cy="24.4" r=".45" fill="#fff" />
   </svg>
 }
 
@@ -109,8 +131,11 @@ function KoiStatusCard({ data, title }: { data: KoiStatusData; title: string }) 
   return <div ref={rootRef} className="koi-status" role="group" aria-label="状态栏">
     <LakeScenery />
     <div className="koi-swim" aria-hidden="true">
+      <span className="koi-wake w1"><i /><i /></span><span className="koi-wake w2"><i /><i /></span><span className="koi-wake w3"><i /><i /></span>
+      <span className="koi-wake w4"><i /><i /></span><span className="koi-wake w5"><i /><i /></span><span className="koi-wake w6"><i /><i /></span>
       <i className="koi-ink k1" /><i className="koi-ink k2" /><i className="koi-ink k3" /><i className="koi-ink k4" />
-      <span className="koi-fish"><KoiSvg /></span>
+      <span className="koi-fish f1"><KoiSvg variant="red" /></span>
+      <span className="koi-fish f2"><KoiSvg variant="white" /></span>
     </div>
     <div className="koi-content">
       {hasHead && <header className="koi-head">

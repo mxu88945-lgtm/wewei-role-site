@@ -8070,7 +8070,7 @@ function UpdateCard() {
     }
   }
 
-  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v508 · 2027.01.01</small><p className="update-highlight">📅 日程提示更准确了</p><small className="update-latest">生成日程时只要求 JSON；聊天中会在需要时告诉角色如何记录新安排，每天改满 3 次后不再提示。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
+  return <section className="update-card settings-group"><strong>应用更新</strong><p>主动检查并拉取最新网页版本，不会删除角色、聊天记录或本地设置。</p><div className="update-notes"><small className="update-current">当前版本：v509 · 2027.01.02</small><p className="update-highlight">🐠 两条小金鱼绕圈游，身后有水波纹</p><small className="update-latest">「睡莲游鲤」状态栏换成一红一白两条圆润小金鱼，像太极一样追着游，游过的地方一圈圈荡开水纹；安全模式里点「检查更新」或发了新版本后会自动退出安全模式。</small><details className="update-history"><summary>更早的更新</summary><ul>{UPDATE_HISTORY.map(([version, text]) => <li key={version}><b>{version}</b>{text}</li>)}</ul></details></div><button onClick={refresh} disabled={state === 'checking'}>{state === 'checking' ? '正在检查更新…' : state === 'error' ? '更新失败，点我重试' : '强制刷新到最新版'}</button></section>
 }
 
 function PersonaPage({ identities, selectedId, isBound, onSelect, onAdd, onDelete, onUpdate, onBack }: { identities: UserIdentity[]; selectedId: string; isBound: boolean; onSelect: (id: string) => void; onAdd: () => void; onDelete: (id: string) => void; onUpdate: (patch: Partial<UserIdentity>) => void; onBack: () => void }) {

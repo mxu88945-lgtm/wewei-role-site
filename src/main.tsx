@@ -38,7 +38,7 @@ import './phone-wechat.css'
 import './memoryApiEnhancements'
 
 const APP_SCOPE = '/wewei-role-site/'
-const SERVICE_WORKER_RELEASE = '2027-01-01-schedule-v508'
+const SERVICE_WORKER_RELEASE = '2027-01-02-koi-safe-v509'
 
 if ('serviceWorker' in navigator) {
   let reloadingForUpdate = false
@@ -66,7 +66,7 @@ if ('serviceWorker' in navigator) {
 }
 
 // v245：连续两次启动没跑稳（iOS 内存不够被杀）→ 自动安全模式；跑满 20 秒或切后台算正常。
-const autoSafe = noteBootStart()
+const autoSafe = noteBootStart(undefined, APP_VERSION)
 // v410：上次最后进入的页面（没正常切后台/关闭的那一次），启动后马上换成本次的「启动中」。
 const lastCrumb = readBreadcrumb()
 const lastStage = lastCrumb && !lastCrumb.clean ? `上次停在：${stageLabel(lastCrumb.s)}${lastCrumb.v ? ` · ${lastCrumb.v}` : ''}` : ''

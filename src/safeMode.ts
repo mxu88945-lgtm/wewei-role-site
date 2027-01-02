@@ -7,6 +7,8 @@
  */
 export const SAFE_MODE_KEY = 'wj-safe-mode'
 export const BOOT_PENDING_KEY = 'wj-boot-pending'
+/** v509：进安全模式时记下当时的版本；发了新版本再打开就自动退出，让新版本有机会正常跑。 */
+export const SAFE_MODE_VER_KEY = 'wj-safe-mode-ver'
 export const BOOT_OK_MS = 20_000
 export const CRASH_BOOTS_FOR_SAFE = 2
 
@@ -26,18 +28,31 @@ export function isSafeMode(): boolean {
   return on
 }
 
-export function setSafeMode(on: boolean, store: Store | null = storage()) {
-  try { if (on) store?.setItem(SAFE_MODE_KEY, '1'); else store?.removeItem(SAFE_MODE_KEY) } catch { /* ignore */ }
+export function setSafeMode(on: boolean, store: Store | null = storage(), version = '') {
+  try {
+    if (on) { store?.setItem(SAFE_MODE_KEY, '1'); if (version) store?.setItem(SAFE_MODE_VER_KEY, version) }
+    else { store?.removeItem(SAFE_MODE_KEY); store?.removeItem(SAFE_MODE_VER_KEY) }
+  } catch { /* ignore */ }
   cached = null
 }
 
-/** 启动时调用：返回这次是否因为连续异常退出而自动进了安全模式。 */
-export function noteBootStart(store: Store | null = storage()): boolean {
+/**
+ * 启动时调用：返回这次是否因为连续异常退出而自动进了安全模式。
+ * v509：安全模式是在旧版本里进的（记录的版本 ≠ 现在的版本，或老数据没记版本）→ 先退出、计数清零，给新版本一次正常启动的机会；
+ * 新版本要是也连续 2 次没跑稳，照旧再进安全模式。
+ */
+export function noteBootStart(store: Store | null = storage(), version = ''): boolean {
   if (!store) return false
+  try {
+    if (version && store.getItem(SAFE_MODE_KEY) === '1' && store.getItem(SAFE_MODE_VER_KEY) !== version) {
+      setSafeMode(false, store)
+      store.removeItem(BOOT_PENDING_KEY)
+    }
+  } catch { /* ignore */ }
   let pending = 0
   try { pending = Number(store.getItem(BOOT_PENDING_KEY)) || 0 } catch { /* ignore */ }
   let auto = false
-  if (pending >= CRASH_BOOTS_FOR_SAFE && store.getItem(SAFE_MODE_KEY) !== '1') { setSafeMode(true, store); auto = true }
+  if (pending >= CRASH_BOOTS_FOR_SAFE && store.getItem(SAFE_MODE_KEY) !== '1') { setSafeMode(true, store, version); auto = true }
   try { store.setItem(BOOT_PENDING_KEY, String(pending + 1)) } catch { /* ignore */ }
   return auto
 }
@@ -87,8 +102,14 @@ export function stageLabel(stage: string) {
   return (STAGE_LABELS[page] || page) + (sub ? `·${sub}` : '')
 }
 
-/** v410 安全模式里的「检查更新」：不用进设置。更新并注销 Service Worker、清掉页面缓存、带参数重新打开。数据都在 IndexedDB/localStorage，不受影响。 */
+/**
+ * v410 安全模式里的「检查更新」：不用进设置。更新并注销 Service Worker、清掉页面缓存、带参数重新打开。数据都在 IndexedDB/localStorage，不受影响。
+ * v509：以前更新完还卡在安全模式（开关没清），顶条一直在、像没更新成功。现在更新时一起退出安全模式、启动计数清零；
+ * 新版本要是还连续打不开，会自动再进安全模式。
+ */
 export async function safeUpdate() {
+  setSafeMode(false)
+  noteBootOk()
   try {
     if ('serviceWorker' in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations()

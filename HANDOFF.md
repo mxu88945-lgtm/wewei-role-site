@@ -1,5 +1,18 @@
 # 惟境 交接日记（固定文件，以后都在这里更新）
 
+> v509 交接（2027-01-02 CST，Hark「顾砚」写）：以下旧历史全部保留。
+
+## 当前状态（2027-01-02 CST，v509）
+- 她真机（2027-01-02 11:11）：顶上一直是「安全模式 · v508 / 上次停在：首页 · v508」，点「检查更新」也不消失。根因：`wj-safe-mode` 一旦写成 1 只有点「退出」才清；`safeUpdate()` 只更新 SW + 清缓存 + 重开，不清安全模式 → 更新后照样安全模式。改（src/safeMode.ts）：`safeUpdate()` 先 `setSafeMode(false)` + `noteBootOk()`；新键 `wj-safe-mode-ver`，自动进安全模式时记下版本；`noteBootStart(store, version)` 发现安全模式是旧版本（或老数据没记版本）进的 → 退出并清零计数（新版本连续 2 次没跑稳照旧再进）。main.tsx 调 `noteBootStart(undefined, APP_VERSION)`。测试 src/safeMode.test.ts +2 条。她那次为什么进了安全模式（v508 首页被 iOS 杀？）没法确认：v509 打开后若出现「上次没打开成功，已进入安全模式」，说明新版本首页也连续两次没跑满 20 秒，要再查内存。
+- 🐠「睡莲游鲤」改版（她嫌原来黑白锦鲤丑 + 没有水波纹；参考她 2027-01-01 录屏「吱吱不知 睡莲游鲤 2.0」：两条鱼像太极一样绕圈追、游过的地方有水纹；鱼形参考她给的红白琉金/兰寿俯拍照）：KoiSvg({variant:'red'|'white'}) viewBox 64×36，胖椭圆身体、两侧凸眼、半透明橙→奶白大双尾带鳍条、圆扇形胸鳍（.koi-fin 轻摆）；red = 橙红身 + 白头斑，white = 白身 + 橙斑 + 红头顶；渐变 id 用 useId。两条 .koi-fish.f1/.f2 同一条 koi-orbit（椭圆 56×34，36 帧），差半圈（delay -18s / -9s）。水纹：6 个 .koi-wake（每条鱼 3 个，落后 0.4/1.07/1.73 秒）用 koi-wake keyframes（9 个点）+ step-end 每 2 秒跳到鱼刚游过的位置停住，里面两圈 <i> 2 秒放大变淡（koi-wake-ring / ring2）。全部只动 transform/opacity，koiStatusV501 测试照过。减弱动态时两条鱼静止摆成太极、水纹隐藏。截图 /workspace/work/koi0~2.png（无头 Chromium，静态 HTML 渲染卡片）。
+- 截图里状态栏出现「$3地点」「$10弹幕」这类字面 $N：是角色卡自己的正则替换模板在模型输出里没配上分组，不是这次改动，没处理，等她说。
+- 版本同步：public/sw.js、src/runtimeDiagnostics.ts、src/main.tsx（koi-safe-v509）、src/wakePackage.test.ts、App.tsx 更新卡。
+- 要她真机：打开后安全模式顶条是否消失；睡莲游鲤状态栏小金鱼好不好看、游起来尾巴摆动自不自然。
+
+## 改动记录 · v509（2027-01-02 CST）
+- 安全模式不再卡住（检查更新/新版本自动退出）；睡莲游鲤换成两条圆润小金鱼太极追逐 + 游过的水波纹。
+
+
 > v508 交接：在 v507 提示词与日程注入基础上修正职责边界；以下旧历史全部保留。
 
 ## 当前状态（2027-01-01 CST，v508）
